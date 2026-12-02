@@ -139,6 +139,27 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .chips button{border:1.5px solid var(--line);background:var(--surface);border-radius:12px;padding:.5rem .85rem;cursor:pointer;min-height:44px;text-align:left}
 .chips button.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent);font-weight:600}
 .chips button.busy{opacity:.5}
+.pboxm{border:2px solid var(--accent);background:var(--accent-soft);padding:.6rem .75rem}
+.pboxm>summary{cursor:pointer}
+.chw{display:grid;grid-template-columns:minmax(260px,340px) 1fr;gap:.8rem;align-items:start}
+.chside{display:flex;flex-direction:column;gap:.5rem;max-height:calc(100vh - 150px);overflow:hidden}
+.chlist{overflow:auto;display:flex;flex-direction:column;gap:2px;margin:0 -.4rem}
+.chli{display:flex;gap:.55rem;align-items:flex-start;text-align:left;border:0;background:none;padding:.55rem .5rem;border-radius:10px;cursor:pointer;color:inherit;font:inherit;width:100%}
+.chli:hover{background:var(--surface-2,rgba(0,0,0,.04))}.chli.on{background:var(--accent-soft)}
+.chli .main{flex:1;min-width:0;display:flex;flex-direction:column}.chli .t{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chli .s{font-size:.85rem;color:var(--muted,#667);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.chli.un .s{color:var(--ink);font-weight:600}
+.chli .end{display:flex;flex-direction:column;align-items:flex-end;gap:.25rem}
+.chn{background:var(--bad,#d33);color:#fff;border-radius:99px;font-size:.72rem;padding:0 .45rem;font-weight:700}
+.chb{display:inline-grid;place-items:center;min-width:26px;height:22px;border-radius:6px;color:#fff;font-size:.68rem;font-weight:800;flex:none}
+.chmain{display:flex;flex-direction:column;min-height:420px;max-height:calc(100vh - 150px)}
+.chhead{display:flex;align-items:center;gap:.55rem;border-bottom:1px solid var(--line);padding-bottom:.5rem}.chback{display:none}
+.chmsgs{flex:1;overflow:auto;display:flex;flex-direction:column;gap:.35rem;padding:.5rem .1rem;min-height:200px}
+.chm{display:flex;flex-direction:column;max-width:78%}.chm.i{align-self:flex-start}.chm.o{align-self:flex-end;align-items:flex-end}
+.chm .bb{padding:.5rem .75rem;border-radius:16px;background:var(--surface-2,#eef1f0);white-space:pre-wrap;word-break:break-word}
+.chm.o .bb{background:var(--accent);color:#fff}
+.chday{align-self:center;font-size:.75rem;color:var(--muted,#667);padding:.3rem 0}
+.chsend{display:flex;gap:.5rem;align-items:flex-end;padding-top:.5rem;border-top:1px solid var(--line)}.chsend textarea{flex:1;min-height:44px;resize:vertical}
+@media (max-width:760px){.chw{grid-template-columns:1fr}.chw.conv .chside{display:none}.chw:not(.conv) .chmain{display:none}.chback{display:inline-flex}.chside,.chmain{max-height:none}.chmain{min-height:calc(100vh - 170px)}}
 .board{display:grid;gap:.8rem;grid-template-columns:repeat(4,minmax(0,1fr))}
 @media (max-width:980px){.board{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:560px){.board{grid-template-columns:1fr}}
@@ -1633,7 +1654,7 @@ var SCHEMA = {
   Staff:      [['code','รหัสพนักงาน'],['name','ชื่อ-สกุล'],['nick','ชื่อเล่น'],['role','บทบาท'],['role2','บทบาทที่ 2'],['branch','สาขาหลัก'],
                ['branches','สาขาที่เข้าได้ (ว่าง=ทุกสาขา)'],['phone','เบอร์โทร'],['email','อีเมล'],['license','เลขใบประกอบวิชาชีพ'],['pin','รหัสเข้าระบบ'],
                ['shiftIn','เวลาเข้างาน'],['shiftOut','เวลาออกงาน'],['dayOff','วันหยุดประจำ'],['commPct','ค่าคอม %','n'],['salary','เงินเดือน (บาท/เดือน)','n'],['hourly','ค่าชั่วโมง (บาท/ชม. · แพทย์ว่าง=700)','n'],['sso','ประกันสังคม (บาท/เดือน)','n'],['vacDays','พักร้อน (วัน/ปี)','n'],['partTime','แพทย์ Part-time (ไม่ยุ่งสต้อก)','b'],['active','ใช้งาน','b'],['sign','ลายเซ็น (Drive)'],
-               ['lineId','LINE (ผูกแล้ว — ลบเพื่อผูกใหม่)'],['lineName','ชื่อ LINE'],['lineAt','ผูก LINE เมื่อ','t']],
+               ['lineId','LINE (ผูกแล้ว — ลบเพื่อผูกใหม่)'],['lineName','ชื่อ LINE'],['lineAt','ผูก LINE เมื่อ','t'],['chatBrands','ดูแชทแบรนด์ (ว่าง=ทุกแบรนด์)']],
   Items:      [['code','รหัสรายการ'],['name','ชื่อรายการ'],['category','หมวด'],['type','ประเภท'],['performer','ผู้ทำ'],
                ['p_DTCM','ราคา Dr.tan เชียงใหม่'],['p_TCPY','ราคา Tan พัทยา'],['p_JBCM','ราคา Jungbin เชียงใหม่'],['p_JBMS','ราคา Jungbin แม่สอด'],
                ['dfPct','DF แพทย์ %','n'],['dfFixed','DF แพทย์ บาท/ครั้ง (แทน %)','n'],['staffFee','ค่ามือพนักงาน (บาท/ครั้ง)','n'],['prepFee','ค่ามือตอนเตรียมให้หมอ (บาท/ครั้ง)','n'],['scrubFee','ค่ามือ Scrub (บาท/เคส)','n'],['circFee','ค่ามือ Circulating (บาท/เคส)','n'],['sessions','จำนวนครั้ง (คอร์ส)','n'],['validDays','อายุคอร์ส (วัน)','n'],
@@ -1654,6 +1675,8 @@ var SCHEMA = {
                ['photo','รูปบัตร (Drive)'],['branch','สาขาที่ลงทะเบียน'],['title','คำนำหน้า'],['nickname','ชื่อเล่น'],['nameEn','ชื่ออังกฤษ'],['email','อีเมล'],['occupation','อาชีพ'],['address','ที่อยู่'],
                ['chronic','โรคประจำตัว'],['supplements','อาหารเสริม'],['silicone','ซิลิโคน/คอลลาเจน'],['smoking','สูบบุหรี่'],['blood','หมู่เลือด'],['emName','ผู้ติดต่อฉุกเฉิน'],['emPhone','เบอร์ฉุกเฉิน'],
                ['bc','BC'],['wallet','วงเงินคงเหลือ','n'],['consent','ยินยอมใช้ข้อมูลรักษา'],['mktConsent','ยินยอมรับโฆษณา'],['sign','ลายเซ็น (Drive)'],['channel','รู้จักจาก'],['ad','จากแอด'],['reviewOk','อนุญาตใช้รูปรีวิว']],
+  Chats:      [['id','รหัสแชท'],['ch','ช่องทาง'],['page','เพจ ID'],['pageName','เพจ'],['brand','แบรนด์'],['branch','สาขา'],['uid','ผู้ใช้ ID'],['name','ชื่อลูกค้า'],['lastAt','ล่าสุด','t'],['lastIn','ลูกค้าทักล่าสุด','t'],['lastText','ข้อความล่าสุด'],['unread','ยังไม่อ่าน','n'],['hn','HN'],['leadId','ลีด'],['owner','แอดมินที่ตอบ'],['status','สถานะ'],['created','สร้าง','t']],
+  ChatPages:  [['page','เพจ ID'],['ch','ช่องทาง'],['fbPage','เพจ FB ที่ผูก (IG)'],['name','ชื่อเพจ'],['brand','แบรนด์'],['branch','สาขา (ว่าง=เลือกตอนลงนัด)'],['active','ใช้งาน','b']],
   Leads:      [['id','เลขลีด'],['date','วันที่'],['branch','สาขา'],['fbName','ชื่อ facebook'],['gender','เพศ'],['phone','เบอร์โทร'],['channel','channel'],['ad','ทักมาจากแอด'],['interest','บริการที่สนใจ'],
                ['value','Value คาดการณ์','n'],['prefer','สะดวกวันไหน'],['admin','แอดมิน'],['status','สถานะ'],['hn','HN'],['vn','VN แรก'],['actual','Value จริง','n'],['created','สร้างเมื่อ','t'],['apptId','นัด'],
                ['closed','ยอดที่แอดมินปิดได้','n'],['closedNote','ปิดโปร/รายการ'],['credited','นับให้แอดมินแล้ว','n'],['page','เพจที่ทักมา (CNX/PTY/JB)'],['depAt','มัดจำเมื่อ','t'],['depAmt','ยอดมัดจำ','n'],['depRc','ใบเสร็จมัดจำ']],
@@ -2559,7 +2582,7 @@ function makeCore(store) {
   function createVisit(hn, cc, vitals, u, route, apptId, leadId, consult, concern) {
     var pt = find('Patients', 'hn', hn); if (!pt) err('ไม่พบคนไข้');
     var open = openVisit(hn, u.branch), st = consult ? 'CONSULT' : route === 'treat' ? 'WAIT_TX' : 'WAIT_DR';
-    if (open && open.stage === 'SALE') { setStage(open, st, { cc: [open.cc, cc].filter(String).join(' · '), vitals: vitals || open.vitals, apptId: apptId || open.apptId, route: route, concern: txt(concern) }); return open; }
+    if (open && open.stage === 'SALE') { var ld0 = !open.leadId && leadId ? find('Leads', 'id', leadId) : null; setStage(open, st, { cc: [open.cc, cc].filter(String).join(' · '), vitals: vitals || open.vitals, apptId: apptId || open.apptId, route: route, concern: txt(concern), leadId: ld0 && !ld0.vn ? ld0.id : open.leadId }); return open; }
     if (open) err('คนไข้มีคิวค้างอยู่วันนี้ (คิว ' + open.queue + ')');
     var d = today(), q = store.next('q_' + u.branch + d.replace(/-/g, ''));
     var ld = leadId ? find('Leads', 'id', leadId) : leadOf(pt.phone);
@@ -3257,8 +3280,15 @@ function makeCore(store) {
     });
     if (change > 0) { var cl = lines.filter(function (l) { return l.method === 'เงินสด'; })[0]; cl.amount = r2(cl.amount - change); }
     // ยา/สินค้า ตัดสต้อกตอนจ่าย
-    var need = {}; os.filter(function (o) { return o.type === 'product' && !on(o.issueLater); }).forEach(function (o) { rows('BOM').filter(function (b) { return String(b.item) === String(o.item); }).forEach(function (b) { need[b.stock] = r2((need[b.stock] || 0) + num(b.qty) * num(o.qty)); }); });
-    issue(u.branch, need, 'จ่ายยา/ขาย', v.vn, u);
+    // สต้อกในระบบไม่พอ (ยังไม่ได้นับ/รับของเข้า) → ขายได้ก่อน รายการนั้นไปรอ "บันทึกของที่ใช้" แบบห้อง OR แล้วค่อยตัดทีหลัง
+    var stockLater = [];
+    os.filter(function (o) { return o.type === 'product' && !on(o.issueLater); }).forEach(function (o) {
+      var need = {}; rows('BOM').filter(function (b) { return String(b.item) === String(o.item); }).forEach(function (b) { need[b.stock] = r2((need[b.stock] || 0) + num(b.qty) * num(o.qty)); });
+      if (!Object.keys(need).length) return;
+      try { issue(u.branch, need, 'จ่ายยา/ขาย', v.vn, u); }
+      catch (e) { if (!/^ของไม่พอ/.test(String(e && e.message))) throw e; upd('Orders', o, { issueLater: true, stockPending: true }); stockLater.push(String(o.name) + ' (' + String(e.message).replace(/^ของไม่พอ:\s*/, '') + ')'); }
+    });
+    if (stockLater.length) log(u, 'stockLater', v.vn + ' ขายก่อนตัดสต้อก: ' + stockLater.join(' · '));
     var d = today().slice(2).replace(/-/g, ''), rc = 'RC-' + u.branch + '-' + d + pad(store.next('rc_' + u.branch + d), 4);
     var acc = 0, opened = [];
     var cashRatio = net > 0 ? (net - wal - ar - sal) / net : 1;
@@ -3302,7 +3332,7 @@ function makeCore(store) {
     var mail = null;
     if (p.emailTo) { try { mail = sendReceipt(rc, p.emailTo, u); if (p.saveEmail && pt && !pt.email) upd('Patients', pt, { email: mail.to }); } catch (e) { mail = { error: String(e && e.message || e) }; } }
     var op = find('OPD', 'vn', v.vn);
-    return { fee: fee, ar: ar, wallet: num(pt0 && pt0.wallet), receipt: rc, vn: v.vn, hn: v.hn, name: v.name, orders: os.map(clean), subtotal: sub, discount: disc, net: net, lines: lines, change: change, courses: opened,
+    return { stockLater: stockLater, fee: fee, ar: ar, wallet: num(pt0 && pt0.wallet), receipt: rc, vn: v.vn, hn: v.hn, name: v.name, orders: os.map(clean), subtotal: sub, discount: disc, net: net, lines: lines, change: change, courses: opened,
       stage: v.stage, by: u.name, branchName: u.branchName, time: stamp(), followDays: op ? num(op.followDays) : 0, nick: pt ? pt.nickname : '',
       email: pt ? String(pt.email || '') : '', emailed: mail && !mail.error ? mail.to : '', emailError: mail && mail.error ? mail.error : '', emailHtml: mail && mail.html || '' };
   };
@@ -3655,8 +3685,128 @@ function makeCore(store) {
     var br = find('Branches', 'code', p.branch);
     var msg = '🟢 ลีดใหม่ · ' + (br ? br.name : p.branch) + '\nคุณ ' + l.fbName + (l.gender ? ' (' + l.gender + ')' : '') + ' ' + phone + '\nรายการ: ' + (l.interest || '-') + (l.value ? ' ' + l.value.toLocaleString() + ' บาท' : '') +
       '\nจากแอด: ' + (l.ad || '-') + ' · ' + (l.channel || '-') + '\nแอดมิน: ' + l.admin + ' · ลงโดย ' + u.name + ' · ลีด #' + l.id + (appt ? '\n📅 นัดแล้ว ' + appt.date + ' ' + (appt.cStart || appt.start) + ' · ' + appt.itemName + ' (' + appt.room + ')' : '') + (pt && !appt ? '\n(คนไข้เก่า ' + pt.hn + ')' : '');
+    if (p.chatId) { var ch0 = find('Chats', 'id', txt(p.chatId)); if (ch0) upd('Chats', ch0, { leadId: l.id, hn: (pt && pt.hn) || ch0.hn || '' }); }
     return { lead: clean(l), line: msg + (depo ? '\n💰 มัดจำ ' + depo.amount.toLocaleString() + ' บาท · ใบเสร็จ ' + depo.receipt : ''), appt: appt, deposit: depo };
   };
+  /* ---------- แชทเพจ: Facebook / Instagram (TikTok ต่อทีหลังด้วยโครงเดียวกัน) ----------
+   * ข้อความเก็บแยกตาราง (store.msgAdd/msgList) ไม่โหลดทั้งก้อนเข้าหน่วยความจำ — ตาราง Chats มี 1 แถวต่อลูกค้า 1 คนต่อ 1 เพจ */
+  var CHAT_ROLES = ['adminpage', 'manager', 'marketing', 'sales', 'front'];
+  var CHAT_BRANDS = ['จองบิน', 'Dr.tan', 'แทนศัลยกรรม'];
+  var CH_NAME = { fb: 'Facebook', ig: 'Instagram', tt: 'TikTok' };
+  function chatBrandGuess(name) { var s = String(name || ''); return /jungbin|จองบิน|จุงบิน/i.test(s) ? 'จองบิน' : /ศัลย|surg/i.test(s) ? 'แทนศัลยกรรม' : 'Dr.tan'; }
+  function chatBranchGuess(name, brand) { if (brand !== 'Dr.tan') return ''; return /พัทยา|pattaya|pty/i.test(String(name)) ? 'TCPY' : /เชียงใหม่|chiang ?mai|cnx|cm\b/i.test(String(name)) ? 'DTCM' : ''; }
+  function chatPage(ch, page) {
+    var cfg = rows('ChatPages').filter(function (r) { return r.ch === ch && String(r.page) === String(page); })[0];
+    if (cfg) return cfg;
+    var info = store.pageInfo ? store.pageInfo(ch, page) : null, nm = (info && info.name) || (CH_NAME[ch] + ' ' + page), br = chatBrandGuess(nm);
+    return add('ChatPages', { page: String(page), ch: ch, name: txt(nm, 80), brand: br, branch: chatBranchGuess(nm, br), active: true });
+  }
+  function chatStaff(u) { return find('Staff', 'code', u.code) || {}; }
+  function chatBrandsOf(u) { var s = String(chatStaff(u).chatBrands || '').trim(); return s ? s.split(/\s*[,|]\s*/).filter(String) : CHAT_BRANDS.slice(); }
+  function chatSee(u, c) { return chatBrandsOf(u).indexOf(c.brand) >= 0; }
+  function chatWin(c) {
+    var h = c.lastInMs ? (store.now().getTime() - num(c.lastInMs)) / 36e5 : 1e9;
+    if (c.ch === 'tt') { if (h > 48) return { ok: false, why: 'เกิน 48 ชม. หลังลูกค้าทักล่าสุด — TikTok ไม่ให้ส่ง รอลูกค้าทักก่อน' };
+      if (num(c.outRun) >= 10) return { ok: false, why: 'ส่งติดกันครบ 10 ข้อความแล้ว — TikTok ให้รอลูกค้าตอบก่อน' };
+      return { ok: true, left: Math.max(0, 48 - h), note: 'TikTok ตอบได้ภายใน 48 ชม. · ส่งติดกันได้อีก ' + (10 - num(c.outRun)) + ' ข้อความ' }; }
+    if (h <= 24) return { ok: true, left: 24 - h, note: '' };
+    if (h <= 168) return { ok: true, tag: 'HUMAN_AGENT', left: 168 - h, note: 'เกิน 24 ชม. แล้ว — ส่งแบบ "แอดมินตอบเอง" ได้ถึง 7 วัน (ห้ามส่งโปรโมชั่น)' };
+    return { ok: false, why: 'ลูกค้าทักล่าสุดเกิน 7 วัน — Facebook ไม่ให้ส่ง รอลูกค้าทักก่อน หรือโทรหาลูกค้า' };
+  }
+  function chatOut(c, u) { var w = chatWin(c), st = c.hn ? find('Patients', 'hn', c.hn) : null, ld = c.leadId ? find('Leads', 'id', c.leadId) : null;
+    return { id: c.id, ch: c.ch, chName: CH_NAME[c.ch] || c.ch, page: c.page, pageName: c.pageName, brand: c.brand, branch: c.branch || '', name: c.name, lastAt: c.lastAt, lastText: c.lastText, lastDir: c.lastDir || '',
+      unread: num(c.unread), hn: c.hn || '', ptName: st ? st.name : '', phone: st ? st.phone : '', leadId: c.leadId || '', leadStatus: ld ? ld.status : '', owner: c.owner || '', win: w }; }
+  function chatFindOrAdd(ch, page, uid) {
+    var c = rows('Chats').filter(function (r) { return r.ch === ch && String(r.page) === String(page) && String(r.uid) === String(uid); })[0];
+    if (c) return c;
+    var cfg = chatPage(ch, page), prof = store.socialProfile ? store.socialProfile(ch, cfg.fbPage || page, uid) : null;
+    return add('Chats', { id: nextId('CH', 'seq_CH', 6), ch: ch, page: String(page), pageName: cfg.name, brand: cfg.brand, branch: cfg.branch || '', uid: String(uid),
+      name: txt((prof && prof.name) || ('ลูกค้า ' + (CH_NAME[ch] || ch) + ' ' + String(uid).slice(-4)), 80), lastAt: '', lastIn: '', lastInMs: 0, lastText: '', lastDir: '', unread: 0, outRun: 0, hn: '', leadId: '', owner: '', status: 'OPEN', created: stamp() });
+  }
+  function attText(a) { var t = { image: '📷 รูป', video: '🎬 วิดีโอ', audio: '🎤 เสียง', file: '📎 ไฟล์', sticker: '🙂 สติกเกอร์', story_mention: '📣 แท็กในสตอรี่', share: '🔗 แชร์', fallback: '🔗 ลิงก์', ig_reel: '🎬 Reel', reel: '🎬 Reel' }; return t[a && a.type] || '📎 ไฟล์แนบ'; }
+  // webhook จาก Meta (Messenger + Instagram ใช้รูปแบบเดียวกัน) — Worker ตรวจลายเซ็นแล้วค่อยส่งมา
+  function chatHook(b) {
+    var body = b.body || {}, ch = body.object === 'instagram' ? 'ig' : 'fb', n = 0;
+    if (b.src !== 'meta' || (body.object !== 'page' && body.object !== 'instagram')) return { ok: true, n: 0 };
+    (body.entry || []).forEach(function (en) {
+      (en.messaging || []).forEach(function (m) {
+        var msg = m.message; if (!msg && m.postback) msg = { mid: 'pb_' + m.timestamp + '_' + (m.sender && m.sender.id), text: m.postback.title || m.postback.payload };
+        if (!msg || msg.is_deleted) return;
+        var echo = !!msg.is_echo, uid = echo ? (m.recipient && m.recipient.id) : (m.sender && m.sender.id), page = String(en.id || (echo ? m.sender.id : m.recipient.id));
+        if (!uid || String(uid) === page) return;
+        if (msg.mid && store.msgHas(String(msg.mid))) return;   // ข้อความที่เราส่งเองจากแอพ (echo) หรือ Meta ส่งซ้ำ
+        var cfg = chatPage(ch, page); if (!on(cfg.active)) return;
+        var c = chatFindOrAdd(ch, page, uid), atts = msg.attachments || [], att = atts[0] && atts[0].payload && atts[0].payload.url || '';
+        var text = txt(msg.text || '', 2000) || atts.map(attText).join(' ') || '(ข้อความ)';
+        store.msgAdd({ chat: c.id, dir: echo ? 'out' : 'in', text: text, att: String(att).slice(0, 1000), at: stamp(), by: echo ? 'ตอบจากเพจ' : '', mid: String(msg.mid || '') });
+        var p = { lastAt: stamp(), lastText: text.slice(0, 120), lastDir: echo ? 'out' : 'in' };
+        if (echo) p.outRun = num(c.outRun) + 1; else { p.unread = num(c.unread) + 1; p.lastIn = stamp(); p.lastInMs = store.now().getTime(); p.outRun = 0; }
+        upd('Chats', c, p); n++;
+      });
+    });
+    return { ok: true, n: n };
+  }
+  A.chatList = function (p, u) {
+    var bs = chatBrandsOf(u), q = txt(p.q).toLowerCase(), all = rows('Chats').filter(function (c) { return bs.indexOf(c.brand) >= 0; });
+    var unread = {}; bs.forEach(function (b) { unread[b] = 0; }); all.forEach(function (c) { if (num(c.unread) > 0) unread[c.brand] = (unread[c.brand] || 0) + 1; });
+    var list = all.filter(function (c) { return (!p.brand || c.brand === p.brand) && (!p.unread || num(c.unread) > 0) && (!q || (String(c.name) + ' ' + c.hn + ' ' + c.lastText).toLowerCase().indexOf(q) >= 0); })
+      .sort(function (a, b) { return String(b.lastAt).localeCompare(String(a.lastAt)) || (String(b.id) > String(a.id) ? 1 : -1); }).slice(0, num(p.limit) || 200).map(function (c) { return chatOut(c, u); });
+    var ready = store.chatReady ? store.chatReady() : false;
+    return { brands: bs, unread: unread, total: all.filter(function (c) { return num(c.unread) > 0; }).length, list: list, ready: ready, manage: has(u, ['manager']) };
+  };
+  A.chatOpen = function (p, u) {
+    var c = find('Chats', 'id', txt(p.id)); if (!c || !chatSee(u, c)) err('ไม่พบแชทนี้');
+    if (num(c.unread)) upd('Chats', c, { unread: 0 });
+    var ms = store.msgList(c.id, Math.min(500, num(p.n) || 150));
+    var ld = c.leadId ? find('Leads', 'id', c.leadId) : null;
+    return { chat: chatOut(c, u), msgs: ms, lead: ld ? clean(ld) : null };
+  };
+  A.chatSend = function (p, u) {
+    var c = find('Chats', 'id', txt(p.id)); if (!c || !chatSee(u, c)) err('ไม่พบแชทนี้');
+    var text = String(p.text == null ? '' : p.text).replace(/\r/g, '').trim().slice(0, 2000); if (!text) err('พิมพ์ข้อความก่อน');
+    var w = chatWin(c); if (!w.ok) err(w.why);
+    var pc = rows('ChatPages').filter(function (x) { return x.ch === c.ch && String(x.page) === String(c.page); })[0];
+    var r = store.chatSend(pc && pc.fbPage ? Object.assign({}, c, { page: pc.fbPage }) : c, text, w.tag || '');
+    if (!r || !r.ok) err('ส่งไม่สำเร็จ' + (r && r.error ? ': ' + String(r.error).slice(0, 160) : ' — ลองอีกครั้ง'));
+    var by = String(chatStaff(u).nick || u.name);
+    var m = store.msgAdd({ chat: c.id, dir: 'out', text: text, att: '', at: stamp(), by: by, mid: String(r.mid || '') });
+    upd('Chats', c, { lastAt: stamp(), lastText: text.slice(0, 120), lastDir: 'out', unread: 0, outRun: num(c.outRun) + 1, owner: c.owner || u.name });
+    return { msg: m, chat: chatOut(c, u) };
+  };
+  A.chatLink = function (p, u) {
+    var c = find('Chats', 'id', txt(p.id)); if (!c || !chatSee(u, c)) err('ไม่พบแชทนี้');
+    var hn = txt(p.hn).toUpperCase(); if (hn && !find('Patients', 'hn', hn)) err('ไม่พบ HN ' + hn);
+    upd('Chats', c, { hn: hn }); log(u, 'chatLink', c.id + ' → ' + (hn || '(ยกเลิก)')); return chatOut(c, u);
+  };
+  A.chatPages = function (p, u) {
+    var ps = rows('ChatPages').map(clean), staff = rows('Staff').filter(function (s) { return on(s.active) && rolesOf(s).some(function (r) { return CHAT_ROLES.indexOf(r) >= 0; }); })
+      .map(function (s) { return { code: s.code, nick: s.nick || s.name, role: rolesOf(s).join(','), brands: String(s.chatBrands || '') }; });
+    return { pages: ps, staff: staff, brands: CHAT_BRANDS, branches: rows('Branches').filter(function (b) { return on(b.active); }).map(function (b) { return { code: b.code, name: b.name }; }), ready: store.chatReady ? store.chatReady() : false };
+  };
+  A.chatPageSet = function (p, u) {
+    var r = rows('ChatPages').filter(function (x) { return x.ch === txt(p.ch) && String(x.page) === txt(p.page); })[0]; if (!r) err('ไม่พบเพจ');
+    if (CHAT_BRANDS.indexOf(txt(p.brand)) < 0) err('เลือกแบรนด์'); if (txt(p.branch) && !find('Branches', 'code', txt(p.branch))) err('ไม่พบสาขา');
+    upd('ChatPages', r, { brand: txt(p.brand), branch: txt(p.branch), active: !!p.active });
+    rows('Chats').filter(function (c) { return c.ch === r.ch && String(c.page) === String(r.page); }).forEach(function (c) { upd('Chats', c, { brand: r.brand, branch: r.branch, pageName: r.name }); });
+    log(u, 'chatPageSet', r.name + ' → ' + r.brand + ' ' + (r.branch || 'เลือกสาขา')); return clean(r);
+  };
+  A.chatAccess = function (p, u) {
+    var s = find('Staff', 'code', txt(p.code)); if (!s) err('ไม่พบพนักงาน');
+    var bs = [].concat(p.brands || []).map(String).filter(function (b) { return CHAT_BRANDS.indexOf(b) >= 0; });
+    upd('Staff', s, { chatBrands: bs.length === CHAT_BRANDS.length ? '' : (bs.join(',') || '-') }); log(u, 'chatAccess', s.code + ' ' + (bs.join(',') || 'ไม่เห็นแชท')); return { ok: true };
+  };
+  // ปุ่ม "เชื่อมเพจทั้งหมด": ให้ Meta ส่งข้อความของทุกเพจที่ System User ดูแลเข้ามาที่ระบบ + เพิ่มเพจในตั้งค่า
+  A.chatConnect = function (p, u) {
+    if (!store.metaConnect) err('โหมดนี้เชื่อมเพจไม่ได้');
+    var r = store.metaConnect(); if (!r || r.error) err('เชื่อมไม่สำเร็จ: ' + ((r && r.error) || 'ลองใหม่'));
+    (r.pages || []).forEach(function (x) { var cfg = rows('ChatPages').filter(function (c) { return c.ch === x.ch && String(c.page) === String(x.page); })[0];
+      if (!cfg) { var br = chatBrandGuess(x.brandHint || x.name); add('ChatPages', { page: String(x.page), ch: x.ch, fbPage: x.fbPage || '', name: txt(x.name, 80), brand: br, branch: chatBranchGuess(x.brandHint || x.name, br), active: true }); } else upd('ChatPages', cfg, { name: txt(x.name || cfg.name, 80), fbPage: x.fbPage || cfg.fbPage || '' }); });
+    log(u, 'chatConnect', (r.pages || []).map(function (x) { return x.name + (x.ok ? '' : ' ✗'); }).join(', ')); return r;
+  };
+  PERM.chatConnect = ['manager']; WRITES.chatConnect = 1;
+  PERM.chatList = CHAT_ROLES; PERM.chatOpen = CHAT_ROLES; PERM.chatSend = CHAT_ROLES; PERM.chatLink = CHAT_ROLES;
+  PERM.chatPages = ['manager']; PERM.chatPageSet = ['manager']; PERM.chatAccess = ['manager'];
+  WRITES.chatSend = 1; WRITES.chatLink = 1; WRITES.chatPageSet = 1; WRITES.chatAccess = 1;
   A.leadClose = function (p, u) {
     var l = find('Leads', 'id', txt(p.id)); if (!l) err('ไม่พบลีด');
     if (!has(u, FRONTISH.concat(['marketing'])) && l.admin !== u.name) err('แก้ได้เฉพาะลีดของตัวเอง');
@@ -4761,7 +4911,7 @@ function makeCore(store) {
   };
   PERM.countPreview = ['manager'];
 
-  return { saleDigestMsgs: saleDigestMsgs, saleSince: saleSince, takeNotify: takeNotify, saleDailyMsgs: saleDailyMsgs, api: api, login: login, branches: branchesPublic, schema: SCHEMA, version: CORE_VERSION, parseIdCard: parseIdCard, idValid: idValid, _A: A, lineLogin: lineLogin, lineBind: lineBind, receiptPreview: function (rc) { return receiptHtml(receiptData(rc)); }, beamHook: beamHook, adsExport: adsExport, countRemind: countRemind, offAutoFill: offAutoFill };
+  return { saleDigestMsgs: saleDigestMsgs, saleSince: saleSince, takeNotify: takeNotify, saleDailyMsgs: saleDailyMsgs, api: api, login: login, branches: branchesPublic, schema: SCHEMA, version: CORE_VERSION, parseIdCard: parseIdCard, idValid: idValid, _A: A, lineLogin: lineLogin, lineBind: lineBind, receiptPreview: function (rc) { return receiptHtml(receiptData(rc)); }, beamHook: beamHook, chatHook: chatHook, adsExport: adsExport, countRemind: countRemind, offAutoFill: offAutoFill };
 }
 
 /* ---------- อ่านบัตรประชาชน (ข้อความจาก OCR) ---------- */
@@ -4844,6 +4994,14 @@ function makeMemoryStore(seed, persistKey) {
     hash: sha256,
     savePhoto: function (name, dataUrl) { var id = 'img_' + Object.keys(db.photos).length + '_' + name; db.photos[id] = String(dataUrl || ''); save(); return id; },
     getPhoto: function (id) { return db.photos[id] || ''; },
+    // แชทเพจ (โหมดทดลอง): ข้อความเก็บในตาราง __msgs · ส่งไม่ออกจริง
+    msgAdd: function (o) { var a = T('__msgs'), r = {}; for (var k in o) r[k] = o[k]; r.id = a.length + 1; a.push(r); save(); return r; },
+    msgList: function (chat, n) { return T('__msgs').filter(function (m) { return m.chat === chat; }).slice(-(n || 150)); },
+    msgHas: function (mid) { return !!mid && T('__msgs').some(function (m) { return m.mid === mid; }); },
+    chatReady: function () { return true; },
+    chatSend: function (c, text) { return { ok: true, mid: 'demo_' + Date.now().toString(36) }; },
+    pageInfo: function () { return null; },
+    socialProfile: function () { return null; },
     // โหมดทดลอง: จำลอง LINE (idToken = 'demo:' + userId)
     verifyLine: function (t) { var m = String(t).match(/^demo:(U[\w-]+)(?:\|(.*))?$/); return m ? { sub: m[1], name: m[2] || 'ผู้ใช้ LINE (ทดลอง)', picture: '' } : null; },
     // โหมดทดลอง: จำลอง Beam (กดจ่ายในหน้าจำลอง)
@@ -5142,7 +5300,24 @@ function makeSeed() {
     { id: 'VL00002', branch: 'DTCM', stock: 'ST10', name: 'Mounjaro 15mg', unit: 'mg', size: 15, left: 5, lot: 'L2609', openedAt: day(-30) + ' 11:00', expireAt: day(-2) + ' 11:00', openedBy: 'หมอแทน (D01)', status: 'OPEN', closedBy: '' }];
   T.Counts = []; T.CountLines = []; T.DayOffs = []; T.Vacation = []; T.Targets = []; (function () { var d = new Date(Date.now() + 7 * 3600e3), m0 = d.toISOString().slice(0, 7), d2 = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 1, 1)).toISOString().slice(0, 7); [m0, d2].forEach(function (mo) { ['DTCM', 'TCPY', 'JBCM', 'JBMS'].forEach(function (b) { T.Targets.push({ month: mo, branch: b, who: 'ทั้งสาขา', target: 1300000, note: '' }, { month: mo, branch: b, who: 'Page', target: 200000, note: '' }); }); T.Targets.push({ month: mo, branch: 'DTCM', who: 'M01', target: 550000, note: '' }, { month: mo, branch: 'DTCM', who: 'S01', target: 550000, note: '' }); }); })(); T.Holidays = [{ date: '2026-12-05', name: 'วันพ่อแห่งชาติ', mode: 'เลือกลงเอง', branches: '', note: '' }, { date: '2026-12-10', name: 'วันรัฐธรรมนูญ', mode: 'เลือกลงเอง', branches: '', note: '' }, { date: '2026-12-14', name: 'ปิดรวม (ตัวอย่าง: ไม่มีลูกค้า)', mode: 'ปิด หักวันหยุด', branches: 'DTCM', note: '' }, { date: '2026-12-31', name: 'วันสิ้นปี', mode: 'ปิดคลินิก', branches: '', note: '' }, { date: '2027-01-01', name: 'วันขึ้นปีใหม่', mode: 'ปิดคลินิก', branches: '', note: '' }]; T.Staff.forEach(function (s) { if (!/doctor|แพทย์/.test(String(s.role))) s.vacDays = 6; }); T.OTs = []; T.Installments = []; T.Photos = []; T.Log = [];
   T.Wallet = [{ time: day(-20) + ' 15:10', hn: 'DT10002', name: T.Patients[1].name, amount: 2500, type: 'แปลงคอร์ส', ref: 'CS-OLD Pico เหลือ 1 ครั้ง', by: 'มิ้นท์', balance: 2500, branch: 'DTCM' }];
-  return { v: 'demo7-' + TODAY, tables: T, seq: { seq_CS: 10, seq_AP: 10, seq_OR: seq.OR + 1, seq_L: 9100, seq_RQ: 5, seq_VL: 3, seq_AT: T.Attendance.length + 1 } };
+  // แชทเพจตัวอย่าง
+  T.ChatPages = [{ page: '1001', ch: 'fb', name: 'จองบิน คลินิก', brand: 'จองบิน', branch: '', active: true }, { page: '1002', ch: 'fb', name: 'Dr.tan Clinic เชียงใหม่', brand: 'Dr.tan', branch: 'DTCM', active: true },
+    { page: '1003', ch: 'fb', name: 'Dr.tan Clinic พัทยา', brand: 'Dr.tan', branch: 'TCPY', active: true }, { page: '1004', ch: 'fb', name: 'แทนศัลยกรรม', brand: 'แทนศัลยกรรม', branch: '', active: true }, { page: '2001', ch: 'ig', name: 'drtan.clinic', brand: 'Dr.tan', branch: 'DTCM', active: true }];
+  var nowMs = Date.now(), cm = [], hhmm = function (mAgo) { var d = new Date(nowMs + 7 * 3600e3 - mAgo * 6e4).toISOString(); return d.slice(0, 10) + ' ' + d.slice(11, 16); };
+  function chat(id, page, name, conv, extra) { var pg = T.ChatPages.filter(function (p) { return p.page === page; })[0], last = conv[conv.length - 1], lastIn = conv.filter(function (x) { return x[0] === 'in'; }).slice(-1)[0];
+    conv.forEach(function (x) { cm.push({ id: cm.length + 1, chat: id, dir: x[0], text: x[1], att: '', at: hhmm(x[2]), by: x[0] === 'out' ? (x[3] || 'มอส') : '', mid: 'seed' + cm.length }); });
+    return Object.assign({ id: id, ch: pg.ch, page: page, pageName: pg.name, brand: pg.brand, branch: pg.branch, uid: 'u' + id, name: name, lastAt: hhmm(last[2]), lastIn: lastIn ? hhmm(lastIn[2]) : '', lastInMs: lastIn ? nowMs - lastIn[2] * 6e4 : 0,
+      lastText: last[1].slice(0, 120), lastDir: last[0], unread: conv.slice().reverse().filter(function (x, i, a) { return x[0] === 'in' && a.slice(0, i).every(function (y) { return y[0] === 'in'; }); }).length, outRun: 0, hn: '', leadId: '', owner: '', status: 'OPEN', created: hhmm(conv[0][2]) }, extra || {}); }
+  T.Chats = [
+    chat('CH000001', '1001', 'Ploy Sirin', [['in', 'สวัสดีค่ะ สนใจโปรร้อยไหมหน้าเรียวค่ะ ราคาเท่าไหร่คะ', 95], ['out', 'สวัสดีค่ะคุณพลอย โปรร้อยไหมเดือนนี้ 9,900 บาทค่ะ สะดวกมาสาขาเชียงใหม่หรือเมญ่าคะ', 90], ['in', 'เมญ่าค่ะ เสาร์นี้ว่างไหมคะ', 6], ['in', 'ช่วงบ่ายได้ไหมคะ', 5]]),
+    chat('CH000002', '1002', 'Nok Kanya', [['in', 'Pico ลดฝ้า ต้องทำกี่ครั้งคะ', 300], ['out', 'ปกติแนะนำ 5–10 ครั้งค่ะ ห่างกัน 2–4 สัปดาห์ ขึ้นกับสภาพผิวค่ะ', 280], ['in', 'โอเคค่ะ ขอเบอร์ติดต่อหน่อยค่ะ', 20]]),
+    chat('CH000003', '1003', 'Mild Pattaya', [['in', 'อยากจองคิวโบท็อกกรามค่ะ', 1500], ['out', 'ได้เลยค่ะ ขอชื่อ-เบอร์โทรด้วยนะคะ', 1490], ['in', 'มายด์ 0891234567 ค่ะ', 1480], ['out', 'ลงคิววันพฤหัส 14:00 ให้แล้วค่ะ', 1470]]),
+    chat('CH000004', '1004', 'Beam Chanon', [['in', 'เสริมจมูกโอเพ่น ราคาประมาณเท่าไหร่ครับ', 2600], ['out', 'เริ่มต้น 35,000 บาทค่ะ แนะนำนัดปรึกษาหมอฟรีก่อนค่ะ', 2580]]),
+    chat('CH000005', '2001', 'fah.ss', [['in', 'สนใจ Oligio ค่ะ มีโปรไหมคะ', 40]]),
+    chat('CH000006', '1002', 'Jane Wipada', [['in', 'วันนี้เปิดกี่โมงคะ', 60 * 24 * 9], ['out', '10:00–20:00 ค่ะ', 60 * 24 * 9 - 5]])
+  ];
+  T.__msgs = cm;
+  return { v: 'demo8-' + TODAY, tables: T, seq: { seq_CH: 6, seq_CS: 10, seq_AP: 10, seq_OR: seq.OR + 1, seq_L: 9100, seq_RQ: 5, seq_VL: 3, seq_AT: T.Attendance.length + 1 } };
 }
 
 /* =====================================================================
@@ -5430,6 +5605,7 @@ function logout(noServer) { if (S.token && noServer !== true) { try { call('logo
 var FRONT = ['front', 'manager'], CLINS = ['doctor', 'nurse', 'assistant', 'therapist'];
 var TILES = [
   { k: 'lead', t: 'ลงลีด + นัด', s: 'จากแชทที่แอดมินส่งมา · ลงนัดในตัว', ic: 'chat', r: FRONT.concat(['adminpage']), hero: 1 },
+  { k: 'chat', t: 'แชทเพจ', s: 'Facebook · Instagram · TikTok รวมที่เดียว · ตอบ + ลงนัด', ic: 'chat', r: ['adminpage', 'manager', 'marketing', 'sales'], hero: 1 },
   { k: 'walkin', t: 'Walk-in', s: 'คนไข้เดินเข้ามา · ค้นหา/ลงทะเบียน', ic: 'walk', r: FRONT.concat(['sales']), hero: 1 },
   { k: 'arrivals', t: 'คนไข้นัดไว้แล้ว', s: 'กดรับเข้าคิวเมื่อมาถึง', ic: 'cal', r: FRONT.concat(['sales']), b: 'booked' },
   { k: 'bookNew', t: 'ลงนัด', s: 'ระบบจัดห้องให้ · เปลี่ยนห้องเองได้', ic: 'plus', r: FRONT.concat(['sales']) },
@@ -5904,7 +6080,9 @@ var MACH = [
   { m: 'Vbeam', re: /v.?beam/i, f: ['pd', 'flu', 'cnt'] },
   { m: 'YAG', re: /yag/i, f: ['pd', 'flu', 'fq', 'cnt'] },
   { m: 'Diode', re: /diode|ไดโอด|กำจัดขน|ขนรักแร้/i, f: ['pd', 'flu', 'fq', 'cnt'] },
-  { m: 'Ultraformer', re: /ultraformer|hifu|ไฮฟู/i, f: ['depth', 'cnt'], o: { depth: ['4.5', '3', '1.5'] } }
+  { m: 'Ultraformer', re: /ultraformer|hifu|ไฮฟู/i, f: ['depth', 'cnt'], o: { depth: ['4.5', '3', '1.5'] } },
+  { m: 'Thermage', re: /thermage|เทอร์มาจ/i, f: ['lens', 'en', 'cnt'] },
+  { m: 'CO2', re: /co2|คาร์บอน/i, f: ['en', 'pd', 'fq', 'cnt'] }
 ];
 var MOTHER = { m: 'อื่นๆ', f: ['lens', 'wl', 'pd', 'flu', 'fq', 'cnt'] };
 function machOf(m) { return MACH.filter(function (x) { return x.m === m; })[0] || (m ? { m: m, f: MOTHER.f } : MOTHER); }
@@ -6582,6 +6760,7 @@ ACT.doPay = function () {
   if (P.beam) return beamGo(P, disc);
   call('pay', { vn: P.vn, discount: disc, lines: P.lines, sellers: P.sl, adminManual: P.adm, approvePin: P.arPin || (P.sal && P.sal.pin), arPlan: P.arPlan, salStaff: P.sal && P.sal.code, salMonths: P.sal && P.sal.months, emailTo: to, saveEmail: true }, { write: true, msg: to ? 'กำลังรับเงินและส่งใบเสร็จ…' : 'กำลังรับเงิน…' }).then(function (r) {
     r._fresh = true; S.v.receipt = r; go('receipt', r.receipt, true);
+    if (r.stockLater && r.stockLater.length) dialog({ title: 'รับเงินแล้ว · ของบางอย่างยังไม่ได้ตัดสต้อก', ok: 'เข้าใจแล้ว', cancel: false, body: '<div class="stack small"><div>สต้อกในระบบไม่พอ เลยให้ขายไปก่อน:</div><ul>' + r.stockLater.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul><div class="note w">ให้ผู้ช่วย/พยาบาล/ผู้จัดการเปิดการ์ด <b>"ยังไม่ได้บันทึกของ"</b> ในหน้าแรก แล้วกดบันทึกตัดของรายการนี้ หลังนับหรือรับของเข้าแล้ว</div></div>' });
     if (r.emailed) toast('ส่งใบเสร็จไปที่ ' + r.emailed + (DEMO ? ' (โหมดทดลอง ไม่ส่งจริง)' : '') + ' แล้ว'); else if (r.emailError) toast('รับเงินแล้ว แต่ส่งอีเมลไม่ได้: ' + r.emailError, 1);
   }).catch(fail);
 };
@@ -7084,12 +7263,12 @@ function famLast(o) {
 function paramBox(o) {
   var fam = famLast(o), ps = o.last && o.last.params || [], gm = machGuess((o.category || '') + ' ' + o.name) || (ps[0] && ps[0].m) || '', show = gm || ps.length;
   var all = ((S.v.tx && S.v.tx.history) || []).some(function (h) { return (h.done || []).some(function (x) { return famOf(x.name, x.params) === fam; }); });
-  return '<details id="pbox"' + (show ? ' open' : '') + '><summary class="small b">ค่าเครื่อง / เลเซอร์' + (o.round ? ' · ครั้งที่ ' + esc(o.round) : '') + '</summary><div class="stack" style="gap:.4rem;margin-top:.4rem">' +
+  return '<details id="pbox" class="' + (gm ? 'card flat pboxm' : '') + '"' + (show ? ' open' : '') + '><summary class="' + (gm ? 'b' : 'small b') + '">⚙️ ค่าเครื่อง / เลเซอร์' + (gm ? ' (' + esc(gm) + ')' : '') + (o.round ? ' · ครั้งที่ ' + esc(o.round) : '') + (gm ? ' <span class="xs muted">— จดแทนกระดาษ</span>' : '') + '</summary><div class="stack" style="gap:.4rem;margin-top:.4rem">' +
     (o.last ? '<div class="note small">ครั้งก่อน ' + esc(thDate(o.last.date, 1)) + (o.last.name && o.last.name !== o.name ? ' · ' + esc(String(o.last.name).replace(/^ใช้คอร์ส:\s*/, '')) : '') + (o.last.round ? ' · ครั้งที่ ' + esc(o.last.round) : '') + (o.last.by ? ' · ' + esc(o.last.by) : '') + paramTable(o.last.params) + (o.last.note ? '<div style="white-space:pre-wrap">' + esc(o.last.note) + '</div>' : '') + '</div>' : '') +
     (all ? '<details><summary class="xs b">ดูทุกรอบของรายการนี้</summary>' + histByItem(S.v.tx.history.map(function (h) { return { date: h.date, branch: h.branch, done: (h.done || []).filter(function (x) { return famOf(x.name, x.params) === fam; }) }; })) + '</details>' : '') +
     (((S.v.tx && S.v.tx.history) || []).some(function (h) { return (h.done || []).length; }) ? '<details><summary class="xs b">ดูบันทึกทั้งหมดของลูกค้า (ทุกรายการ ทุกเครื่อง)</summary>' + histByItem(S.v.tx.history, [o.name]) + '</details>' : '') +
     '<div id="ptb" class="stack" style="gap:.4rem">' + (show ? paramRow({}, gm) : '') + '</div>' +
-    '<div class="row"><button type="button" class="btn q sm" id="padd">+ เพิ่มแถว</button>' + (ps.length ? '<button type="button" class="btn sm" id="plast">ใช้ค่าครั้งก่อน (แล้วแก้ได้)</button>' : '') + '</div></div></details>';
+    '<div class="row"><button type="button" class="btn q sm" id="padd">+ เพิ่มแถว</button>' + (ps.length ? '<button type="button" class="btn sm" id="plast">ใช้ค่าครั้งก่อน (แล้วแก้ได้)</button>' : '') + '</div>' + (gm ? '<label class="ck xs"><input type="checkbox" id="pskip"> ครั้งนี้ไม่ได้ใช้เครื่อง / ไม่มีค่าให้จด</label>' : '') + '</div></details>';
 }
 function bindParams(b, o) {
   var tb = b.querySelector('#ptb'); if (!tb) return;
@@ -7109,12 +7288,12 @@ ACT.complete = function (el) {
   var list = (o.bom || []).map(function (b) { return { stock: b.stock, qty: b.qty }; });
   var needLot = /Botox|Filler|Biostim/.test(o.category || ''), later = !S.user.stock || S.user.roles.indexOf('doctor') >= 0;
   dialog({ title: 'บันทึกทำเสร็จ · ' + o.name, ok: 'บันทึกทำเสร็จ', wide: true, noFocus: true,
-    body: (perf !== 'staff' ? '<div class="stack" style="gap:.35rem"><div class="small b">แพทย์ผู้ทำ' + (perf === 'either' ? ' (หรือเลือกพนักงาน)' : ' *') + '</div><div class="chips" id="dc">' + docs.map(function (s) { return '<button type="button" data-c="' + esc(s.code) + '" class="' + (s.code === doc ? 'on' : '') + '">' + esc(s.name) + '</button>'; }).join('') + '</div></div>' : '') +
+    body: (machGuess((o.category || '') + ' ' + o.name) ? paramBox(o) : '') + (perf !== 'staff' ? '<div class="stack" style="gap:.35rem"><div class="small b">แพทย์ผู้ทำ' + (perf === 'either' ? ' (หรือเลือกพนักงาน)' : ' *') + '</div><div class="chips" id="dc">' + docs.map(function (s) { return '<button type="button" data-c="' + esc(s.code) + '" class="' + (s.code === doc ? 'on' : '') + '">' + esc(s.name) + '</button>'; }).join('') + '</div></div>' : '') +
       ('<div class="stack" style="gap:.35rem"><div class="small b">' + (perf === 'doctor' ? 'ผู้ช่วยแพทย์ / คนเตรียม (จิ้ม = ได้ค่ามือ · ไม่จิ้ม = ไม่ได้)' : 'พนักงานผู้ทำ (เลือกได้หลายคน ค่ามือแบ่งเท่ากัน)' + (perf === 'staff' || perf === 'both' ? ' *' : '')) + '</div><div class="chips" id="sc">' + stf.map(function (s) { return '<button type="button" data-c="' + esc(s.code) + '" class="' + (staffs.indexOf(s.code) >= 0 ? 'on' : '') + '">' + esc(s.name) + '</button>'; }).join('') + '</div></div>') +
       (o.orTeam ? ['scrub', 'circ'].map(function (k) { return '<div class="stack" style="gap:.35rem"><div class="small b">' + (k === 'scrub' ? 'Scrub nurse' : 'Circulating nurse') + '</div><div class="chips" data-team="' + k + '">' + stf.map(function (s) { return '<button type="button" data-c="' + esc(s.code) + '">' + esc(s.name) + '</button>'; }).join('') + '</div></div>'; }).join('') : '') +
       (S.user.stock ? '<label class="ck"><input type="checkbox" id="lt"' + (later ? ' checked' : '') + '> ให้ผู้ช่วย/พยาบาลบันทึกของที่ใช้ทีหลัง</label>' : '<div class="note small">ของที่ใช้ ผู้ช่วย/พยาบาลจะบันทึกทีหลัง</div>') +
       '<div class="stack" id="supw" style="gap:.4rem"' + (later ? ' hidden' : '') + '><div class="small b">ของที่ใช้จริง (ตัดสต้อกสาขา)</div><div id="sup" class="stack" style="gap:.4rem"></div><button type="button" class="btn q sm" id="addsup">+ เพิ่มของ</button>' +
-      pinField('ผู้เบิกของ: รหัสพนักงาน (ยืนยันว่าใครใช้ของ) *') + '</div><label>Lot / เลขล็อต' + (needLot ? ' (ยา/ฟิลเลอร์ ควรใส่)' : '') + '<input id="lot" placeholder="ว่างไว้ = ใช้ล็อตของขวดที่ตัดอัตโนมัติ"></label>' + paramBox(o) + '<label>Operative note / หมายเหตุ<textarea id="on" placeholder="ตำแหน่ง จำนวนยูนิต/ซีซี ปฏิกิริยา"></textarea></label>',
+      pinField('ผู้เบิกของ: รหัสพนักงาน (ยืนยันว่าใครใช้ของ) *') + '</div><label>Lot / เลขล็อต' + (needLot ? ' (ยา/ฟิลเลอร์ ควรใส่)' : '') + '<input id="lot" placeholder="ว่างไว้ = ใช้ล็อตของขวดที่ตัดอัตโนมัติ"></label>' + (machGuess((o.category || '') + ' ' + o.name) ? '' : paramBox(o)) + '<label>Operative note / หมายเหตุ<textarea id="on" placeholder="ตำแหน่ง จำนวนยูนิต/ซีซี ปฏิกิริยา"></textarea></label>',
     mount: function (b) {
       bindSupplies(b, list); bindParams(b, o);
       var lt = b.querySelector('#lt'); if (lt) lt.onchange = function () { later = lt.checked; b.querySelector('#supw').hidden = later; };
@@ -7122,7 +7301,9 @@ ACT.complete = function (el) {
       $$('[data-team]', b).forEach(function (g) { g.onclick = function (e) { var x = e.target.closest('[data-c]'); if (x) x.classList.toggle('on'); }; });
       var sc = b.querySelector('#sc'); if (sc) sc.onclick = function (e) { var x = e.target.closest('[data-c]'); if (!x) return; var i = staffs.indexOf(x.dataset.c); if (i >= 0) staffs.splice(i, 1); else staffs.push(x.dataset.c); x.classList.toggle('on', i < 0); };
     },
-    onOk: function (b) { var tm = function (k) { return $$('[data-team="' + k + '"] button.on', b).map(function (x) { return x.dataset.c; }); }; return call('completeOrder', { id: o.id, doctor: doc, staffs: staffs, scrub: tm('scrub'), circ: tm('circ'), stockLater: later, supplies: later ? [] : list.filter(function (s) { return s.stock; }), lot: b.querySelector('#lot').value, opNote: b.querySelector('#on').value, params: readParams(b), pin: pinVal(b), overReason: ovr(b) }, { write: true }).catch(function (e) { return overHandle(b, e); }).then(function () { S.stock = null; toast('บันทึกแล้ว · ตัดสต้อกแล้ว'); refresh(); }); } });
+    onOk: function (b) { var tm = function (k) { return $$('[data-team="' + k + '"] button.on', b).map(function (x) { return x.dataset.c; }); };
+      if (b.querySelector('#pskip') && !b.querySelector('#pskip').checked && !readParams(b).length) { var pb = b.querySelector('#pbox'); pb.open = true; pb.scrollIntoView({ block: 'center' }); return Promise.reject(new Error('กรอกค่าเครื่องก่อน (อย่างน้อย Count) — หรือติ๊ก "ครั้งนี้ไม่ได้ใช้เครื่อง"')); }
+      return call('completeOrder', { id: o.id, doctor: doc, staffs: staffs, scrub: tm('scrub'), circ: tm('circ'), stockLater: later, supplies: later ? [] : list.filter(function (s) { return s.stock; }), lot: b.querySelector('#lot').value, opNote: b.querySelector('#on').value, params: readParams(b), pin: pinVal(b), overReason: ovr(b) }, { write: true }).catch(function (e) { return overHandle(b, e); }).then(function () { S.stock = null; toast('บันทึกแล้ว · ตัดสต้อกแล้ว'); refresh(); }); } });
 };
 ACT.recSup = function (el) {
   var o = ((S.v.tx && S.v.tx.orders) || []).concat(S.v.pend || []).filter(function (x) { return x.id === el.dataset.id; })[0]; if (!o) return; var list = (o.bom || []).map(function (b) { return { stock: b.stock, qty: b.qty }; });
@@ -7393,6 +7574,11 @@ function leadPage(b) { return b === 'TCPY' ? 'PTY' : /^JB/.test(String(b)) ? 'JB
 SCR.lead.after = function () {
   var L = S.v.lap = { time: '', item: '' }, f = $('#lf'), fi = f.querySelector('[name=interest]'), fv = f.querySelector('[name=value]');
   f.querySelector('[name=branch]').addEventListener('change', function (e) { f.querySelector('[name=page]').value = leadPage(e.target.value); });
+  var pre = S.v.leadPre; if (pre && pre.chatId) {   // มาจากหน้าแชท: กรอกให้ก่อน
+    var sv = function (n, v) { var x = f.querySelector('[name=' + n + ']'); if (x && v) x.value = v; };
+    sv('fbName', pre.fbName); sv('channel', pre.channel); if (pre.branch) { sv('branch', pre.branch); f.querySelector('[name=page]').value = leadPage(pre.branch); } sv('page', pre.page);
+    f.insertAdjacentHTML('afterbegin', '<div class="note i small">ลงลีดจากแชท <b>' + esc(pre.fbName) + '</b> — บันทึกแล้วแชทกับลีด/HN จะผูกกันให้เอง' + (pre.branch ? '' : ' · <b>เลือกสาขาที่ลูกค้าจะมา</b>') + '</div>');
+  }
   function load() { var d = $('#lad').value, b = f.querySelector('[name=branch]').value; L.time = ''; L.room = ''; if ($('#larm')) $('#larm').innerHTML = ''; var sb = $('[data-a=leadSave]'); if (sb) sb.textContent = 'บันทึกลีด';
     if (!L.item) { $('#las').innerHTML = ''; $('#laneed').innerHTML = ''; $('#lancw').hidden = true; return; }
     $('#las').innerHTML = '<div class="spin sm"></div>';
@@ -7431,9 +7617,11 @@ ACT.leadSave = function () {
   if (!noAp && !(L.item && L.time)) return toast(L.item ? 'เลือกเวลานัด หรือติ๊ก “ยังไม่ได้นัด”' : 'เลือกรายการแล้วเลือกเวลานัด หรือติ๊ก “ยังไม่ได้นัด”', 1);
   if (!noAp) d.appt = { item: L.item, date: $('#lad').value, time: L.time, room: L.room || '', noConsult: !!L.noConsult };
   if (!d.admin) return toast('ใส่ชื่อคนที่ตอบแชท/ปิดการขาย (ยอดที่ปิดในแชทคิดจากช่องนี้)', 1);
+  var pre = S.v.leadPre; if (pre && pre.chatId) d.chatId = pre.chatId;
   call('leadCreate', d, { write: true }).then(function (r) {
+    if (pre && pre.chatId) { S.v.leadPre = null; S.v.leadBack = 1; }
     F.reset(); if ($('#lapw')) $('#lapw').hidden = false; if ($('#laiw')) $('#laiw').hidden = true; if ($('#las')) $('#las').innerHTML = ''; L.time = ''; L.room = ''; if ($('#larm')) $('#larm').innerHTML = ''; L.noConsult = false; if ($('#lanc')) $('#lanc').checked = false; if ($('#laneed')) $('#laneed').innerHTML = ''; L.item = ''; L.slots = undefined; L.lastText = ''; if ($('#lai')) $('#lai').textContent = 'เลือกรายการด้านบนก่อน แล้วเลือกวันและเวลา'; var sb = $('[data-a=leadSave]'); if (sb) sb.textContent = 'บันทึกลีด';
-    dialog({ title: r.appt ? 'ลงลีด + นัดแล้ว' : 'บันทึกลีดแล้ว', ok: 'ลงลีดคนถัดไป', cancel: false,
+    dialog({ title: r.appt ? 'ลงลีด + นัดแล้ว' : 'บันทึกลีดแล้ว', ok: S.v.leadBack ? 'กลับไปแชท' : 'ลงลีดคนถัดไป', cancel: false, onOk: function () { if (S.v.leadBack) { S.v.leadBack = 0; setTimeout(back, 0); } return true; },
       body: '<div class="stack" style="gap:.4rem"><div><b>' + esc(r.lead.fbName) + '</b> · ' + esc(r.lead.phone) + ' · ลีด #' + esc(r.lead.id) + '</div>' +
         (r.deposit ? '<div class="note" style="background:var(--good-soft);color:var(--good)">💰 รับมัดจำ ' + bt(r.deposit.amount) + ' แล้ว · ใบเสร็จ ' + esc(r.deposit.receipt) + ' · เข้าวงเงินคนไข้</div>' : '') +
         (r.appt ? '<div class="note">📅 นัด ' + esc(thDate(r.appt.date, 1)) + ' ' + esc(r.appt.cStart || r.appt.start) + ' · ' + esc(r.appt.itemName) + ' · ' + esc(r.appt.room) + ' — ขึ้นในตารางนัดและนัดวันนั้นแล้ว</div>' : '<div class="note w">ยังไม่ได้นัด — ลีดอยู่ใน “ลีดรอลงนัด”</div>') +
@@ -7444,6 +7632,130 @@ ACT.leadSave = function () {
 ACT.leadClose = function (el) {
   dialog({ title: 'ปิดยอดจากแชท · ' + el.dataset.f, ok: 'บันทึก', body: '<label>ปิดโปร/รายการ<input id="cn" value="' + esc(el.dataset.n) + '"></label><label>ยอดที่ปิดได้ (บาท)<input id="cv" type="number" inputmode="numeric" value="' + esc(el.dataset.c) + '"></label><p class="xs muted">วันที่ลูกค้ามาจ่าย ยอดถึงเท่านี้นับเป็นของแอดมิน ส่วนที่ขายเกินเป็นของเซล</p>',
     onOk: function (b) { return call('leadClose', { id: el.dataset.id, closed: b.querySelector('#cv').value, closedNote: b.querySelector('#cn').value.trim() }, { write: true }).then(function () { toast('บันทึกยอดปิดแล้ว'); refresh(); }); } });
+};
+
+/* ---------- แชทเพจ: Facebook / Instagram / TikTok รวมที่เดียว ---------- */
+TITLES.chat = 'แชทเพจ';
+var CHI = { fb: ['FB', '#1877f2'], ig: ['IG', '#d62976'], tt: ['TT', '#111'] };
+function chBadge(ch) { var x = CHI[ch] || [ch, '#888']; return '<span class="chb" style="background:' + x[1] + '">' + x[0] + '</span>'; }
+function chatAgo(s) { if (!s) return ''; var t = Date.parse(String(s).replace(' ', 'T') + ':00+07:00'), m = Math.round((Date.now() - t) / 6e4); if (!(m >= 0)) return esc(String(s).slice(11, 16)); return m < 1 ? 'เมื่อกี้' : m < 60 ? m + ' น.' : m < 1440 ? Math.floor(m / 60) + ' ชม.' : thDate(s); }
+function chatListHtml(r) {
+  var C = S.v.chat;
+  if (!r.list.length) return '<div class="empty">' + (C.q || C.unread || C.brand ? 'ไม่พบแชทตามที่กรอง' : 'ยังไม่มีแชท · พอต่อเพจแล้ว ข้อความลูกค้าจะเข้ามาที่นี่') + '</div>';
+  return r.list.map(function (c) {
+    return '<button type="button" class="chli' + (c.id === C.id ? ' on' : '') + (c.unread ? ' un' : '') + '" data-a="chatPick" data-id="' + esc(c.id) + '">' + chBadge(c.ch) +
+      '<span class="main"><span class="t">' + esc(c.name) + (c.hn ? ' <span class="pill i xs">' + esc(c.hn) + '</span>' : c.leadId ? ' <span class="pill xs">ลีด</span>' : '') + '</span>' +
+      '<span class="s">' + (c.lastDir === 'out' ? 'คุณ: ' : '') + esc(c.lastText || '') + '</span><span class="xs muted">' + esc(c.pageName) + '</span></span>' +
+      '<span class="end"><span class="xs muted">' + chatAgo(c.lastAt) + '</span>' + (c.unread ? '<span class="chn">' + c.unread + '</span>' : '') + '</span></button>';
+  }).join('');
+}
+function chatMsgsHtml(ms) {
+  if (!ms.length) return '<div class="empty">ยังไม่มีข้อความ</div>';
+  var last = '';
+  return ms.map(function (m) { var d = String(m.at || '').slice(0, 10), sep = d !== last ? '<div class="chday">' + esc(thDate(d, 1)) + '</div>' : ''; last = d;
+    var img = m.att && /^https?:/.test(m.att) ? '<a href="' + esc(m.att) + '" target="_blank" rel="noopener" class="xs">เปิดไฟล์แนบ</a>' : '';
+    return sep + '<div class="chm ' + (m.dir === 'out' ? 'o' : 'i') + '"><div class="bb">' + esc(m.text).replace(/\n/g, '<br>') + (img ? '<div>' + img + '</div>' : '') + '</div><div class="xs muted">' + esc(String(m.at || '').slice(11, 16)) + (m.by ? ' · ' + esc(m.by) : '') + '</div></div>';
+  }).join('');
+}
+function chatConvHtml(d) {
+  var c = d.chat, w = c.win || {};
+  var link = c.hn ? '<span class="pill i">' + esc(c.hn) + ' · ' + esc(c.ptName || '') + '</span> <button class="btn q sm" data-a="chatPt" data-hn="' + esc(c.hn) + '">เปิดหน้าคนไข้</button>'
+    : '<button class="btn sm" data-a="chatLinkPt">ผูกกับคนไข้ (HN)</button>';
+  var lead = c.leadId ? '<span class="pill">ลีด #' + esc(c.leadId) + (c.leadStatus ? ' · ' + esc({ NEW: 'รอนัด', BOOKED: 'นัดแล้ว', ARRIVED: 'มาแล้ว', BOUGHT: 'ซื้อแล้ว', NOSHOW: 'ไม่มา' }[c.leadStatus] || c.leadStatus) : '') + '</span>'
+    : has(['adminpage', 'front', 'manager']) ? '<button class="btn p sm" data-a="chatLead">ลงลีด + นัด</button>' : '';
+  return '<div class="chhead"><button class="btn q sm chback" data-a="chatBack" aria-label="กลับ">' + ic('back', 18) + '</button>' + chBadge(c.ch) + '<div class="sp"><b>' + esc(c.name) + '</b><div class="xs muted">' + esc(c.pageName) + ' · ' + esc(c.brand) + (c.branch ? ' · ' + esc(c.branch) : '') + '</div></div></div>' +
+    '<div class="row" style="gap:.4rem;flex-wrap:wrap;padding:.4rem 0">' + lead + link + '</div>' +
+    '<div class="chmsgs" id="chms">' + chatMsgsHtml(d.msgs) + '</div>' +
+    (w.ok ? (w.note ? '<div class="note w xs">' + esc(w.note) + '</div>' : '') +
+      '<div class="chsend"><textarea id="chtx" rows="2" placeholder="พิมพ์ข้อความ… (Enter ส่ง · Shift+Enter ขึ้นบรรทัด)"></textarea><button class="btn p" data-a="chatSend">ส่ง</button></div>'
+      : '<div class="note d small">' + esc(w.why || 'ส่งข้อความไม่ได้') + '</div>');
+}
+function chatLoad(quiet) {
+  var C = S.v.chat;
+  return call('chatList', { brand: C.brand, q: C.q, unread: C.unread }).then(function (r) { C.r = r;
+    var l = $('#chl'); if (l) l.innerHTML = chatListHtml(r);
+    var t = $('#chtot'); if (t) t.textContent = r.total ? r.total + ' ยังไม่อ่าน' : '';
+    $$('[data-chb]').forEach(function (b) { var n = r.unread[b.dataset.chb]; b.querySelector('i').textContent = n ? ' ' + n : ''; });
+    return r; });
+}
+function chatOpenConv(id, quiet) {
+  var C = S.v.chat; C.id = id;
+  var w = $('#chw'); if (w) w.classList.add('conv');
+  return call('chatOpen', { id: id }).then(function (d) { if (C.id !== id || !$('#chc')) return;
+    var keep = $('#chtx') ? $('#chtx').value : '';
+    $('#chc').innerHTML = chatConvHtml(d); C.d = d;
+    if ($('#chtx')) { $('#chtx').value = keep; if (!quiet) $('#chtx').focus(); $('#chtx').onkeydown = function (e) { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); ACT.chatSend(); } }; }
+    var ms = $('#chms'); if (ms) ms.scrollTop = ms.scrollHeight;
+    $$('.chli').forEach(function (b) { b.classList.toggle('on', b.dataset.id === id); if (b.dataset.id === id) { b.classList.remove('un'); var n = b.querySelector('.chn'); if (n) n.remove(); } });
+  }).catch(fail);
+}
+SCR.chat = function () {
+  var C = S.v.chat = S.v.chat || { brand: '', q: '', unread: false, id: '' };
+  return call('chatList', { brand: C.brand, q: C.q, unread: C.unread }).then(function (r) { C.r = r;
+    var chips = '<div class="chips"><button type="button" data-a="chatBrand" data-b=""' + (!C.brand ? ' class="on"' : '') + '>ทั้งหมด</button>' + r.brands.map(function (b) { return '<button type="button" data-a="chatBrand" data-b="' + esc(b) + '" data-chb="' + esc(b) + '"' + (C.brand === b ? ' class="on"' : '') + '>' + esc(b) + '<i>' + (r.unread[b] ? ' ' + r.unread[b] : '') + '</i></button>'; }).join('') + '</div>';
+    return (r.ready ? '' : '<div class="note w small">ยังไม่ได้ต่อ Facebook — ' + (DEMO ? 'โหมดทดลองใช้ข้อมูลตัวอย่าง ส่งได้แต่ไม่ออกจริง' : 'ข้อความจะเข้ามาเมื่อตั้งค่า Meta เสร็จ') + '</div>') +
+      '<div class="chw' + (C.id ? ' conv' : '') + '" id="chw"><div class="chside card"><div class="row" style="gap:.4rem"><input id="chq" placeholder="ค้นหาชื่อ / HN / ข้อความ" value="' + esc(C.q) + '" style="flex:1">' + (r.manage ? '<button class="btn q sm" data-a="chatSetup" aria-label="ตั้งค่าเพจ">' + ic('gear', 18) + '</button>' : '') + '</div>' + chips +
+      '<label class="ck small"><input type="checkbox" id="chun"' + (C.unread ? ' checked' : '') + '> เฉพาะที่ยังไม่อ่าน <b class="dn" id="chtot">' + (r.total ? r.total + ' ยังไม่อ่าน' : '') + '</b></label>' +
+      '<div class="chlist" id="chl">' + chatListHtml(r) + '</div></div>' +
+      '<div class="chmain card" id="chc">' + (C.id ? '<div class="empty"><div class="spin"></div></div>' : '<div class="empty">เลือกแชททางซ้าย</div>') + '</div></div>';
+  });
+};
+SCR.chat.after = function () {
+  var C = S.v.chat, tq;
+  $('#chq').oninput = function (e) { clearTimeout(tq); tq = setTimeout(function () { C.q = e.target.value.trim(); chatLoad(); }, 300); };
+  $('#chun').onchange = function (e) { C.unread = e.target.checked; chatLoad(); };
+  if (C.id) chatOpenConv(C.id, true);
+  clearInterval(S.chatT);
+  S.chatT = setInterval(function () {   // ดึงข้อความใหม่ทุก 15 วิ ระหว่างเปิดหน้านี้
+    if (!$('#chw') || document.hidden) { if (!$('#chw')) clearInterval(S.chatT); return; }
+    var before = C.r && C.r.list.filter(function (x) { return x.id === C.id; })[0];
+    chatLoad(true).then(function (r) { var now = r.list.filter(function (x) { return x.id === C.id; })[0];
+      if (C.id && now && (!before || now.lastAt !== before.lastAt || now.unread)) chatOpenConv(C.id, true); }).catch(function () {});
+  }, 15000);
+};
+ACT.chatPick = function (el) { chatOpenConv(el.dataset.id); };
+ACT.chatBack = function () { S.v.chat.id = ''; var w = $('#chw'); if (w) w.classList.remove('conv'); };
+ACT.chatBrand = function (el) { S.v.chat.brand = el.dataset.b; $$('[data-a=chatBrand]').forEach(function (b) { b.classList.toggle('on', b === el); }); chatLoad(); };
+ACT.chatSend = function () {
+  var C = S.v.chat, t = $('#chtx'); if (!t || !t.value.trim()) return;
+  var text = t.value; t.value = ''; t.disabled = true;
+  call('chatSend', { id: C.id, text: text }, { write: true }).then(function (r) {
+    var ms = $('#chms'); if (ms) { var e = ms.querySelector('.empty'); if (e) e.remove(); ms.insertAdjacentHTML('beforeend', chatMsgsHtml([r.msg]).replace(/^<div class="chday">.*?<\/div>/, '')); ms.scrollTop = ms.scrollHeight; }
+    chatLoad(true);
+  }).catch(function (e) { t.value = text; fail(e); }).then(function () { t.disabled = false; t.focus(); });
+};
+ACT.chatLead = function () {
+  var c = S.v.chat.d && S.v.chat.d.chat; if (!c) return;
+  S.v.leadPre = { chatId: c.id, fbName: c.name, channel: { fb: 'Facebook', ig: 'Instagram', tt: 'TikTok' }[c.ch] || '', branch: c.branch, page: c.brand === 'จองบิน' ? 'JB' : c.branch === 'TCPY' ? 'PTY' : '' };
+  go('lead');
+};
+ACT.chatPt = function (el) { go('patient', el.dataset.hn); };
+ACT.chatLinkPt = function () {
+  var c = S.v.chat.d.chat;
+  dialog({ title: 'ผูกแชทกับคนไข้', ok: 'ผูก', body: '<label>HN หรือเบอร์โทรคนไข้<input id="lhn" placeholder="เช่น DT10002 หรือ 0812345678"></label><div id="lhr" class="small muted">พิมพ์แล้วกดผูก — ถ้าเป็นเบอร์ ระบบหาคนไข้ให้</div>',
+    onOk: function (b) { var v = b.querySelector('#lhn').value.trim(); if (!v) return Promise.reject(new Error('ใส่ HN หรือเบอร์'));
+      var hnP = /^\d{9,10}$/.test(v.replace(/\D/g, '')) && !/[A-Za-z]/.test(v) ? call('searchPatients', { q: v }).then(function (r) { var a = (r.list || r || []); if (!a.length) throw new Error('ไม่พบเบอร์นี้'); if (a.length > 1) throw new Error('เบอร์นี้มี ' + a.length + ' คน — ใส่ HN แทน'); return a[0].hn; }) : Promise.resolve(v);
+      return hnP.then(function (hn) { return call('chatLink', { id: c.id, hn: hn }, { write: true }); }).then(function () { toast('ผูกแล้ว'); chatOpenConv(c.id, true); chatLoad(true); }); } });
+};
+ACT.chatSetup = function () {
+  call('chatPages', {}, { spin: true }).then(function (d) {
+    var br = [['', 'เลือกตอนลงนัด']].concat(d.branches.map(function (b) { return [b.code, b.name]; }));
+    dialog({ title: 'ตั้งค่าแชทเพจ', ok: 'ปิด', cancel: false, wide: true,
+      body: '<div class="stack"><div class="small">' + (d.ready ? '✅ ต่อ Facebook แล้ว' : '⏳ ยังไม่ได้ต่อ Facebook — เพจจะขึ้นเองเมื่อมีข้อความแรกเข้ามา') + '</div>' +
+        (d.ready ? '<div><button type="button" class="btn p sm" id="chcon">🔗 เชื่อมเพจทั้งหมดกับระบบ</button> <span class="xs muted">กดครั้งแรกหลังตั้งค่า Meta เสร็จ หรือเมื่อเพิ่มเพจใหม่</span></div>' : '') + '<h3>เพจ</h3>' + (d.pages.length ? '<div class="tbl"><table><thead><tr><th>เพจ</th><th>แบรนด์</th><th>สาขา</th><th>รับแชท</th></tr></thead><tbody>' + d.pages.map(function (p) {
+          return '<tr data-pg="' + esc(p.page) + '" data-ch="' + esc(p.ch) + '"><td>' + chBadge(p.ch) + ' ' + esc(p.name) + '</td><td><select data-k="brand">' + opts(d.brands, p.brand) + '</select></td><td><select data-k="branch">' + opts(br, p.branch) + '</select></td><td><input type="checkbox" data-k="active"' + (p.active === true || /true|ใช่/i.test(String(p.active)) ? ' checked' : '') + '></td></tr>'; }).join('') + '</tbody></table></div>' : '<div class="empty small">ยังไม่มีเพจ</div>') +
+        '<h3>ใครเห็นแชทแบรนด์ไหน</h3><div class="xs muted">ติ๊กครบทุกช่อง = เห็นทุกแบรนด์ · ไม่ติ๊กเลย = ไม่เห็นแชท</div><div class="tbl"><table><thead><tr><th>พนักงาน</th>' + d.brands.map(function (b) { return '<th>' + esc(b) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+        d.staff.map(function (s) { var bs = s.brands ? s.brands.split(',') : d.brands; return '<tr data-sc="' + esc(s.code) + '"><td>' + esc(s.nick) + ' <span class="xs muted">' + esc(s.role) + '</span></td>' + d.brands.map(function (b) { return '<td><input type="checkbox" data-b="' + esc(b) + '"' + (bs.indexOf(b) >= 0 ? ' checked' : '') + '></td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div></div>',
+      mount: function (b) {
+        var cc = b.querySelector('#chcon'); if (cc) cc.onclick = function () { call('chatConnect', {}, { write: true }).then(function (r) { b.closest('.box').close(); dialog({ title: 'เชื่อมเพจ', ok: 'ตกลง', cancel: false, body: (r.pages || []).map(function (x) { return '<div>' + (x.ok ? '✅' : '❌') + ' ' + chBadge(x.ch) + ' ' + esc(x.name) + (x.error ? ' <span class="xs dn">' + esc(x.error) + '</span>' : '') + '</div>'; }).join('') || 'ไม่พบเพจ — เช็คว่า System User ได้รับสิทธิ์เพจแล้ว' }).then(function () { ACT.chatSetup(); }); }).catch(fail); };
+        b.addEventListener('change', function (e) {
+          var tr = e.target.closest('tr'); if (!tr) return;
+          if (tr.dataset.pg) { var g = function (k) { var x = tr.querySelector('[data-k=' + k + ']'); return x.type === 'checkbox' ? x.checked : x.value; };
+            call('chatPageSet', { ch: tr.dataset.ch, page: tr.dataset.pg, brand: g('brand'), branch: g('branch'), active: g('active') }, { write: true }).then(function () { toast('บันทึกแล้ว'); }).catch(fail); }
+          else if (tr.dataset.sc) call('chatAccess', { code: tr.dataset.sc, brands: $$('input[data-b]', tr).filter(function (x) { return x.checked; }).map(function (x) { return x.dataset.b; }) }, { write: true }).then(function () { toast('บันทึกแล้ว'); }).catch(fail);
+        });
+      }, onOk: function () { chatLoad(true); } });
+  }).catch(fail);
 };
 TITLES.myleads = 'ลีด';
 SCR.myleads = function (rng) {

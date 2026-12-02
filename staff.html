@@ -415,7 +415,7 @@ var SCHEMA = {
   Staff:      [['code','รหัสพนักงาน'],['name','ชื่อ-สกุล'],['nick','ชื่อเล่น'],['role','บทบาท'],['role2','บทบาทที่ 2'],['branch','สาขาหลัก'],
                ['branches','สาขาที่เข้าได้ (ว่าง=ทุกสาขา)'],['phone','เบอร์โทร'],['email','อีเมล'],['license','เลขใบประกอบวิชาชีพ'],['pin','รหัสเข้าระบบ'],
                ['shiftIn','เวลาเข้างาน'],['shiftOut','เวลาออกงาน'],['dayOff','วันหยุดประจำ'],['commPct','ค่าคอม %','n'],['salary','เงินเดือน (บาท/เดือน)','n'],['hourly','ค่าชั่วโมง (บาท/ชม. · แพทย์ว่าง=700)','n'],['sso','ประกันสังคม (บาท/เดือน)','n'],['vacDays','พักร้อน (วัน/ปี)','n'],['partTime','แพทย์ Part-time (ไม่ยุ่งสต้อก)','b'],['active','ใช้งาน','b'],['sign','ลายเซ็น (Drive)'],
-               ['lineId','LINE (ผูกแล้ว — ลบเพื่อผูกใหม่)'],['lineName','ชื่อ LINE'],['lineAt','ผูก LINE เมื่อ','t']],
+               ['lineId','LINE (ผูกแล้ว — ลบเพื่อผูกใหม่)'],['lineName','ชื่อ LINE'],['lineAt','ผูก LINE เมื่อ','t'],['chatBrands','ดูแชทแบรนด์ (ว่าง=ทุกแบรนด์)']],
   Items:      [['code','รหัสรายการ'],['name','ชื่อรายการ'],['category','หมวด'],['type','ประเภท'],['performer','ผู้ทำ'],
                ['p_DTCM','ราคา Dr.tan เชียงใหม่'],['p_TCPY','ราคา Tan พัทยา'],['p_JBCM','ราคา Jungbin เชียงใหม่'],['p_JBMS','ราคา Jungbin แม่สอด'],
                ['dfPct','DF แพทย์ %','n'],['dfFixed','DF แพทย์ บาท/ครั้ง (แทน %)','n'],['staffFee','ค่ามือพนักงาน (บาท/ครั้ง)','n'],['prepFee','ค่ามือตอนเตรียมให้หมอ (บาท/ครั้ง)','n'],['scrubFee','ค่ามือ Scrub (บาท/เคส)','n'],['circFee','ค่ามือ Circulating (บาท/เคส)','n'],['sessions','จำนวนครั้ง (คอร์ส)','n'],['validDays','อายุคอร์ส (วัน)','n'],
@@ -436,6 +436,8 @@ var SCHEMA = {
                ['photo','รูปบัตร (Drive)'],['branch','สาขาที่ลงทะเบียน'],['title','คำนำหน้า'],['nickname','ชื่อเล่น'],['nameEn','ชื่ออังกฤษ'],['email','อีเมล'],['occupation','อาชีพ'],['address','ที่อยู่'],
                ['chronic','โรคประจำตัว'],['supplements','อาหารเสริม'],['silicone','ซิลิโคน/คอลลาเจน'],['smoking','สูบบุหรี่'],['blood','หมู่เลือด'],['emName','ผู้ติดต่อฉุกเฉิน'],['emPhone','เบอร์ฉุกเฉิน'],
                ['bc','BC'],['wallet','วงเงินคงเหลือ','n'],['consent','ยินยอมใช้ข้อมูลรักษา'],['mktConsent','ยินยอมรับโฆษณา'],['sign','ลายเซ็น (Drive)'],['channel','รู้จักจาก'],['ad','จากแอด'],['reviewOk','อนุญาตใช้รูปรีวิว']],
+  Chats:      [['id','รหัสแชท'],['ch','ช่องทาง'],['page','เพจ ID'],['pageName','เพจ'],['brand','แบรนด์'],['branch','สาขา'],['uid','ผู้ใช้ ID'],['name','ชื่อลูกค้า'],['lastAt','ล่าสุด','t'],['lastIn','ลูกค้าทักล่าสุด','t'],['lastText','ข้อความล่าสุด'],['unread','ยังไม่อ่าน','n'],['hn','HN'],['leadId','ลีด'],['owner','แอดมินที่ตอบ'],['status','สถานะ'],['created','สร้าง','t']],
+  ChatPages:  [['page','เพจ ID'],['ch','ช่องทาง'],['fbPage','เพจ FB ที่ผูก (IG)'],['name','ชื่อเพจ'],['brand','แบรนด์'],['branch','สาขา (ว่าง=เลือกตอนลงนัด)'],['active','ใช้งาน','b']],
   Leads:      [['id','เลขลีด'],['date','วันที่'],['branch','สาขา'],['fbName','ชื่อ facebook'],['gender','เพศ'],['phone','เบอร์โทร'],['channel','channel'],['ad','ทักมาจากแอด'],['interest','บริการที่สนใจ'],
                ['value','Value คาดการณ์','n'],['prefer','สะดวกวันไหน'],['admin','แอดมิน'],['status','สถานะ'],['hn','HN'],['vn','VN แรก'],['actual','Value จริง','n'],['created','สร้างเมื่อ','t'],['apptId','นัด'],
                ['closed','ยอดที่แอดมินปิดได้','n'],['closedNote','ปิดโปร/รายการ'],['credited','นับให้แอดมินแล้ว','n'],['page','เพจที่ทักมา (CNX/PTY/JB)'],['depAt','มัดจำเมื่อ','t'],['depAmt','ยอดมัดจำ','n'],['depRc','ใบเสร็จมัดจำ']],
@@ -1341,7 +1343,7 @@ function makeCore(store) {
   function createVisit(hn, cc, vitals, u, route, apptId, leadId, consult, concern) {
     var pt = find('Patients', 'hn', hn); if (!pt) err('ไม่พบคนไข้');
     var open = openVisit(hn, u.branch), st = consult ? 'CONSULT' : route === 'treat' ? 'WAIT_TX' : 'WAIT_DR';
-    if (open && open.stage === 'SALE') { setStage(open, st, { cc: [open.cc, cc].filter(String).join(' · '), vitals: vitals || open.vitals, apptId: apptId || open.apptId, route: route, concern: txt(concern) }); return open; }
+    if (open && open.stage === 'SALE') { var ld0 = !open.leadId && leadId ? find('Leads', 'id', leadId) : null; setStage(open, st, { cc: [open.cc, cc].filter(String).join(' · '), vitals: vitals || open.vitals, apptId: apptId || open.apptId, route: route, concern: txt(concern), leadId: ld0 && !ld0.vn ? ld0.id : open.leadId }); return open; }
     if (open) err('คนไข้มีคิวค้างอยู่วันนี้ (คิว ' + open.queue + ')');
     var d = today(), q = store.next('q_' + u.branch + d.replace(/-/g, ''));
     var ld = leadId ? find('Leads', 'id', leadId) : leadOf(pt.phone);
@@ -2039,8 +2041,15 @@ function makeCore(store) {
     });
     if (change > 0) { var cl = lines.filter(function (l) { return l.method === 'เงินสด'; })[0]; cl.amount = r2(cl.amount - change); }
     // ยา/สินค้า ตัดสต้อกตอนจ่าย
-    var need = {}; os.filter(function (o) { return o.type === 'product' && !on(o.issueLater); }).forEach(function (o) { rows('BOM').filter(function (b) { return String(b.item) === String(o.item); }).forEach(function (b) { need[b.stock] = r2((need[b.stock] || 0) + num(b.qty) * num(o.qty)); }); });
-    issue(u.branch, need, 'จ่ายยา/ขาย', v.vn, u);
+    // สต้อกในระบบไม่พอ (ยังไม่ได้นับ/รับของเข้า) → ขายได้ก่อน รายการนั้นไปรอ "บันทึกของที่ใช้" แบบห้อง OR แล้วค่อยตัดทีหลัง
+    var stockLater = [];
+    os.filter(function (o) { return o.type === 'product' && !on(o.issueLater); }).forEach(function (o) {
+      var need = {}; rows('BOM').filter(function (b) { return String(b.item) === String(o.item); }).forEach(function (b) { need[b.stock] = r2((need[b.stock] || 0) + num(b.qty) * num(o.qty)); });
+      if (!Object.keys(need).length) return;
+      try { issue(u.branch, need, 'จ่ายยา/ขาย', v.vn, u); }
+      catch (e) { if (!/^ของไม่พอ/.test(String(e && e.message))) throw e; upd('Orders', o, { issueLater: true, stockPending: true }); stockLater.push(String(o.name) + ' (' + String(e.message).replace(/^ของไม่พอ:\s*/, '') + ')'); }
+    });
+    if (stockLater.length) log(u, 'stockLater', v.vn + ' ขายก่อนตัดสต้อก: ' + stockLater.join(' · '));
     var d = today().slice(2).replace(/-/g, ''), rc = 'RC-' + u.branch + '-' + d + pad(store.next('rc_' + u.branch + d), 4);
     var acc = 0, opened = [];
     var cashRatio = net > 0 ? (net - wal - ar - sal) / net : 1;
@@ -2084,7 +2093,7 @@ function makeCore(store) {
     var mail = null;
     if (p.emailTo) { try { mail = sendReceipt(rc, p.emailTo, u); if (p.saveEmail && pt && !pt.email) upd('Patients', pt, { email: mail.to }); } catch (e) { mail = { error: String(e && e.message || e) }; } }
     var op = find('OPD', 'vn', v.vn);
-    return { fee: fee, ar: ar, wallet: num(pt0 && pt0.wallet), receipt: rc, vn: v.vn, hn: v.hn, name: v.name, orders: os.map(clean), subtotal: sub, discount: disc, net: net, lines: lines, change: change, courses: opened,
+    return { stockLater: stockLater, fee: fee, ar: ar, wallet: num(pt0 && pt0.wallet), receipt: rc, vn: v.vn, hn: v.hn, name: v.name, orders: os.map(clean), subtotal: sub, discount: disc, net: net, lines: lines, change: change, courses: opened,
       stage: v.stage, by: u.name, branchName: u.branchName, time: stamp(), followDays: op ? num(op.followDays) : 0, nick: pt ? pt.nickname : '',
       email: pt ? String(pt.email || '') : '', emailed: mail && !mail.error ? mail.to : '', emailError: mail && mail.error ? mail.error : '', emailHtml: mail && mail.html || '' };
   };
@@ -2437,8 +2446,128 @@ function makeCore(store) {
     var br = find('Branches', 'code', p.branch);
     var msg = '🟢 ลีดใหม่ · ' + (br ? br.name : p.branch) + '\nคุณ ' + l.fbName + (l.gender ? ' (' + l.gender + ')' : '') + ' ' + phone + '\nรายการ: ' + (l.interest || '-') + (l.value ? ' ' + l.value.toLocaleString() + ' บาท' : '') +
       '\nจากแอด: ' + (l.ad || '-') + ' · ' + (l.channel || '-') + '\nแอดมิน: ' + l.admin + ' · ลงโดย ' + u.name + ' · ลีด #' + l.id + (appt ? '\n📅 นัดแล้ว ' + appt.date + ' ' + (appt.cStart || appt.start) + ' · ' + appt.itemName + ' (' + appt.room + ')' : '') + (pt && !appt ? '\n(คนไข้เก่า ' + pt.hn + ')' : '');
+    if (p.chatId) { var ch0 = find('Chats', 'id', txt(p.chatId)); if (ch0) upd('Chats', ch0, { leadId: l.id, hn: (pt && pt.hn) || ch0.hn || '' }); }
     return { lead: clean(l), line: msg + (depo ? '\n💰 มัดจำ ' + depo.amount.toLocaleString() + ' บาท · ใบเสร็จ ' + depo.receipt : ''), appt: appt, deposit: depo };
   };
+  /* ---------- แชทเพจ: Facebook / Instagram (TikTok ต่อทีหลังด้วยโครงเดียวกัน) ----------
+   * ข้อความเก็บแยกตาราง (store.msgAdd/msgList) ไม่โหลดทั้งก้อนเข้าหน่วยความจำ — ตาราง Chats มี 1 แถวต่อลูกค้า 1 คนต่อ 1 เพจ */
+  var CHAT_ROLES = ['adminpage', 'manager', 'marketing', 'sales', 'front'];
+  var CHAT_BRANDS = ['จองบิน', 'Dr.tan', 'แทนศัลยกรรม'];
+  var CH_NAME = { fb: 'Facebook', ig: 'Instagram', tt: 'TikTok' };
+  function chatBrandGuess(name) { var s = String(name || ''); return /jungbin|จองบิน|จุงบิน/i.test(s) ? 'จองบิน' : /ศัลย|surg/i.test(s) ? 'แทนศัลยกรรม' : 'Dr.tan'; }
+  function chatBranchGuess(name, brand) { if (brand !== 'Dr.tan') return ''; return /พัทยา|pattaya|pty/i.test(String(name)) ? 'TCPY' : /เชียงใหม่|chiang ?mai|cnx|cm\b/i.test(String(name)) ? 'DTCM' : ''; }
+  function chatPage(ch, page) {
+    var cfg = rows('ChatPages').filter(function (r) { return r.ch === ch && String(r.page) === String(page); })[0];
+    if (cfg) return cfg;
+    var info = store.pageInfo ? store.pageInfo(ch, page) : null, nm = (info && info.name) || (CH_NAME[ch] + ' ' + page), br = chatBrandGuess(nm);
+    return add('ChatPages', { page: String(page), ch: ch, name: txt(nm, 80), brand: br, branch: chatBranchGuess(nm, br), active: true });
+  }
+  function chatStaff(u) { return find('Staff', 'code', u.code) || {}; }
+  function chatBrandsOf(u) { var s = String(chatStaff(u).chatBrands || '').trim(); return s ? s.split(/\s*[,|]\s*/).filter(String) : CHAT_BRANDS.slice(); }
+  function chatSee(u, c) { return chatBrandsOf(u).indexOf(c.brand) >= 0; }
+  function chatWin(c) {
+    var h = c.lastInMs ? (store.now().getTime() - num(c.lastInMs)) / 36e5 : 1e9;
+    if (c.ch === 'tt') { if (h > 48) return { ok: false, why: 'เกิน 48 ชม. หลังลูกค้าทักล่าสุด — TikTok ไม่ให้ส่ง รอลูกค้าทักก่อน' };
+      if (num(c.outRun) >= 10) return { ok: false, why: 'ส่งติดกันครบ 10 ข้อความแล้ว — TikTok ให้รอลูกค้าตอบก่อน' };
+      return { ok: true, left: Math.max(0, 48 - h), note: 'TikTok ตอบได้ภายใน 48 ชม. · ส่งติดกันได้อีก ' + (10 - num(c.outRun)) + ' ข้อความ' }; }
+    if (h <= 24) return { ok: true, left: 24 - h, note: '' };
+    if (h <= 168) return { ok: true, tag: 'HUMAN_AGENT', left: 168 - h, note: 'เกิน 24 ชม. แล้ว — ส่งแบบ "แอดมินตอบเอง" ได้ถึง 7 วัน (ห้ามส่งโปรโมชั่น)' };
+    return { ok: false, why: 'ลูกค้าทักล่าสุดเกิน 7 วัน — Facebook ไม่ให้ส่ง รอลูกค้าทักก่อน หรือโทรหาลูกค้า' };
+  }
+  function chatOut(c, u) { var w = chatWin(c), st = c.hn ? find('Patients', 'hn', c.hn) : null, ld = c.leadId ? find('Leads', 'id', c.leadId) : null;
+    return { id: c.id, ch: c.ch, chName: CH_NAME[c.ch] || c.ch, page: c.page, pageName: c.pageName, brand: c.brand, branch: c.branch || '', name: c.name, lastAt: c.lastAt, lastText: c.lastText, lastDir: c.lastDir || '',
+      unread: num(c.unread), hn: c.hn || '', ptName: st ? st.name : '', phone: st ? st.phone : '', leadId: c.leadId || '', leadStatus: ld ? ld.status : '', owner: c.owner || '', win: w }; }
+  function chatFindOrAdd(ch, page, uid) {
+    var c = rows('Chats').filter(function (r) { return r.ch === ch && String(r.page) === String(page) && String(r.uid) === String(uid); })[0];
+    if (c) return c;
+    var cfg = chatPage(ch, page), prof = store.socialProfile ? store.socialProfile(ch, cfg.fbPage || page, uid) : null;
+    return add('Chats', { id: nextId('CH', 'seq_CH', 6), ch: ch, page: String(page), pageName: cfg.name, brand: cfg.brand, branch: cfg.branch || '', uid: String(uid),
+      name: txt((prof && prof.name) || ('ลูกค้า ' + (CH_NAME[ch] || ch) + ' ' + String(uid).slice(-4)), 80), lastAt: '', lastIn: '', lastInMs: 0, lastText: '', lastDir: '', unread: 0, outRun: 0, hn: '', leadId: '', owner: '', status: 'OPEN', created: stamp() });
+  }
+  function attText(a) { var t = { image: '📷 รูป', video: '🎬 วิดีโอ', audio: '🎤 เสียง', file: '📎 ไฟล์', sticker: '🙂 สติกเกอร์', story_mention: '📣 แท็กในสตอรี่', share: '🔗 แชร์', fallback: '🔗 ลิงก์', ig_reel: '🎬 Reel', reel: '🎬 Reel' }; return t[a && a.type] || '📎 ไฟล์แนบ'; }
+  // webhook จาก Meta (Messenger + Instagram ใช้รูปแบบเดียวกัน) — Worker ตรวจลายเซ็นแล้วค่อยส่งมา
+  function chatHook(b) {
+    var body = b.body || {}, ch = body.object === 'instagram' ? 'ig' : 'fb', n = 0;
+    if (b.src !== 'meta' || (body.object !== 'page' && body.object !== 'instagram')) return { ok: true, n: 0 };
+    (body.entry || []).forEach(function (en) {
+      (en.messaging || []).forEach(function (m) {
+        var msg = m.message; if (!msg && m.postback) msg = { mid: 'pb_' + m.timestamp + '_' + (m.sender && m.sender.id), text: m.postback.title || m.postback.payload };
+        if (!msg || msg.is_deleted) return;
+        var echo = !!msg.is_echo, uid = echo ? (m.recipient && m.recipient.id) : (m.sender && m.sender.id), page = String(en.id || (echo ? m.sender.id : m.recipient.id));
+        if (!uid || String(uid) === page) return;
+        if (msg.mid && store.msgHas(String(msg.mid))) return;   // ข้อความที่เราส่งเองจากแอพ (echo) หรือ Meta ส่งซ้ำ
+        var cfg = chatPage(ch, page); if (!on(cfg.active)) return;
+        var c = chatFindOrAdd(ch, page, uid), atts = msg.attachments || [], att = atts[0] && atts[0].payload && atts[0].payload.url || '';
+        var text = txt(msg.text || '', 2000) || atts.map(attText).join(' ') || '(ข้อความ)';
+        store.msgAdd({ chat: c.id, dir: echo ? 'out' : 'in', text: text, att: String(att).slice(0, 1000), at: stamp(), by: echo ? 'ตอบจากเพจ' : '', mid: String(msg.mid || '') });
+        var p = { lastAt: stamp(), lastText: text.slice(0, 120), lastDir: echo ? 'out' : 'in' };
+        if (echo) p.outRun = num(c.outRun) + 1; else { p.unread = num(c.unread) + 1; p.lastIn = stamp(); p.lastInMs = store.now().getTime(); p.outRun = 0; }
+        upd('Chats', c, p); n++;
+      });
+    });
+    return { ok: true, n: n };
+  }
+  A.chatList = function (p, u) {
+    var bs = chatBrandsOf(u), q = txt(p.q).toLowerCase(), all = rows('Chats').filter(function (c) { return bs.indexOf(c.brand) >= 0; });
+    var unread = {}; bs.forEach(function (b) { unread[b] = 0; }); all.forEach(function (c) { if (num(c.unread) > 0) unread[c.brand] = (unread[c.brand] || 0) + 1; });
+    var list = all.filter(function (c) { return (!p.brand || c.brand === p.brand) && (!p.unread || num(c.unread) > 0) && (!q || (String(c.name) + ' ' + c.hn + ' ' + c.lastText).toLowerCase().indexOf(q) >= 0); })
+      .sort(function (a, b) { return String(b.lastAt).localeCompare(String(a.lastAt)) || (String(b.id) > String(a.id) ? 1 : -1); }).slice(0, num(p.limit) || 200).map(function (c) { return chatOut(c, u); });
+    var ready = store.chatReady ? store.chatReady() : false;
+    return { brands: bs, unread: unread, total: all.filter(function (c) { return num(c.unread) > 0; }).length, list: list, ready: ready, manage: has(u, ['manager']) };
+  };
+  A.chatOpen = function (p, u) {
+    var c = find('Chats', 'id', txt(p.id)); if (!c || !chatSee(u, c)) err('ไม่พบแชทนี้');
+    if (num(c.unread)) upd('Chats', c, { unread: 0 });
+    var ms = store.msgList(c.id, Math.min(500, num(p.n) || 150));
+    var ld = c.leadId ? find('Leads', 'id', c.leadId) : null;
+    return { chat: chatOut(c, u), msgs: ms, lead: ld ? clean(ld) : null };
+  };
+  A.chatSend = function (p, u) {
+    var c = find('Chats', 'id', txt(p.id)); if (!c || !chatSee(u, c)) err('ไม่พบแชทนี้');
+    var text = String(p.text == null ? '' : p.text).replace(/\r/g, '').trim().slice(0, 2000); if (!text) err('พิมพ์ข้อความก่อน');
+    var w = chatWin(c); if (!w.ok) err(w.why);
+    var pc = rows('ChatPages').filter(function (x) { return x.ch === c.ch && String(x.page) === String(c.page); })[0];
+    var r = store.chatSend(pc && pc.fbPage ? Object.assign({}, c, { page: pc.fbPage }) : c, text, w.tag || '');
+    if (!r || !r.ok) err('ส่งไม่สำเร็จ' + (r && r.error ? ': ' + String(r.error).slice(0, 160) : ' — ลองอีกครั้ง'));
+    var by = String(chatStaff(u).nick || u.name);
+    var m = store.msgAdd({ chat: c.id, dir: 'out', text: text, att: '', at: stamp(), by: by, mid: String(r.mid || '') });
+    upd('Chats', c, { lastAt: stamp(), lastText: text.slice(0, 120), lastDir: 'out', unread: 0, outRun: num(c.outRun) + 1, owner: c.owner || u.name });
+    return { msg: m, chat: chatOut(c, u) };
+  };
+  A.chatLink = function (p, u) {
+    var c = find('Chats', 'id', txt(p.id)); if (!c || !chatSee(u, c)) err('ไม่พบแชทนี้');
+    var hn = txt(p.hn).toUpperCase(); if (hn && !find('Patients', 'hn', hn)) err('ไม่พบ HN ' + hn);
+    upd('Chats', c, { hn: hn }); log(u, 'chatLink', c.id + ' → ' + (hn || '(ยกเลิก)')); return chatOut(c, u);
+  };
+  A.chatPages = function (p, u) {
+    var ps = rows('ChatPages').map(clean), staff = rows('Staff').filter(function (s) { return on(s.active) && rolesOf(s).some(function (r) { return CHAT_ROLES.indexOf(r) >= 0; }); })
+      .map(function (s) { return { code: s.code, nick: s.nick || s.name, role: rolesOf(s).join(','), brands: String(s.chatBrands || '') }; });
+    return { pages: ps, staff: staff, brands: CHAT_BRANDS, branches: rows('Branches').filter(function (b) { return on(b.active); }).map(function (b) { return { code: b.code, name: b.name }; }), ready: store.chatReady ? store.chatReady() : false };
+  };
+  A.chatPageSet = function (p, u) {
+    var r = rows('ChatPages').filter(function (x) { return x.ch === txt(p.ch) && String(x.page) === txt(p.page); })[0]; if (!r) err('ไม่พบเพจ');
+    if (CHAT_BRANDS.indexOf(txt(p.brand)) < 0) err('เลือกแบรนด์'); if (txt(p.branch) && !find('Branches', 'code', txt(p.branch))) err('ไม่พบสาขา');
+    upd('ChatPages', r, { brand: txt(p.brand), branch: txt(p.branch), active: !!p.active });
+    rows('Chats').filter(function (c) { return c.ch === r.ch && String(c.page) === String(r.page); }).forEach(function (c) { upd('Chats', c, { brand: r.brand, branch: r.branch, pageName: r.name }); });
+    log(u, 'chatPageSet', r.name + ' → ' + r.brand + ' ' + (r.branch || 'เลือกสาขา')); return clean(r);
+  };
+  A.chatAccess = function (p, u) {
+    var s = find('Staff', 'code', txt(p.code)); if (!s) err('ไม่พบพนักงาน');
+    var bs = [].concat(p.brands || []).map(String).filter(function (b) { return CHAT_BRANDS.indexOf(b) >= 0; });
+    upd('Staff', s, { chatBrands: bs.length === CHAT_BRANDS.length ? '' : (bs.join(',') || '-') }); log(u, 'chatAccess', s.code + ' ' + (bs.join(',') || 'ไม่เห็นแชท')); return { ok: true };
+  };
+  // ปุ่ม "เชื่อมเพจทั้งหมด": ให้ Meta ส่งข้อความของทุกเพจที่ System User ดูแลเข้ามาที่ระบบ + เพิ่มเพจในตั้งค่า
+  A.chatConnect = function (p, u) {
+    if (!store.metaConnect) err('โหมดนี้เชื่อมเพจไม่ได้');
+    var r = store.metaConnect(); if (!r || r.error) err('เชื่อมไม่สำเร็จ: ' + ((r && r.error) || 'ลองใหม่'));
+    (r.pages || []).forEach(function (x) { var cfg = rows('ChatPages').filter(function (c) { return c.ch === x.ch && String(c.page) === String(x.page); })[0];
+      if (!cfg) { var br = chatBrandGuess(x.brandHint || x.name); add('ChatPages', { page: String(x.page), ch: x.ch, fbPage: x.fbPage || '', name: txt(x.name, 80), brand: br, branch: chatBranchGuess(x.brandHint || x.name, br), active: true }); } else upd('ChatPages', cfg, { name: txt(x.name || cfg.name, 80), fbPage: x.fbPage || cfg.fbPage || '' }); });
+    log(u, 'chatConnect', (r.pages || []).map(function (x) { return x.name + (x.ok ? '' : ' ✗'); }).join(', ')); return r;
+  };
+  PERM.chatConnect = ['manager']; WRITES.chatConnect = 1;
+  PERM.chatList = CHAT_ROLES; PERM.chatOpen = CHAT_ROLES; PERM.chatSend = CHAT_ROLES; PERM.chatLink = CHAT_ROLES;
+  PERM.chatPages = ['manager']; PERM.chatPageSet = ['manager']; PERM.chatAccess = ['manager'];
+  WRITES.chatSend = 1; WRITES.chatLink = 1; WRITES.chatPageSet = 1; WRITES.chatAccess = 1;
   A.leadClose = function (p, u) {
     var l = find('Leads', 'id', txt(p.id)); if (!l) err('ไม่พบลีด');
     if (!has(u, FRONTISH.concat(['marketing'])) && l.admin !== u.name) err('แก้ได้เฉพาะลีดของตัวเอง');
@@ -3543,7 +3672,7 @@ function makeCore(store) {
   };
   PERM.countPreview = ['manager'];
 
-  return { saleDigestMsgs: saleDigestMsgs, saleSince: saleSince, takeNotify: takeNotify, saleDailyMsgs: saleDailyMsgs, api: api, login: login, branches: branchesPublic, schema: SCHEMA, version: CORE_VERSION, parseIdCard: parseIdCard, idValid: idValid, _A: A, lineLogin: lineLogin, lineBind: lineBind, receiptPreview: function (rc) { return receiptHtml(receiptData(rc)); }, beamHook: beamHook, adsExport: adsExport, countRemind: countRemind, offAutoFill: offAutoFill };
+  return { saleDigestMsgs: saleDigestMsgs, saleSince: saleSince, takeNotify: takeNotify, saleDailyMsgs: saleDailyMsgs, api: api, login: login, branches: branchesPublic, schema: SCHEMA, version: CORE_VERSION, parseIdCard: parseIdCard, idValid: idValid, _A: A, lineLogin: lineLogin, lineBind: lineBind, receiptPreview: function (rc) { return receiptHtml(receiptData(rc)); }, beamHook: beamHook, chatHook: chatHook, adsExport: adsExport, countRemind: countRemind, offAutoFill: offAutoFill };
 }
 
 /* ---------- อ่านบัตรประชาชน (ข้อความจาก OCR) ---------- */
@@ -3626,6 +3755,14 @@ function makeMemoryStore(seed, persistKey) {
     hash: sha256,
     savePhoto: function (name, dataUrl) { var id = 'img_' + Object.keys(db.photos).length + '_' + name; db.photos[id] = String(dataUrl || ''); save(); return id; },
     getPhoto: function (id) { return db.photos[id] || ''; },
+    // แชทเพจ (โหมดทดลอง): ข้อความเก็บในตาราง __msgs · ส่งไม่ออกจริง
+    msgAdd: function (o) { var a = T('__msgs'), r = {}; for (var k in o) r[k] = o[k]; r.id = a.length + 1; a.push(r); save(); return r; },
+    msgList: function (chat, n) { return T('__msgs').filter(function (m) { return m.chat === chat; }).slice(-(n || 150)); },
+    msgHas: function (mid) { return !!mid && T('__msgs').some(function (m) { return m.mid === mid; }); },
+    chatReady: function () { return true; },
+    chatSend: function (c, text) { return { ok: true, mid: 'demo_' + Date.now().toString(36) }; },
+    pageInfo: function () { return null; },
+    socialProfile: function () { return null; },
     // โหมดทดลอง: จำลอง LINE (idToken = 'demo:' + userId)
     verifyLine: function (t) { var m = String(t).match(/^demo:(U[\w-]+)(?:\|(.*))?$/); return m ? { sub: m[1], name: m[2] || 'ผู้ใช้ LINE (ทดลอง)', picture: '' } : null; },
     // โหมดทดลอง: จำลอง Beam (กดจ่ายในหน้าจำลอง)
