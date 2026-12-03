@@ -415,7 +415,7 @@ var SCHEMA = {
   Staff:      [['code','รหัสพนักงาน'],['name','ชื่อ-สกุล'],['nick','ชื่อเล่น'],['role','บทบาท'],['role2','บทบาทที่ 2'],['branch','สาขาหลัก'],
                ['branches','สาขาที่เข้าได้ (ว่าง=ทุกสาขา)'],['phone','เบอร์โทร'],['email','อีเมล'],['license','เลขใบประกอบวิชาชีพ'],['pin','รหัสเข้าระบบ'],
                ['shiftIn','เวลาเข้างาน'],['shiftOut','เวลาออกงาน'],['dayOff','วันหยุดประจำ'],['commPct','ค่าคอม %','n'],['salary','เงินเดือน (บาท/เดือน)','n'],['hourly','ค่าชั่วโมง (บาท/ชม. · แพทย์ว่าง=700)','n'],['sso','ประกันสังคม (บาท/เดือน)','n'],['vacDays','พักร้อน (วัน/ปี)','n'],['partTime','แพทย์ Part-time (ไม่ยุ่งสต้อก)','b'],['active','ใช้งาน','b'],['sign','ลายเซ็น (Drive)'],
-               ['lineId','LINE (ผูกแล้ว — ลบเพื่อผูกใหม่)'],['lineName','ชื่อ LINE'],['lineAt','ผูก LINE เมื่อ','t'],['chatBrands','ดูแชทแบรนด์ (ว่าง=ทุกแบรนด์)']],
+               ['lineId','LINE (ผูกแล้ว — ลบเพื่อผูกใหม่)'],['lineName','ชื่อ LINE'],['lineAt','ผูก LINE เมื่อ','t'],['chatBrands','ดูแชทแบรนด์ (เลิกใช้)'],['chatPages','ตอบแชทเพจ (ตั้งในแอพ)']],
   Items:      [['code','รหัสรายการ'],['name','ชื่อรายการ'],['category','หมวด'],['type','ประเภท'],['performer','ผู้ทำ'],
                ['p_DTCM','ราคา Dr.tan เชียงใหม่'],['p_TCPY','ราคา Tan พัทยา'],['p_JBCM','ราคา Jungbin เชียงใหม่'],['p_JBMS','ราคา Jungbin แม่สอด'],
                ['dfPct','DF แพทย์ %','n'],['dfFixed','DF แพทย์ บาท/ครั้ง (แทน %)','n'],['staffFee','ค่ามือพนักงาน (บาท/ครั้ง)','n'],['prepFee','ค่ามือตอนเตรียมให้หมอ (บาท/ครั้ง)','n'],['scrubFee','ค่ามือ Scrub (บาท/เคส)','n'],['circFee','ค่ามือ Circulating (บาท/เคส)','n'],['sessions','จำนวนครั้ง (คอร์ส)','n'],['validDays','อายุคอร์ส (วัน)','n'],
@@ -2463,8 +2463,10 @@ function makeCore(store) {
     return add('ChatPages', { page: String(page), ch: ch, name: txt(nm, 80), brand: br, branch: chatBranchGuess(nm, br), active: true });
   }
   function chatStaff(u) { return find('Staff', 'code', u.code) || {}; }
-  function chatBrandsOf(u) { var s = String(chatStaff(u).chatBrands || '').trim(); return s ? s.split(/\s*[,|]\s*/).filter(String) : CHAT_BRANDS.slice(); }
-  function chatSee(u, c) { return chatBrandsOf(u).indexOf(c.brand) >= 0; }
+  // สิทธิ์ตอบแชท: ตั้งรายเพจต่อคน (เจ้าของ/แอดมินระบบเห็นทุกเพจ) · คีย์ = ช่องทาง:เพจID
+  function chatKey(c) { return String(c.ch) + ':' + String(c.page); }
+  function chatPagesOf(u) { if ((u.roles || []).some(function (r) { return r === 'owner' || r === 'admin'; })) return null; var s = String(chatStaff(u).chatPages || '').trim(); return s ? s.split(/\s*[,|]\s*/).filter(String) : []; }
+  function chatSee(u, c) { var ps = chatPagesOf(u); return ps === null || ps.indexOf(chatKey(c)) >= 0; }
   function chatWin(c) {
     var h = c.lastInMs ? (store.now().getTime() - num(c.lastInMs)) / 36e5 : 1e9;
     if (c.ch === 'tt') { if (h > 48) return { ok: false, why: 'เกิน 48 ชม. หลังลูกค้าทักล่าสุด — TikTok ไม่ให้ส่ง รอลูกค้าทักก่อน' };
@@ -2508,12 +2510,14 @@ function makeCore(store) {
     return { ok: true, n: n };
   }
   A.chatList = function (p, u) {
-    var bs = chatBrandsOf(u), q = txt(p.q).toLowerCase(), all = rows('Chats').filter(function (c) { return bs.indexOf(c.brand) >= 0; });
-    var unread = {}; bs.forEach(function (b) { unread[b] = 0; }); all.forEach(function (c) { if (num(c.unread) > 0) unread[c.brand] = (unread[c.brand] || 0) + 1; });
-    var list = all.filter(function (c) { return (!p.brand || c.brand === p.brand) && (!p.unread || num(c.unread) > 0) && (!q || (String(c.name) + ' ' + c.hn + ' ' + c.lastText).toLowerCase().indexOf(q) >= 0); })
+    var q = txt(p.q).toLowerCase(), all = rows('Chats').filter(function (c) { return chatSee(u, c); });
+    var pgs = rows('ChatPages').filter(function (x) { return on(x.active) && chatSee(u, x); }), bs = pgs.map(chatKey), names = {};
+    pgs.forEach(function (x) { names[chatKey(x)] = String(x.name); });
+    var unread = {}; bs.forEach(function (b) { unread[b] = 0; }); all.forEach(function (c) { if (num(c.unread) > 0) unread[chatKey(c)] = (unread[chatKey(c)] || 0) + 1; });
+    var list = all.filter(function (c) { return (!p.brand || chatKey(c) === p.brand) && (!p.unread || num(c.unread) > 0) && (!q || (String(c.name) + ' ' + c.hn + ' ' + c.lastText).toLowerCase().indexOf(q) >= 0); })
       .sort(function (a, b) { return String(b.lastAt).localeCompare(String(a.lastAt)) || (String(b.id) > String(a.id) ? 1 : -1); }).slice(0, num(p.limit) || 200).map(function (c) { return chatOut(c, u); });
     var ready = store.chatReady ? store.chatReady() : false;
-    return { brands: bs, unread: unread, total: all.filter(function (c) { return num(c.unread) > 0; }).length, list: list, ready: ready, manage: has(u, ['manager']) };
+    return { brands: bs, names: names, unread: unread, total: all.filter(function (c) { return num(c.unread) > 0; }).length, list: list, ready: ready, manage: has(u, ['manager']), none: chatPagesOf(u) !== null && !chatPagesOf(u).length };
   };
   A.chatOpen = function (p, u) {
     var c = find('Chats', 'id', txt(p.id)); if (!c || !chatSee(u, c)) err('ไม่พบแชทนี้');
@@ -2540,8 +2544,8 @@ function makeCore(store) {
     upd('Chats', c, { hn: hn }); log(u, 'chatLink', c.id + ' → ' + (hn || '(ยกเลิก)')); return chatOut(c, u);
   };
   A.chatPages = function (p, u) {
-    var ps = rows('ChatPages').map(clean), staff = rows('Staff').filter(function (s) { return on(s.active) && rolesOf(s).some(function (r) { return CHAT_ROLES.indexOf(r) >= 0; }); })
-      .map(function (s) { return { code: s.code, nick: s.nick || s.name, role: rolesOf(s).join(','), brands: String(s.chatBrands || '') }; });
+    var ps = rows('ChatPages').map(function (x) { var o = clean(x); o.key = chatKey(x); return o; }), staff = rows('Staff').filter(function (s) { return on(s.active) && !rolesOf(s).some(function (r) { return r === 'owner' || r === 'admin'; }) && !/^doctor$/.test(rolesOf(s).join(',')); })
+      .map(function (s) { return { code: s.code, nick: s.nick || s.name, role: rolesOf(s).map(function (r) { return ROLE_TH_C[r] || r; }).join(', '), pages: String(s.chatPages || '') }; });
     return { pages: ps, staff: staff, brands: CHAT_BRANDS, branches: rows('Branches').filter(function (b) { return on(b.active); }).map(function (b) { return { code: b.code, name: b.name }; }), ready: store.chatReady ? store.chatReady() : false };
   };
   A.chatPageSet = function (p, u) {
@@ -2553,8 +2557,8 @@ function makeCore(store) {
   };
   A.chatAccess = function (p, u) {
     var s = find('Staff', 'code', txt(p.code)); if (!s) err('ไม่พบพนักงาน');
-    var bs = [].concat(p.brands || []).map(String).filter(function (b) { return CHAT_BRANDS.indexOf(b) >= 0; });
-    upd('Staff', s, { chatBrands: bs.length === CHAT_BRANDS.length ? '' : (bs.join(',') || '-') }); log(u, 'chatAccess', s.code + ' ' + (bs.join(',') || 'ไม่เห็นแชท')); return { ok: true };
+    var keys = rows('ChatPages').map(chatKey), ps = [].concat(p.pages || []).map(String).filter(function (k) { return keys.indexOf(k) >= 0; });
+    upd('Staff', s, { chatPages: ps.join(',') }); log(u, 'chatAccess', s.code + ' ' + (ps.join(',') || 'ไม่เห็นแชท')); return { ok: true };
   };
   // ปุ่ม "เชื่อมเพจทั้งหมด": ให้ Meta ส่งข้อความของทุกเพจที่ System User ดูแลเข้ามาที่ระบบ + เพิ่มเพจในตั้งค่า
   A.chatConnect = function (p, u) {
@@ -2565,7 +2569,8 @@ function makeCore(store) {
     log(u, 'chatConnect', (r.pages || []).map(function (x) { return x.name + (x.ok ? '' : ' ✗'); }).join(', ')); return r;
   };
   PERM.chatConnect = ['manager']; WRITES.chatConnect = 1;
-  PERM.chatList = CHAT_ROLES; PERM.chatOpen = CHAT_ROLES; PERM.chatSend = CHAT_ROLES; PERM.chatLink = CHAT_ROLES;
+  var ROLE_TH_C = { adminpage: 'แอดมินเพจ', manager: 'ผู้จัดการ', sales: 'เซล', front: 'หน้าร้าน', marketing: 'การตลาด', nurse: 'พยาบาล', assistant: 'ผู้ช่วย', treatment: 'ทรีตเม้นท์', account: 'บัญชี', doctor: 'แพทย์' };
+  PERM.chatList = ALL; PERM.chatOpen = ALL; PERM.chatSend = ALL; PERM.chatLink = ALL;
   PERM.chatPages = ['manager']; PERM.chatPageSet = ['manager']; PERM.chatAccess = ['manager'];
   WRITES.chatSend = 1; WRITES.chatLink = 1; WRITES.chatPageSet = 1; WRITES.chatAccess = 1;
   A.leadClose = function (p, u) {
