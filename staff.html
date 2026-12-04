@@ -2481,7 +2481,7 @@ function makeCore(store) {
       unread: num(c.unread), hn: c.hn || '', ptName: st ? st.name : '', phone: st ? st.phone : '', leadId: c.leadId || '', leadStatus: ld ? ld.status : '', owner: c.owner || '', win: w }; }
   function chatFindOrAdd(ch, page, uid) {
     var c = rows('Chats').filter(function (r) { return r.ch === ch && String(r.page) === String(page) && String(r.uid) === String(uid); })[0];
-    if (c) return c;
+    if (c) { if (/^ลูกค้า /.test(c.name || '') && store.socialProfile) { var cf0 = chatPage(ch, page), p0 = store.socialProfile(ch, cf0.fbPage || page, uid); if (p0 && p0.name) upd('Chats', c, { name: txt(p0.name, 80) }); } return c; }
     var cfg = chatPage(ch, page), prof = store.socialProfile ? store.socialProfile(ch, cfg.fbPage || page, uid) : null;
     return add('Chats', { id: nextId('CH', 'seq_CH', 6), ch: ch, page: String(page), pageName: cfg.name, brand: cfg.brand, branch: cfg.branch || '', uid: String(uid),
       name: txt((prof && prof.name) || ('ลูกค้า ' + (CH_NAME[ch] || ch) + ' ' + String(uid).slice(-4)), 80), lastAt: '', lastIn: '', lastInMs: 0, lastText: '', lastDir: '', unread: 0, outRun: 0, hn: '', leadId: '', owner: '', status: 'OPEN', created: stamp() });
@@ -2491,8 +2491,9 @@ function makeCore(store) {
   function chatHook(b) {
     var body = b.body || {}, ch = body.object === 'instagram' ? 'ig' : 'fb', n = 0;
     if (b.src !== 'meta' || (body.object !== 'page' && body.object !== 'instagram')) return { ok: true, n: 0 };
+    var grabs = 0;
     (body.entry || []).forEach(function (en) {
-      (en.messaging || []).forEach(function (m) {
+      (en.messaging || []).concat(en.standby || []).forEach(function (m) {
         var msg = m.message; if (!msg && m.postback) msg = { mid: 'pb_' + m.timestamp + '_' + (m.sender && m.sender.id), text: m.postback.title || m.postback.payload };
         if (!msg || msg.is_deleted) return;
         var echo = !!msg.is_echo, uid = echo ? (m.recipient && m.recipient.id) : (m.sender && m.sender.id), page = String(en.id || (echo ? m.sender.id : m.recipient.id));
@@ -2500,8 +2501,10 @@ function makeCore(store) {
         if (msg.mid && store.msgHas(String(msg.mid))) return;   // ข้อความที่เราส่งเองจากแอพ (echo) หรือ Meta ส่งซ้ำ
         var cfg = chatPage(ch, page); if (!on(cfg.active)) return;
         var c = chatFindOrAdd(ch, page, uid), atts = msg.attachments || [], att = atts[0] && atts[0].payload && atts[0].payload.url || '';
-        var text = txt(msg.text || '', 2000) || atts.map(attText).join(' ') || '(ข้อความ)';
-        store.msgAdd({ chat: c.id, dir: echo ? 'out' : 'in', text: text, att: String(att).slice(0, 1000), at: stamp(), by: echo ? 'ตอบจากเพจ' : '', mid: String(msg.mid || '') });
+        var text = txt(msg.text || '', 2000) || atts.map(attText).join(' ') || '(ข้อความ)', imgs = [];
+        atts.forEach(function (a) { var u0 = a && a.payload && a.payload.url; if (!a || a.type !== 'image' || !u0 || imgs.length >= 4) return;   // เก็บสำเนารูปไว้ในระบบ (ลิงก์ของ Meta หมดอายุเอง)
+          var g = grabs < 4 && store.fileGrab ? store.fileGrab(String(u0)) : null; if (g) grabs++; imgs.push(g && g.b64 ? store.fileSave(g.mime, g.b64) : String(u0).slice(0, 1000)); });
+        store.msgAdd({ chat: c.id, dir: echo ? 'out' : 'in', text: text, att: String(att).slice(0, 1000), imgs: imgs, at: stamp(), by: echo ? 'ตอบจากเพจ' : '', mid: String(msg.mid || '') });
         var p = { lastAt: stamp(), lastText: text.slice(0, 120), lastDir: echo ? 'out' : 'in' };
         if (echo) p.outRun = num(c.outRun) + 1; else { p.unread = num(c.unread) + 1; p.lastIn = stamp(); p.lastInMs = store.now().getTime(); p.outRun = 0; }
         upd('Chats', c, p); n++;
@@ -2528,14 +2531,18 @@ function makeCore(store) {
   };
   A.chatSend = function (p, u) {
     var c = find('Chats', 'id', txt(p.id)); if (!c || !chatSee(u, c)) err('ไม่พบแชทนี้');
-    var text = String(p.text == null ? '' : p.text).replace(/\r/g, '').trim().slice(0, 2000); if (!text) err('พิมพ์ข้อความก่อน');
+    var text = String(p.text == null ? '' : p.text).replace(/\r/g, '').trim().slice(0, 2000), img = String(p.img || ''), mm = img ? /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+\/=]+)$/.exec(img) : null;
+    if (img && !mm) err('ไฟล์รูปไม่ถูกต้อง (รองรับ JPG / PNG)'); if (mm && mm[2].length > 2800000) err('รูปใหญ่เกินไป — ลองรูปที่เล็กลง');
+    if (!text && !mm) err('พิมพ์ข้อความก่อน'); if (mm && !store.fileSave) err('โหมดนี้ส่งรูปไม่ได้');
     var w = chatWin(c); if (!w.ok) err(w.why);
-    var pc = rows('ChatPages').filter(function (x) { return x.ch === c.ch && String(x.page) === String(c.page); })[0];
-    var r = store.chatSend(pc && pc.fbPage ? Object.assign({}, c, { page: pc.fbPage }) : c, text, w.tag || '');
-    if (!r || !r.ok) err('ส่งไม่สำเร็จ' + (r && r.error ? ': ' + String(r.error).slice(0, 160) : ' — ลองอีกครั้ง'));
+    var pc = rows('ChatPages').filter(function (x) { return x.ch === c.ch && String(x.page) === String(c.page); })[0], tg = pc && pc.fbPage ? Object.assign({}, c, { page: pc.fbPage }) : c;
+    function sent(r) { if (!r || !r.ok) err('ส่งไม่สำเร็จ' + (r && r.error ? ': ' + String(r.error).slice(0, 160) : ' — ลองอีกครั้ง')); return r; }
+    var path = mm ? store.fileSave(mm[1], mm[2]) : '', r = null;
+    if (path) r = sent(store.chatSend(tg, '', w.tag || '', /^\//.test(path) ? (store.fileBase ? store.fileBase() : '') + path : path));
+    if (text) r = sent(store.chatSend(tg, text, w.tag || ''));
     var by = String(chatStaff(u).nick || u.name);
-    var m = store.msgAdd({ chat: c.id, dir: 'out', text: text, att: '', at: stamp(), by: by, mid: String(r.mid || '') });
-    upd('Chats', c, { lastAt: stamp(), lastText: text.slice(0, 120), lastDir: 'out', unread: 0, outRun: num(c.outRun) + 1, owner: c.owner || u.name });
+    var m = store.msgAdd({ chat: c.id, dir: 'out', text: text, att: '', imgs: path ? [path] : [], at: stamp(), by: by, mid: String(r.mid || '') });
+    upd('Chats', c, { lastAt: stamp(), lastText: (text || '📷 รูป').slice(0, 120), lastDir: 'out', unread: 0, outRun: num(c.outRun) + (path && text ? 2 : 1), owner: c.owner || u.name });
     return { msg: m, chat: chatOut(c, u) };
   };
   A.chatLink = function (p, u) {
@@ -3766,6 +3773,7 @@ function makeMemoryStore(seed, persistKey) {
     msgHas: function (mid) { return !!mid && T('__msgs').some(function (m) { return m.mid === mid; }); },
     chatReady: function () { return true; },
     chatSend: function (c, text) { return { ok: true, mid: 'demo_' + Date.now().toString(36) }; },
+    fileSave: function (mime, b64) { return 'data:' + mime + ';base64,' + b64; },
     pageInfo: function () { return null; },
     socialProfile: function () { return null; },
     // โหมดทดลอง: จำลอง LINE (idToken = 'demo:' + userId)

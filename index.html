@@ -159,7 +159,8 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .chm .bb{padding:.5rem .75rem;border-radius:16px;background:var(--surface-2,#eef1f0);white-space:pre-wrap;word-break:break-word}
 .chm.o .bb{background:var(--accent);color:#fff}
 .chday{align-self:center;font-size:.75rem;color:var(--muted,#667);padding:.3rem 0}
-.chsend{display:flex;gap:.5rem;align-items:flex-end;padding-top:.5rem;border-top:1px solid var(--line)}.chsend textarea{flex:1;min-height:44px;resize:vertical}
+.chsend{display:flex;gap:.5rem;align-items:flex-end;padding-top:.5rem;border-top:1px solid var(--line)}
+.chimg{display:block;max-width:min(240px,60vw);max-height:300px;border-radius:12px;margin:.15rem 0;background:var(--surface-2,#eef1f0)}.chimgs{display:flex;flex-wrap:wrap;gap:.3rem}.chsend textarea{flex:1;min-height:44px;resize:vertical}
 @media (max-width:760px){.chw{grid-template-columns:1fr}.chw.conv .chside{display:none}.chw:not(.conv) .chmain{display:none}.chback{display:inline-flex}.chside,.chmain{max-height:none}.chmain{min-height:calc(100vh - 170px)}}
 .board{display:grid;gap:.8rem;grid-template-columns:repeat(4,minmax(0,1fr))}
 @media (max-width:980px){.board{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -3721,7 +3722,7 @@ function makeCore(store) {
       unread: num(c.unread), hn: c.hn || '', ptName: st ? st.name : '', phone: st ? st.phone : '', leadId: c.leadId || '', leadStatus: ld ? ld.status : '', owner: c.owner || '', win: w }; }
   function chatFindOrAdd(ch, page, uid) {
     var c = rows('Chats').filter(function (r) { return r.ch === ch && String(r.page) === String(page) && String(r.uid) === String(uid); })[0];
-    if (c) return c;
+    if (c) { if (/^ลูกค้า /.test(c.name || '') && store.socialProfile) { var cf0 = chatPage(ch, page), p0 = store.socialProfile(ch, cf0.fbPage || page, uid); if (p0 && p0.name) upd('Chats', c, { name: txt(p0.name, 80) }); } return c; }
     var cfg = chatPage(ch, page), prof = store.socialProfile ? store.socialProfile(ch, cfg.fbPage || page, uid) : null;
     return add('Chats', { id: nextId('CH', 'seq_CH', 6), ch: ch, page: String(page), pageName: cfg.name, brand: cfg.brand, branch: cfg.branch || '', uid: String(uid),
       name: txt((prof && prof.name) || ('ลูกค้า ' + (CH_NAME[ch] || ch) + ' ' + String(uid).slice(-4)), 80), lastAt: '', lastIn: '', lastInMs: 0, lastText: '', lastDir: '', unread: 0, outRun: 0, hn: '', leadId: '', owner: '', status: 'OPEN', created: stamp() });
@@ -3731,8 +3732,9 @@ function makeCore(store) {
   function chatHook(b) {
     var body = b.body || {}, ch = body.object === 'instagram' ? 'ig' : 'fb', n = 0;
     if (b.src !== 'meta' || (body.object !== 'page' && body.object !== 'instagram')) return { ok: true, n: 0 };
+    var grabs = 0;
     (body.entry || []).forEach(function (en) {
-      (en.messaging || []).forEach(function (m) {
+      (en.messaging || []).concat(en.standby || []).forEach(function (m) {
         var msg = m.message; if (!msg && m.postback) msg = { mid: 'pb_' + m.timestamp + '_' + (m.sender && m.sender.id), text: m.postback.title || m.postback.payload };
         if (!msg || msg.is_deleted) return;
         var echo = !!msg.is_echo, uid = echo ? (m.recipient && m.recipient.id) : (m.sender && m.sender.id), page = String(en.id || (echo ? m.sender.id : m.recipient.id));
@@ -3740,8 +3742,10 @@ function makeCore(store) {
         if (msg.mid && store.msgHas(String(msg.mid))) return;   // ข้อความที่เราส่งเองจากแอพ (echo) หรือ Meta ส่งซ้ำ
         var cfg = chatPage(ch, page); if (!on(cfg.active)) return;
         var c = chatFindOrAdd(ch, page, uid), atts = msg.attachments || [], att = atts[0] && atts[0].payload && atts[0].payload.url || '';
-        var text = txt(msg.text || '', 2000) || atts.map(attText).join(' ') || '(ข้อความ)';
-        store.msgAdd({ chat: c.id, dir: echo ? 'out' : 'in', text: text, att: String(att).slice(0, 1000), at: stamp(), by: echo ? 'ตอบจากเพจ' : '', mid: String(msg.mid || '') });
+        var text = txt(msg.text || '', 2000) || atts.map(attText).join(' ') || '(ข้อความ)', imgs = [];
+        atts.forEach(function (a) { var u0 = a && a.payload && a.payload.url; if (!a || a.type !== 'image' || !u0 || imgs.length >= 4) return;   // เก็บสำเนารูปไว้ในระบบ (ลิงก์ของ Meta หมดอายุเอง)
+          var g = grabs < 4 && store.fileGrab ? store.fileGrab(String(u0)) : null; if (g) grabs++; imgs.push(g && g.b64 ? store.fileSave(g.mime, g.b64) : String(u0).slice(0, 1000)); });
+        store.msgAdd({ chat: c.id, dir: echo ? 'out' : 'in', text: text, att: String(att).slice(0, 1000), imgs: imgs, at: stamp(), by: echo ? 'ตอบจากเพจ' : '', mid: String(msg.mid || '') });
         var p = { lastAt: stamp(), lastText: text.slice(0, 120), lastDir: echo ? 'out' : 'in' };
         if (echo) p.outRun = num(c.outRun) + 1; else { p.unread = num(c.unread) + 1; p.lastIn = stamp(); p.lastInMs = store.now().getTime(); p.outRun = 0; }
         upd('Chats', c, p); n++;
@@ -3768,14 +3772,18 @@ function makeCore(store) {
   };
   A.chatSend = function (p, u) {
     var c = find('Chats', 'id', txt(p.id)); if (!c || !chatSee(u, c)) err('ไม่พบแชทนี้');
-    var text = String(p.text == null ? '' : p.text).replace(/\r/g, '').trim().slice(0, 2000); if (!text) err('พิมพ์ข้อความก่อน');
+    var text = String(p.text == null ? '' : p.text).replace(/\r/g, '').trim().slice(0, 2000), img = String(p.img || ''), mm = img ? /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+\/=]+)$/.exec(img) : null;
+    if (img && !mm) err('ไฟล์รูปไม่ถูกต้อง (รองรับ JPG / PNG)'); if (mm && mm[2].length > 2800000) err('รูปใหญ่เกินไป — ลองรูปที่เล็กลง');
+    if (!text && !mm) err('พิมพ์ข้อความก่อน'); if (mm && !store.fileSave) err('โหมดนี้ส่งรูปไม่ได้');
     var w = chatWin(c); if (!w.ok) err(w.why);
-    var pc = rows('ChatPages').filter(function (x) { return x.ch === c.ch && String(x.page) === String(c.page); })[0];
-    var r = store.chatSend(pc && pc.fbPage ? Object.assign({}, c, { page: pc.fbPage }) : c, text, w.tag || '');
-    if (!r || !r.ok) err('ส่งไม่สำเร็จ' + (r && r.error ? ': ' + String(r.error).slice(0, 160) : ' — ลองอีกครั้ง'));
+    var pc = rows('ChatPages').filter(function (x) { return x.ch === c.ch && String(x.page) === String(c.page); })[0], tg = pc && pc.fbPage ? Object.assign({}, c, { page: pc.fbPage }) : c;
+    function sent(r) { if (!r || !r.ok) err('ส่งไม่สำเร็จ' + (r && r.error ? ': ' + String(r.error).slice(0, 160) : ' — ลองอีกครั้ง')); return r; }
+    var path = mm ? store.fileSave(mm[1], mm[2]) : '', r = null;
+    if (path) r = sent(store.chatSend(tg, '', w.tag || '', /^\//.test(path) ? (store.fileBase ? store.fileBase() : '') + path : path));
+    if (text) r = sent(store.chatSend(tg, text, w.tag || ''));
     var by = String(chatStaff(u).nick || u.name);
-    var m = store.msgAdd({ chat: c.id, dir: 'out', text: text, att: '', at: stamp(), by: by, mid: String(r.mid || '') });
-    upd('Chats', c, { lastAt: stamp(), lastText: text.slice(0, 120), lastDir: 'out', unread: 0, outRun: num(c.outRun) + 1, owner: c.owner || u.name });
+    var m = store.msgAdd({ chat: c.id, dir: 'out', text: text, att: '', imgs: path ? [path] : [], at: stamp(), by: by, mid: String(r.mid || '') });
+    upd('Chats', c, { lastAt: stamp(), lastText: (text || '📷 รูป').slice(0, 120), lastDir: 'out', unread: 0, outRun: num(c.outRun) + (path && text ? 2 : 1), owner: c.owner || u.name });
     return { msg: m, chat: chatOut(c, u) };
   };
   A.chatLink = function (p, u) {
@@ -5006,6 +5014,7 @@ function makeMemoryStore(seed, persistKey) {
     msgHas: function (mid) { return !!mid && T('__msgs').some(function (m) { return m.mid === mid; }); },
     chatReady: function () { return true; },
     chatSend: function (c, text) { return { ok: true, mid: 'demo_' + Date.now().toString(36) }; },
+    fileSave: function (mime, b64) { return 'data:' + mime + ';base64,' + b64; },
     pageInfo: function () { return null; },
     socialProfile: function () { return null; },
     // โหมดทดลอง: จำลอง LINE (idToken = 'demo:' + userId)
@@ -7665,8 +7674,10 @@ function chatMsgsHtml(ms) {
   if (!ms.length) return '<div class="empty">ยังไม่มีข้อความ</div>';
   var last = '';
   return ms.map(function (m) { var d = String(m.at || '').slice(0, 10), sep = d !== last ? '<div class="chday">' + esc(thDate(d, 1)) + '</div>' : ''; last = d;
-    var img = m.att && /^https?:/.test(m.att) ? '<a href="' + esc(m.att) + '" target="_blank" rel="noopener" class="xs">เปิดไฟล์แนบ</a>' : '';
-    return sep + '<div class="chm ' + (m.dir === 'out' ? 'o' : 'i') + '"><div class="bb">' + esc(m.text).replace(/\n/g, '<br>') + (img ? '<div>' + img + '</div>' : '') + '</div><div class="xs muted">' + esc(String(m.at || '').slice(11, 16)) + (m.by ? ' · ' + esc(m.by) : '') + '</div></div>';
+    var ims = (m.imgs || []).map(function (x) { var src = /^\/f\//.test(x) ? (CLINIC_API || '') + x : x; return '<a href="' + esc(src) + '" target="_blank" rel="noopener"><img class="chimg" loading="lazy" src="' + esc(src) + '" alt="รูป" onerror="this.replaceWith(Object.assign(document.createElement(\'span\'),{className:\'xs\',textContent:\'(รูปหมดอายุ — ดูใน Business Suite)\'}))"></a>'; }).join('');
+    var img = !ims && m.att && /^https?:/.test(m.att) ? '<a href="' + esc(m.att) + '" target="_blank" rel="noopener" class="xs">เปิดไฟล์แนบ</a>' : '';
+    var tx = ims && /^(📷 รูป ?)+$/.test(String(m.text || '').trim()) ? '' : esc(m.text).replace(/\n/g, '<br>');
+    return sep + '<div class="chm ' + (m.dir === 'out' ? 'o' : 'i') + '"><div class="bb">' + (ims ? '<div class="chimgs">' + ims + '</div>' : '') + tx + (img ? '<div>' + img + '</div>' : '') + '</div><div class="xs muted">' + esc(String(m.at || '').slice(11, 16)) + (m.by ? ' · ' + esc(m.by) : '') + '</div></div>';
   }).join('');
 }
 function chatConvHtml(d) {
@@ -7679,7 +7690,7 @@ function chatConvHtml(d) {
     '<div class="row" style="gap:.4rem;flex-wrap:wrap;padding:.4rem 0">' + lead + link + '</div>' +
     '<div class="chmsgs" id="chms">' + chatMsgsHtml(d.msgs) + '</div>' +
     (w.ok ? (w.note ? '<div class="note w xs">' + esc(w.note) + '</div>' : '') +
-      '<div class="chsend"><textarea id="chtx" rows="2" placeholder="พิมพ์ข้อความ… (Enter ส่ง · Shift+Enter ขึ้นบรรทัด)"></textarea><button class="btn p" data-a="chatSend">ส่ง</button></div>'
+      '<div class="chsend"><button class="btn q" data-a="chatPic" aria-label="ส่งรูป" title="ส่งรูป (หรือวางรูปในช่องพิมพ์)">📷</button><input type="file" id="chfile" accept="image/*" hidden><textarea id="chtx" rows="2" placeholder="พิมพ์ข้อความ… (Enter ส่ง · Shift+Enter ขึ้นบรรทัด · วางรูปได้)"></textarea><button class="btn p" data-a="chatSend">ส่ง</button></div>'
       : '<div class="note d small">' + esc(w.why || 'ส่งข้อความไม่ได้') + '</div>');
 }
 function chatLoad(quiet) {
@@ -7696,7 +7707,9 @@ function chatOpenConv(id, quiet) {
   return call('chatOpen', { id: id }).then(function (d) { if (C.id !== id || !$('#chc')) return;
     var keep = $('#chtx') ? $('#chtx').value : '';
     $('#chc').innerHTML = chatConvHtml(d); C.d = d;
-    if ($('#chtx')) { $('#chtx').value = keep; if (!quiet) $('#chtx').focus(); $('#chtx').onkeydown = function (e) { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); ACT.chatSend(); } }; }
+    if ($('#chtx')) { $('#chtx').value = keep; if (!quiet) $('#chtx').focus(); $('#chtx').onkeydown = function (e) { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); ACT.chatSend(); } };
+      $('#chtx').onpaste = function (e) { var it = [].slice.call((e.clipboardData && e.clipboardData.items) || []).filter(function (x) { return /^image\//.test(x.type); })[0]; if (it) { e.preventDefault(); chatPicSend(it.getAsFile()); } };
+      $('#chfile').onchange = function (e) { var fl = e.target.files[0]; e.target.value = ''; if (fl) chatPicSend(fl); }; }
     var ms = $('#chms'); if (ms) ms.scrollTop = ms.scrollHeight;
     $$('.chli').forEach(function (b) { b.classList.toggle('on', b.dataset.id === id); if (b.dataset.id === id) { b.classList.remove('un'); var n = b.querySelector('.chn'); if (n) n.remove(); } });
   }).catch(fail);
@@ -7736,6 +7749,28 @@ ACT.chatSend = function () {
     chatLoad(true);
   }).catch(function (e) { t.value = text; fail(e); }).then(function () { t.disabled = false; t.focus(); });
 };
+ACT.chatPic = function () { var i = $('#chfile'); if (i) i.click(); };
+// ย่อรูปในเครื่องก่อนส่ง (ด้านยาวสุด 1600px · JPG) — ไฟล์เล็ก ส่งเร็ว และไม่เกินที่ Facebook รับ
+function chatShrink(file) {
+  return new Promise(function (ok, no) { var u = URL.createObjectURL(file), im = new Image();
+    im.onload = function () { URL.revokeObjectURL(u); var k = Math.min(1, 1600 / Math.max(im.width, im.height)), cv = document.createElement('canvas'); cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k);
+      var g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(im, 0, 0, cv.width, cv.height);
+      var d = cv.toDataURL('image/jpeg', .85); if (d.length > 2600000) d = cv.toDataURL('image/jpeg', .65); ok(d); };
+    im.onerror = function () { URL.revokeObjectURL(u); no(new Error('เปิดรูปนี้ไม่ได้ — ลองไฟล์ JPG / PNG')); }; im.src = u; });
+}
+function chatPicSend(file) {
+  var C = S.v.chat, t = $('#chtx'), id = C.id; if (!id) return;
+  chatShrink(file).then(function (d) {
+    return dialog({ title: 'ส่งรูปนี้ให้ลูกค้า?', body: '<img src="' + d + '" style="max-width:100%;max-height:50vh;border-radius:12px;display:block;margin:auto">' + (t && t.value.trim() ? '<p class="small">พร้อมข้อความ: ' + esc(t.value.trim()) + '</p>' : ''), ok: 'ส่งรูป' }).then(function (v) { return v ? d : null; });
+  }).then(function (d) {
+    if (!d) return;
+    var text = t ? t.value : ''; if (t) { t.value = ''; t.disabled = true; }
+    return call('chatSend', { id: id, text: text, img: d }, { write: true }).then(function (r) {
+      var ms = $('#chms'); if (ms && C.id === id) { var e = ms.querySelector('.empty'); if (e) e.remove(); ms.insertAdjacentHTML('beforeend', chatMsgsHtml([r.msg]).replace(/^<div class="chday">.*?<\/div>/, '')); ms.scrollTop = ms.scrollHeight; }
+      chatLoad(true);
+    }).catch(function (e) { if (t) t.value = text; fail(e); }).then(function () { if (t) { t.disabled = false; t.focus(); } });
+  }).catch(fail);
+}
 ACT.chatLead = function () {
   var c = S.v.chat.d && S.v.chat.d.chat; if (!c) return;
   S.v.leadPre = { chatId: c.id, fbName: c.name, channel: { fb: 'Facebook', ig: 'Instagram', tt: 'TikTok' }[c.ch] || '', branch: c.branch, page: c.brand === 'จองบิน' ? 'JB' : c.branch === 'TCPY' ? 'PTY' : '' };
