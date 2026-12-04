@@ -143,7 +143,8 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .pboxm>summary{cursor:pointer}
 .chw{display:grid;grid-template-columns:minmax(260px,340px) 1fr;gap:.8rem;align-items:start}
 .chside{display:flex;flex-direction:column;gap:.5rem;max-height:calc(100vh - 150px);overflow:hidden}
-.chlist{overflow:auto;display:flex;flex-direction:column;gap:2px;margin:0 -.4rem}
+.chlist{overflow:auto;display:flex;flex-direction:column;gap:2px;margin:0 -.4rem;flex:1;min-height:0}
+.chside .chips{flex-wrap:nowrap;overflow-x:auto;flex:none;gap:.35rem;padding-bottom:4px;scrollbar-width:thin}.chside .chips button{min-height:34px;padding:.3rem .6rem;white-space:nowrap;flex:none}
 .chli{display:flex;gap:.55rem;align-items:flex-start;text-align:left;border:0;background:none;padding:.55rem .5rem;border-radius:10px;cursor:pointer;color:inherit;font:inherit;width:100%}
 .chli:hover{background:var(--surface-2,rgba(0,0,0,.04))}.chli.on{background:var(--accent-soft)}
 .chli .main{flex:1;min-width:0;display:flex;flex-direction:column}.chli .t{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
