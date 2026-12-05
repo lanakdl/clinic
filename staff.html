@@ -534,6 +534,8 @@ function makeCore(store) {
   function priceAt(it, b) { var v = it['p_' + b]; return blank(v) ? null : num(v); }
   function typeOf(it) { return TYPE_MAP[String(it.type || '').trim()] || 'proc'; }
   function perfOf(it) { return PERF_MAP[String(it.performer || '').trim()] || 'doctor'; }
+  // เลขบัตร: แปลงเลขไทย ๐-๙ เป็นอารบิก · ตัดช่องว่าง ขีด จุด และตัวอักษรล่องหนออก
+  function idNorm(v) { return String(v || '').replace(/[๐-๙]/g, function (c) { return String(c.charCodeAt(0) - 0x0E50); }).toUpperCase().replace(/[^A-Z0-9]/g, ''); }
   function idValid(s) { s = String(s || ''); if (!/^\d{13}$/.test(s)) return false; var t = 0; for (var i = 0; i < 12; i++) t += +s[i] * (13 - i); return (11 - t % 11) % 10 === +s[12]; }
   function e164(p) { var d = String(p || '').replace(/[^\d+]/g, ''); if (!d) return ''; if (d[0] === '+') return d; if (d.indexOf('66') === 0 && d.length === 11) return '+' + d; if (d[0] === '0') return '+66' + d.slice(1); return '+' + d; }
   function csv(v) { var s = String(v == null ? '' : v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
@@ -1090,10 +1092,11 @@ function makeCore(store) {
     var pre = !!p.pre && !paper; // ลงทะเบียนล่วงหน้าจากลีด — เซ็นยินยอมวันที่มาถึง
     if (!paper && !pre && !p.consent) err('คนไข้ต้องยินยอมการใช้ข้อมูลเพื่อการรักษา (PDPA) ก่อน');
     if (!paper && !pre && !p.sign) err('กรุณาให้คนไข้เซ็นชื่อ');
-    var idc = String(p.idcard || '').replace(/[\s-]/g, '').toUpperCase();
+    var idc = idNorm(p.idcard);
     if (idc) {
-      if (/^\d+$/.test(idc) && !idValid(idc)) err('เลขบัตรประชาชนไม่ถูกต้อง ตรวจอีกครั้ง');
-      if (!/^[A-Z0-9]{6,20}$/.test(idc)) err('เลขบัตร/พาสปอร์ตไม่ถูกต้อง');
+      if (/^\d+$/.test(idc) && idc.length !== 13 && idc.length < 7) err('เลขบัตรประชาชนต้องมี 13 หลัก (ตอนนี้ ' + idc.length + ' หลัก)');
+      if (/^\d{13}$/.test(idc) && !idValid(idc) && !p.idForce) err('IDCHK เลขบัตร ' + idc + ' ไม่ผ่านการตรวจเลขหลักสุดท้าย');
+      if (!/^[A-Z0-9]{6,20}$/.test(idc)) err('เลขบัตร/พาสปอร์ตไม่ถูกต้อง (ใช้ได้เฉพาะตัวเลขและอักษรอังกฤษ 6–20 ตัว)');
       var dup = rows('Patients').filter(function (r) { return String(r.idcard) === idc; })[0];
       if (dup) err('เลขบัตรนี้ลงทะเบียนแล้ว: ' + dup.hn + ' ' + dup.name);
     }
@@ -1131,8 +1134,8 @@ function makeCore(store) {
     var phone = String(p.phone || '').replace(/[^\d+]/g, ''); if (!/^\+?\d{9,15}$/.test(phone)) err('กรุณาใส่เบอร์โทรให้ถูกต้อง');
     var email = txt(p.email).toLowerCase(); if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) err('อีเมลไม่ถูกต้อง');
     if (!pt.consent && !p.consent) err('คนไข้ต้องยินยอมการใช้ข้อมูลเพื่อการรักษา (PDPA) ก่อน'); if (!pt.consent && !p.sign) err('กรุณาให้คนไข้เซ็นชื่อ');
-    var idc = String(p.idcard || '').replace(/[\s-]/g, '').toUpperCase();
-    if (idc) { if (/^\d+$/.test(idc) && !idValid(idc)) err('เลขบัตรประชาชนไม่ถูกต้อง ตรวจอีกครั้ง'); var dup = rows('Patients').filter(function (r) { return String(r.idcard) === idc && r !== pt; })[0]; if (dup) err('เลขบัตรนี้ลงทะเบียนแล้ว: ' + dup.hn + ' ' + dup.name); }
+    var idc = idNorm(p.idcard);
+    if (idc) { if (/^\d{13}$/.test(idc) && !idValid(idc) && !p.idForce) err('IDCHK เลขบัตร ' + idc + ' ไม่ผ่านการตรวจเลขหลักสุดท้าย'); if (!/^[A-Z0-9]{6,20}$/.test(idc)) err('เลขบัตร/พาสปอร์ตไม่ถูกต้อง (ใช้ได้เฉพาะตัวเลขและอักษรอังกฤษ 6–20 ตัว)'); var dup = rows('Patients').filter(function (r) { return String(r.idcard) === idc && r !== pt; })[0]; if (dup) err('เลขบัตรนี้ลงทะเบียนแล้ว: ' + dup.hn + ' ' + dup.name); }
     var now = stamp(), o = { name: name, phone: phone, email: email, idcard: idc, dob: isDate(p.dob) ? p.dob : pt.dob, gender: ['ชาย', 'หญิง', 'อื่นๆ'].indexOf(p.gender) >= 0 ? p.gender : pt.gender };
     ['title', 'nickname', 'nameEn', 'occupation', 'address', 'allergy', 'chronic', 'supplements', 'silicone', 'smoking', 'emName'].forEach(function (k) { if (p[k] !== undefined) o[k] = txt(p[k], k === 'address' ? 300 : 200); });
     if (p.emPhone !== undefined) o.emPhone = String(p.emPhone || '').replace(/[^\d+]/g, '');
