@@ -437,6 +437,7 @@ var SCHEMA = {
                ['chronic','โรคประจำตัว'],['supplements','อาหารเสริม'],['silicone','ซิลิโคน/คอลลาเจน'],['smoking','สูบบุหรี่'],['blood','หมู่เลือด'],['emName','ผู้ติดต่อฉุกเฉิน'],['emPhone','เบอร์ฉุกเฉิน'],
                ['bc','BC'],['wallet','วงเงินคงเหลือ','n'],['consent','ยินยอมใช้ข้อมูลรักษา'],['mktConsent','ยินยอมรับโฆษณา'],['sign','ลายเซ็น (Drive)'],['channel','รู้จักจาก'],['ad','จากแอด'],['reviewOk','อนุญาตใช้รูปรีวิว']],
   Chats:      [['id','รหัสแชท'],['ch','ช่องทาง'],['page','เพจ ID'],['pageName','เพจ'],['brand','แบรนด์'],['branch','สาขา'],['uid','ผู้ใช้ ID'],['name','ชื่อลูกค้า'],['lastAt','ล่าสุด','t'],['lastIn','ลูกค้าทักล่าสุด','t'],['lastText','ข้อความล่าสุด'],['unread','ยังไม่อ่าน','n'],['hn','HN'],['leadId','ลีด'],['owner','แอดมินที่ตอบ'],['status','สถานะ'],['created','สร้าง','t']],
+  QuickReplies:[['id','รหัส'],['title','ชื่อ/คีย์ลัด'],['text','ข้อความ'],['brand','แบรนด์ (ว่าง=ทุกเพจ)'],['by','บันทึกโดย'],['created','บันทึกเมื่อ','t']],
   ChatPages:  [['page','เพจ ID'],['ch','ช่องทาง'],['fbPage','เพจ FB ที่ผูก (IG)'],['name','ชื่อเพจ'],['brand','แบรนด์'],['branch','สาขา (ว่าง=เลือกตอนลงนัด)'],['active','ใช้งาน','b']],
   Leads:      [['id','เลขลีด'],['date','วันที่'],['branch','สาขา'],['fbName','ชื่อ facebook'],['gender','เพศ'],['phone','เบอร์โทร'],['channel','channel'],['ad','ทักมาจากแอด'],['interest','บริการที่สนใจ'],
                ['value','Value คาดการณ์','n'],['prefer','สะดวกวันไหน'],['admin','แอดมิน'],['status','สถานะ'],['hn','HN'],['vn','VN แรก'],['actual','Value จริง','n'],['created','สร้างเมื่อ','t'],['apptId','นัด'],
@@ -2606,6 +2607,20 @@ function makeCore(store) {
     log(u, 'chatConnect', (r.pages || []).map(function (x) { return x.name + (x.ok ? '' : ' ✗'); }).join(', ')); return r;
   };
   PERM.chatConnect = ['manager']; WRITES.chatConnect = 1;
+  // ข้อความตอบกลับด่วน (Quick reply): แอดมินบันทึกข้อความที่ส่งบ่อยไว้ กดเลือกหรือพิมพ์ /คีย์ลัด ในช่องแชท
+  function qrOut(r) { return { id: r.id, title: r.title, text: r.text, brand: r.brand || '', by: r.by || '' }; }
+  A.qrList = function (p, u) { return rows('QuickReplies').map(qrOut).sort(function (a, b) { return a.title.localeCompare(b.title, 'th'); }); };
+  A.qrSave = function (p, u) {
+    var title = txt(p.title, 40), text = String(p.text == null ? '' : p.text).replace(/\r/g, '').trim().slice(0, 2000), brand = txt(p.brand);
+    if (!title) err('ใส่ชื่อ/คีย์ลัด'); if (!text) err('ใส่ข้อความ'); if (brand && CHAT_BRANDS.indexOf(brand) < 0) err('ไม่รู้จักแบรนด์ ' + brand);
+    var dup = rows('QuickReplies').filter(function (r) { return r.title.toLowerCase() === title.toLowerCase() && String(r.id) !== txt(p.id) && (r.brand || '') === brand; })[0]; if (dup) err('มีชื่อ "' + title + '" อยู่แล้ว');
+    var r = p.id ? find('QuickReplies', 'id', txt(p.id)) : null; if (p.id && !r) err('ไม่พบข้อความนี้');
+    if (r) upd('QuickReplies', r, { title: title, text: text, brand: brand, by: u.nick || u.name });
+    else { var nid; do nid = nextId('QR', 'seq_QR', 4); while (find('QuickReplies', 'id', nid)); r = add('QuickReplies', { id: nid, title: title, text: text, brand: brand, by: u.nick || u.name, created: stamp() }); }
+    log(u, 'qrSave', r.id + ' ' + title); return qrOut(r);
+  };
+  A.qrDel = function (p, u) { var r = find('QuickReplies', 'id', txt(p.id)); if (!r) err('ไม่พบข้อความนี้'); store.remove('QuickReplies', r); log(u, 'qrDel', r.id + ' ' + r.title); return { ok: true }; };
+  PERM.qrList = ALL; PERM.qrSave = ['adminpage', 'manager']; PERM.qrDel = ['adminpage', 'manager']; WRITES.qrSave = 1; WRITES.qrDel = 1;
   var ROLE_TH_C = { adminpage: 'แอดมินเพจ', manager: 'ผู้จัดการ', sales: 'เซล', front: 'หน้าร้าน', marketing: 'การตลาด', nurse: 'พยาบาล', assistant: 'ผู้ช่วย', treatment: 'ทรีตเม้นท์', account: 'บัญชี', doctor: 'แพทย์' };
   PERM.chatList = ALL; PERM.chatOpen = ALL; PERM.chatSend = ALL; PERM.chatLink = ALL;
   PERM.chatPages = ['manager']; PERM.chatPageSet = ['manager']; PERM.chatAccess = ['manager'];

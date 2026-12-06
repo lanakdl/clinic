@@ -160,6 +160,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .chm.o .bb{background:var(--accent);color:#fff}
 .chday{align-self:center;font-size:.75rem;color:var(--muted,#667);padding:.3rem 0}
 .chsend{display:flex;gap:.5rem;align-items:flex-end;padding-top:.5rem;border-top:1px solid var(--line)}
+.chqr{border:1px solid var(--line);border-radius:12px;background:var(--surface,#fff);max-height:260px;overflow:auto;margin-top:.4rem;padding:.3rem}.chqr[hidden]{display:none}.chqr .qri{display:block;width:100%;text-align:left;border:0;background:none;padding:.45rem .55rem;border-radius:8px;cursor:pointer;font:inherit;color:inherit}.chqr .qri:hover,.chqr .qri.on{background:var(--surface-2,#eef1f0)}.chqr .qri b{display:block;font-size:.9rem}.chqr .qri span{display:block;font-size:.8rem;color:var(--muted,#667);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.qrrow{display:flex;gap:.4rem;align-items:flex-start;padding:.45rem 0;border-bottom:1px solid var(--line)}.qrrow .sp{min-width:0}.qrrow .sp div{white-space:pre-wrap;word-break:break-word}
 .chimg{display:block;max-width:min(240px,60vw);max-height:300px;border-radius:12px;margin:.15rem 0;background:var(--surface-2,#eef1f0)}.chimgs{display:flex;flex-wrap:wrap;gap:.3rem}.chsend textarea{flex:1;min-height:44px;resize:vertical}
 @media (max-width:760px){.chw{grid-template-columns:1fr}.chw.conv .chside{display:none}.chw:not(.conv) .chmain{display:none}.chback{display:inline-flex}.chside,.chmain{max-height:none}.chmain{min-height:calc(100vh - 170px)}}
 .board{display:grid;gap:.8rem;grid-template-columns:repeat(4,minmax(0,1fr))}
@@ -1678,6 +1679,7 @@ var SCHEMA = {
                ['chronic','โรคประจำตัว'],['supplements','อาหารเสริม'],['silicone','ซิลิโคน/คอลลาเจน'],['smoking','สูบบุหรี่'],['blood','หมู่เลือด'],['emName','ผู้ติดต่อฉุกเฉิน'],['emPhone','เบอร์ฉุกเฉิน'],
                ['bc','BC'],['wallet','วงเงินคงเหลือ','n'],['consent','ยินยอมใช้ข้อมูลรักษา'],['mktConsent','ยินยอมรับโฆษณา'],['sign','ลายเซ็น (Drive)'],['channel','รู้จักจาก'],['ad','จากแอด'],['reviewOk','อนุญาตใช้รูปรีวิว']],
   Chats:      [['id','รหัสแชท'],['ch','ช่องทาง'],['page','เพจ ID'],['pageName','เพจ'],['brand','แบรนด์'],['branch','สาขา'],['uid','ผู้ใช้ ID'],['name','ชื่อลูกค้า'],['lastAt','ล่าสุด','t'],['lastIn','ลูกค้าทักล่าสุด','t'],['lastText','ข้อความล่าสุด'],['unread','ยังไม่อ่าน','n'],['hn','HN'],['leadId','ลีด'],['owner','แอดมินที่ตอบ'],['status','สถานะ'],['created','สร้าง','t']],
+  QuickReplies:[['id','รหัส'],['title','ชื่อ/คีย์ลัด'],['text','ข้อความ'],['brand','แบรนด์ (ว่าง=ทุกเพจ)'],['by','บันทึกโดย'],['created','บันทึกเมื่อ','t']],
   ChatPages:  [['page','เพจ ID'],['ch','ช่องทาง'],['fbPage','เพจ FB ที่ผูก (IG)'],['name','ชื่อเพจ'],['brand','แบรนด์'],['branch','สาขา (ว่าง=เลือกตอนลงนัด)'],['active','ใช้งาน','b']],
   Leads:      [['id','เลขลีด'],['date','วันที่'],['branch','สาขา'],['fbName','ชื่อ facebook'],['gender','เพศ'],['phone','เบอร์โทร'],['channel','channel'],['ad','ทักมาจากแอด'],['interest','บริการที่สนใจ'],
                ['value','Value คาดการณ์','n'],['prefer','สะดวกวันไหน'],['admin','แอดมิน'],['status','สถานะ'],['hn','HN'],['vn','VN แรก'],['actual','Value จริง','n'],['created','สร้างเมื่อ','t'],['apptId','นัด'],
@@ -3847,6 +3849,20 @@ function makeCore(store) {
     log(u, 'chatConnect', (r.pages || []).map(function (x) { return x.name + (x.ok ? '' : ' ✗'); }).join(', ')); return r;
   };
   PERM.chatConnect = ['manager']; WRITES.chatConnect = 1;
+  // ข้อความตอบกลับด่วน (Quick reply): แอดมินบันทึกข้อความที่ส่งบ่อยไว้ กดเลือกหรือพิมพ์ /คีย์ลัด ในช่องแชท
+  function qrOut(r) { return { id: r.id, title: r.title, text: r.text, brand: r.brand || '', by: r.by || '' }; }
+  A.qrList = function (p, u) { return rows('QuickReplies').map(qrOut).sort(function (a, b) { return a.title.localeCompare(b.title, 'th'); }); };
+  A.qrSave = function (p, u) {
+    var title = txt(p.title, 40), text = String(p.text == null ? '' : p.text).replace(/\r/g, '').trim().slice(0, 2000), brand = txt(p.brand);
+    if (!title) err('ใส่ชื่อ/คีย์ลัด'); if (!text) err('ใส่ข้อความ'); if (brand && CHAT_BRANDS.indexOf(brand) < 0) err('ไม่รู้จักแบรนด์ ' + brand);
+    var dup = rows('QuickReplies').filter(function (r) { return r.title.toLowerCase() === title.toLowerCase() && String(r.id) !== txt(p.id) && (r.brand || '') === brand; })[0]; if (dup) err('มีชื่อ "' + title + '" อยู่แล้ว');
+    var r = p.id ? find('QuickReplies', 'id', txt(p.id)) : null; if (p.id && !r) err('ไม่พบข้อความนี้');
+    if (r) upd('QuickReplies', r, { title: title, text: text, brand: brand, by: u.nick || u.name });
+    else { var nid; do nid = nextId('QR', 'seq_QR', 4); while (find('QuickReplies', 'id', nid)); r = add('QuickReplies', { id: nid, title: title, text: text, brand: brand, by: u.nick || u.name, created: stamp() }); }
+    log(u, 'qrSave', r.id + ' ' + title); return qrOut(r);
+  };
+  A.qrDel = function (p, u) { var r = find('QuickReplies', 'id', txt(p.id)); if (!r) err('ไม่พบข้อความนี้'); store.remove('QuickReplies', r); log(u, 'qrDel', r.id + ' ' + r.title); return { ok: true }; };
+  PERM.qrList = ALL; PERM.qrSave = ['adminpage', 'manager']; PERM.qrDel = ['adminpage', 'manager']; WRITES.qrSave = 1; WRITES.qrDel = 1;
   var ROLE_TH_C = { adminpage: 'แอดมินเพจ', manager: 'ผู้จัดการ', sales: 'เซล', front: 'หน้าร้าน', marketing: 'การตลาด', nurse: 'พยาบาล', assistant: 'ผู้ช่วย', treatment: 'ทรีตเม้นท์', account: 'บัญชี', doctor: 'แพทย์' };
   PERM.chatList = ALL; PERM.chatOpen = ALL; PERM.chatSend = ALL; PERM.chatLink = ALL;
   PERM.chatPages = ['manager']; PERM.chatPageSet = ['manager']; PERM.chatAccess = ['manager'];
@@ -5346,6 +5362,7 @@ function makeSeed() {
   T.Counts = []; T.CountLines = []; T.DayOffs = []; T.Vacation = []; T.Targets = []; (function () { var d = new Date(Date.now() + 7 * 3600e3), m0 = d.toISOString().slice(0, 7), d2 = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 1, 1)).toISOString().slice(0, 7); [m0, d2].forEach(function (mo) { ['DTCM', 'TCPY', 'JBCM', 'JBMS'].forEach(function (b) { T.Targets.push({ month: mo, branch: b, who: 'ทั้งสาขา', target: 1300000, note: '' }, { month: mo, branch: b, who: 'Page', target: 200000, note: '' }); }); T.Targets.push({ month: mo, branch: 'DTCM', who: 'M01', target: 550000, note: '' }, { month: mo, branch: 'DTCM', who: 'S01', target: 550000, note: '' }); }); })(); T.Holidays = [{ date: '2026-12-05', name: 'วันพ่อแห่งชาติ', mode: 'เลือกลงเอง', branches: '', note: '' }, { date: '2026-12-10', name: 'วันรัฐธรรมนูญ', mode: 'เลือกลงเอง', branches: '', note: '' }, { date: '2026-12-14', name: 'ปิดรวม (ตัวอย่าง: ไม่มีลูกค้า)', mode: 'ปิด หักวันหยุด', branches: 'DTCM', note: '' }, { date: '2026-12-31', name: 'วันสิ้นปี', mode: 'ปิดคลินิก', branches: '', note: '' }, { date: '2027-01-01', name: 'วันขึ้นปีใหม่', mode: 'ปิดคลินิก', branches: '', note: '' }]; T.Staff.forEach(function (s) { if (!/doctor|แพทย์/.test(String(s.role))) s.vacDays = 6; }); T.OTs = []; T.Installments = []; T.Photos = []; T.Log = [];
   T.Wallet = [{ time: day(-20) + ' 15:10', hn: 'DT10002', name: T.Patients[1].name, amount: 2500, type: 'แปลงคอร์ส', ref: 'CS-OLD Pico เหลือ 1 ครั้ง', by: 'มิ้นท์', balance: 2500, branch: 'DTCM' }];
   // แชทเพจตัวอย่าง
+  T.QuickReplies = [{ id: 'QR0001', title: 'ทักทาย', text: 'สวัสดีค่ะคุณ{ชื่อ} ขอบคุณที่ทักมานะคะ สนใจสอบถามเรื่องไหนดีคะ 😊', brand: '', by: 'ระบบ', created: '' }, { id: 'QR0002', title: 'ที่อยู่', text: 'คลินิกเปิดทุกวัน 10:00–20:00 น. ค่ะ', brand: '', by: 'ระบบ', created: '' }];
   T.ChatPages = [{ page: '1001', ch: 'fb', name: 'จองบิน คลินิก', brand: 'จองบิน', branch: '', active: true }, { page: '1002', ch: 'fb', name: 'Dr.tan Clinic เชียงใหม่', brand: 'Dr.tan', branch: 'DTCM', active: true },
     { page: '1003', ch: 'fb', name: 'Dr.tan Clinic พัทยา', brand: 'Dr.tan', branch: 'TCPY', active: true }, { page: '1004', ch: 'fb', name: 'แทนศัลยกรรม', brand: 'แทนศัลยกรรม', branch: '', active: true }, { page: '2001', ch: 'ig', name: 'drtan.clinic', brand: 'Dr.tan', branch: 'DTCM', active: true }];
   var nowMs = Date.now(), cm = [], hhmm = function (mAgo) { var d = new Date(nowMs + 7 * 3600e3 - mAgo * 6e4).toISOString(); return d.slice(0, 10) + ' ' + d.slice(11, 16); };
@@ -7729,7 +7746,7 @@ function chatConvHtml(d) {
     '<div class="row" style="gap:.4rem;flex-wrap:wrap;padding:.4rem 0">' + lead + link + '</div>' +
     '<div class="chmsgs" id="chms">' + chatMsgsHtml(d.msgs) + '</div>' +
     (w.ok ? (w.note ? '<div class="note w xs">' + esc(w.note) + '</div>' : '') +
-      '<div class="chsend"><button class="btn q" data-a="chatPic" aria-label="ส่งรูป" title="ส่งรูป (หรือวางรูปในช่องพิมพ์)">📷</button><input type="file" id="chfile" accept="image/*" hidden><textarea id="chtx" rows="2" placeholder="พิมพ์ข้อความ… (Enter ส่ง · Shift+Enter ขึ้นบรรทัด · วางรูปได้)"></textarea><button class="btn p" data-a="chatSend">ส่ง</button></div>'
+      '<div class="chqr" id="chqr" hidden></div><div class="chsend"><button class="btn q" data-a="chatQr" aria-label="ข้อความด่วน" title="ข้อความด่วน (หรือพิมพ์ / ในช่องพิมพ์)">⚡</button><button class="btn q" data-a="chatPic" aria-label="ส่งรูป" title="ส่งรูป (หรือวางรูปในช่องพิมพ์)">📷</button><input type="file" id="chfile" accept="image/*" hidden><textarea id="chtx" rows="2" placeholder="พิมพ์ข้อความ… (Enter ส่ง · / ข้อความด่วน · วางรูปได้)"></textarea><button class="btn p" data-a="chatSend">ส่ง</button></div>'
       : '<div class="note d small">' + esc(w.why || 'ส่งข้อความไม่ได้') + '</div>');
 }
 function chatLoad(quiet) {
@@ -7746,7 +7763,8 @@ function chatOpenConv(id, quiet) {
   return call('chatOpen', { id: id }).then(function (d) { if (C.id !== id || !$('#chc')) return;
     var keep = $('#chtx') ? $('#chtx').value : '';
     $('#chc').innerHTML = chatConvHtml(d); C.d = d;
-    if ($('#chtx')) { $('#chtx').value = keep; if (!quiet) $('#chtx').focus(); $('#chtx').onkeydown = function (e) { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); ACT.chatSend(); } };
+    if ($('#chtx')) { $('#chtx').value = keep; if (!quiet) $('#chtx').focus(); $('#chtx').onkeydown = function (e) { if (qrKey(e)) return; if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); ACT.chatSend(); } };
+      $('#chtx').oninput = qrTyping;
       $('#chtx').onpaste = function (e) { var it = [].slice.call((e.clipboardData && e.clipboardData.items) || []).filter(function (x) { return /^image\//.test(x.type); })[0]; if (it) { e.preventDefault(); chatPicSend(it.getAsFile()); } };
       $('#chfile').onchange = function (e) { var fl = e.target.files[0]; e.target.value = ''; if (fl) chatPicSend(fl); }; }
     var ms = $('#chms'); if (ms) ms.scrollTop = ms.scrollHeight;
@@ -7789,6 +7807,56 @@ ACT.chatSend = function () {
   }).catch(function (e) { t.value = text; fail(e); }).then(function () { t.disabled = false; t.focus(); });
 };
 ACT.chatPic = function () { var i = $('#chfile'); if (i) i.click(); };
+/* ---------- ข้อความด่วน (quick reply) ---------- */
+function qrLoad(force) { if (S.qr && !force) return Promise.resolve(S.qr); return call('qrList', {}).then(function (l) { S.qr = l; return l; }); }
+function qrFor(q) { var c = S.v.chat && S.v.chat.d && S.v.chat.d.chat, br = c ? c.brand : ''; q = String(q || '').toLowerCase();
+  return (S.qr || []).filter(function (r) { return (!r.brand || r.brand === br) && (!q || r.title.toLowerCase().indexOf(q) >= 0 || r.text.toLowerCase().indexOf(q) >= 0); })
+    .sort(function (a, b) { var x = a.title.toLowerCase().indexOf(q) === 0 ? 0 : 1, y = b.title.toLowerCase().indexOf(q) === 0 ? 0 : 1; return x - y || a.title.localeCompare(b.title, 'th'); }); }
+function qrFill(t) { var c = S.v.chat && S.v.chat.d && S.v.chat.d.chat, n = c && !/^ลูกค้า /.test(c.name || '') ? String(c.name || '').split(' ')[0] : '';
+  return String(t).replace(/\{(name|ชื่อ)\}/g, n || 'คุณลูกค้า'); }
+function qrShow(q, slash) {
+  var box = $('#chqr'); if (!box) return; var l = qrFor(q); box.dataset.slash = slash ? '1' : ''; box.dataset.i = '0';
+  box.innerHTML = (l.length ? l.map(function (r, i) { return '<button type="button" class="qri' + (i ? '' : ' on') + '" data-a="qrPick" data-id="' + esc(r.id) + '"><b>/' + esc(r.title) + (r.brand ? ' <span class="pill xs" style="display:inline">' + esc(r.brand) + '</span>' : '') + '</b><span>' + esc(r.text) + '</span></button>'; }).join('')
+    : '<div class="xs muted" style="padding:.5rem">' + ((S.qr || []).length ? 'ไม่พบข้อความด่วนที่ตรงกับ "' + esc(q) + '"' : 'ยังไม่มีข้อความด่วน') + '</div>') +
+    (has(['adminpage', 'manager']) ? '<div style="padding:.3rem .3rem 0;border-top:1px solid var(--line);margin-top:.2rem"><button type="button" class="btn q sm" data-a="qrManage">✏️ เพิ่ม / แก้ข้อความด่วน</button></div>' : '');
+  box.hidden = false;
+}
+function qrHide() { var b = $('#chqr'); if (b) { b.hidden = true; b.innerHTML = ''; } }
+function qrTyping() { var t = $('#chtx'), m = t && /^\/(\S*)$/.exec(t.value);
+  if (m) qrLoad().then(function () { if ($('#chtx') && /^\//.test($('#chtx').value)) qrShow(m[1], true); }).catch(function () {});
+  else { var b = $('#chqr'); if (b && b.dataset.slash) qrHide(); } }
+function qrKey(e) { var b = $('#chqr'); if (!b || b.hidden) return false; var it = $$('.qri', b), i = +b.dataset.i || 0;
+  if (e.key === 'Escape') { e.preventDefault(); qrHide(); return true; }
+  if (!it.length) return false;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); i = (i + (e.key === 'ArrowDown' ? 1 : it.length - 1)) % it.length; b.dataset.i = i; it.forEach(function (x, k) { x.classList.toggle('on', k === i); }); it[i].scrollIntoView({ block: 'nearest' }); return true; }
+  if ((e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey && !e.isComposing && b.dataset.slash) { e.preventDefault(); ACT.qrPick(it[i]); return true; }
+  return false; }
+ACT.chatQr = function () { var b = $('#chqr'); if (b && !b.hidden) return qrHide(); qrLoad().then(function () { qrShow('', false); }).catch(fail); };
+ACT.qrPick = function (el) { var r = (S.qr || []).filter(function (x) { return x.id === el.dataset.id; })[0], t = $('#chtx'); if (!r || !t) return;
+  var b = $('#chqr'), v = qrFill(r.text); t.value = b && b.dataset.slash ? v : (t.value.trim() ? t.value.replace(/\s*$/, '\n') : '') + v; qrHide(); t.focus(); t.setSelectionRange(t.value.length, t.value.length); };
+ACT.qrManage = function () {
+  qrHide();
+  var BR = ['จองบิน', 'Dr.tan', 'แทนศัลยกรรม'], cur = S.v.chat && S.v.chat.d && S.v.chat.d.chat;
+  function listHtml() { return (S.qr || []).length ? S.qr.map(function (r) { return '<div class="qrrow"><div class="sp"><b>/' + esc(r.title) + '</b> <span class="xs muted">' + esc(r.brand || 'ทุกเพจ') + '</span><div class="small">' + esc(r.text) + '</div></div><button type="button" class="btn q sm" data-qe="' + esc(r.id) + '">แก้</button><button type="button" class="btn q sm" data-qd="' + esc(r.id) + '">ลบ</button></div>'; }).join('') : '<div class="xs muted">ยังไม่มี — เพิ่มด้านบนได้เลย</div>'; }
+  qrLoad(true).then(function () {
+    dialog({ title: 'ข้อความด่วน', ok: 'ปิด', cancel: false, wide: true,
+      body: '<div class="card stack" style="padding:.75rem"><input type="hidden" id="qid"><div class="row" style="gap:.5rem;flex-wrap:wrap"><label style="flex:1;min-width:140px">ชื่อ/คีย์ลัด<input id="qti" maxlength="40" placeholder="เช่น ราคา, ที่อยู่, ทักทาย"></label>' +
+        '<label style="flex:1;min-width:140px">ใช้กับ<select id="qbr"><option value="">ทุกเพจ</option>' + BR.map(function (b) { return '<option' + (cur && cur.brand === b ? '' : '') + '>' + esc(b) + '</option>'; }).join('') + '</select></label></div>' +
+        '<label>ข้อความ<textarea id="qtx" rows="4" maxlength="2000" placeholder="สวัสดีค่ะ {ชื่อ} ..."></textarea></label><div class="xs muted">ใส่ {ชื่อ} = ชื่อลูกค้าในแชท · ในช่องพิมพ์แชท พิมพ์ / ตามด้วยชื่อ แล้วกด Enter</div>' +
+        '<div class="row" style="gap:.5rem"><button type="button" class="btn p sm" id="qsv">บันทึก</button><button type="button" class="btn q sm" id="qnw" hidden>ยกเลิกแก้ไข</button></div></div><div id="qls">' + listHtml() + '</div>',
+      mount: function (b) {
+        var f = function (s) { return b.querySelector(s); };
+        function reset() { f('#qid').value = ''; f('#qti').value = ''; f('#qtx').value = ''; f('#qbr').value = ''; f('#qnw').hidden = true; f('#qsv').textContent = 'บันทึก'; }
+        f('#qnw').onclick = reset;
+        f('#qsv').onclick = function () { call('qrSave', { id: f('#qid').value, title: f('#qti').value, text: f('#qtx').value, brand: f('#qbr').value }, { write: true }).then(function () { return qrLoad(true); })
+          .then(function () { toast('บันทึกข้อความด่วนแล้ว'); reset(); f('#qls').innerHTML = listHtml(); }).catch(fail); };
+        f('#qls').onclick = function (e) { var x = e.target.closest('[data-qe],[data-qd]'); if (!x) return;
+          if (x.dataset.qe) { var r = S.qr.filter(function (q) { return q.id === x.dataset.qe; })[0]; if (!r) return; f('#qid').value = r.id; f('#qti').value = r.title; f('#qtx').value = r.text; f('#qbr').value = r.brand || ''; f('#qnw').hidden = false; f('#qsv').textContent = 'บันทึกการแก้ไข'; f('#qti').focus(); return; }
+          if (x.dataset.sure !== '1') { x.dataset.sure = '1'; x.textContent = 'ยืนยันลบ'; x.className = 'btn d sm'; return; }
+          call('qrDel', { id: x.dataset.qd }, { write: true }).then(function () { return qrLoad(true); }).then(function () { toast('ลบแล้ว'); f('#qls').innerHTML = listHtml(); }).catch(fail); };
+      } });
+  }).catch(fail);
+};
 // ย่อรูปในเครื่องก่อนส่ง (ด้านยาวสุด 1600px · JPG) — ไฟล์เล็ก ส่งเร็ว และไม่เกินที่ Facebook รับ
 function chatShrink(file) {
   return new Promise(function (ok, no) { var u = URL.createObjectURL(file), im = new Image();
