@@ -618,7 +618,7 @@ function makeCore(store) {
     countSheet: ['manager'], countSubmit: ['manager'], countAddItem: ['manager']
   };
   var STOCK_ACTIONS = ['roomIssue', 'stockWaste', 'vialOpen', 'vialDiscard', 'reqCreate', 'reqReceive', 'countSubmit', 'countSheet', 'countAddItem', 'recordSupplies', 'reqSuggest', 'branchReceive'];
-  var WRITES = { registerPatient: 1, patientConsent: 1, setPhoto: 1, addLegacyCourse: 1, apptCreate: 1, apptCancel: 1, apptMove: 1, apptArrive: 1, apptNoShow: 1, createVisit: 1, cancelVisit: 1,
+  var WRITES = { arApprove: 1, registerPatient: 1, patientConsent: 1, setPhoto: 1, addLegacyCourse: 1, apptCreate: 1, apptCancel: 1, apptMove: 1, apptArrive: 1, apptNoShow: 1, createVisit: 1, cancelVisit: 1,
     callDoctor: 1, saveOPD: 1, startNumb: 1, claim: 1, moveRoom: 1, completeOrder: 1, sendBack: 1, saleCommit: 1, useCourse: 1, orderKeep: 1, removeOrder: 1, pay: 1, reviewConsent: 1,
     leadCreate: 1, clock: 1, feeConfirm: 1, feeReopen: 1, feeEdit: 1, reqCreate: 1, reqApprove: 1, reqReceive: 1, centralReceive: 1, countSubmit: 1, countAddItem: 1 };
 
@@ -2016,7 +2016,9 @@ function makeCore(store) {
     }
     var ar = sum(lines.filter(function (l) { return l.method === AR; }), function (l) { return l.amount; });
     if (ar > 0) {
-      var mg = mgrOk(p.approvePin); if (!mg) err('ค้างชำระต้องให้ผู้จัดการใส่รหัสอนุมัติ');
+      var mg = mgrOk(p.approvePin), arLater = !mg && !!p.arLater;   // ผู้จัดการไม่อยู่: ขายไปก่อน แล้วเจ้าของกดยืนยันใน LINE
+      if (!mg && !arLater) err('ค้างชำระต้องให้ผู้จัดการใส่รหัสอนุมัติ');
+      if (arLater) mg = { code: 'รออนุมัติ', name: 'รออนุมัติ · ขอโดย ' + (u.nick || u.name) };
       if (ar > net) err('ยอดค้างชำระเกินยอดบิล');
       var arPlan = instPlan(p.arPlan, ar), paidNow = r2(net - ar - wal);
       if (!(paidNow > 0)) err('ผ่อนกับคลินิกต้องจ่ายงวดแรกวันนี้ก่อน — ใส่เงินสด/QR/บัตร เป็นงวดแรก แล้วที่เหลือค่อยลงค้างชำระ');
@@ -2069,7 +2071,8 @@ function makeCore(store) {
     if (sal > 0) { var each = Math.floor(sal / salN * 100) / 100, accL = 0, m0 = addDays(today().slice(0, 8) + '28', 7).slice(0, 7);
       for (var k = 0; k < salN; k++) { var amtL = k === salN - 1 ? r2(sal - accL) : each; accL = r2(accL + amtL); var mk = new Date(Date.UTC(+m0.slice(0, 4), +m0.slice(5, 7) - 1 + k, 1)).toISOString().slice(0, 7);
         add('StaffLoans', { id: nextId('SL', 'seq_SL', 5), staff: String(salStf.code), month: mk, no: k + 1, of: salN, amount: amtL, receipt: rc, branch: u.branch, status: 'OPEN', created: stamp(), by: (salMg.nick || salMg.name || salMg.code) }); } }
-    if (ar > 0) walletMove(pt0, -ar, 'ค้างชำระ (ผ่อน) อนุมัติ ' + mg.code, rc, u, true);
+    if (ar > 0) walletMove(pt0, -ar, 'ค้างชำระ (ผ่อน) ' + (arLater ? 'รออนุมัติ' : 'อนุมัติ ' + mg.code), rc, u, true);
+    if (ar > 0 && arLater) arAsk(rc, v, ar, arPlan, paidNow, u);
     if (ar > 0) { var ofN = arPlan.length + 1;
       add('Installments', { id: nextId('IN', 'seq_IN', 6), hn: v.hn, name: pt0 ? pt0.name : v.name, branch: u.branch, receipt: rc, no: 1, of: ofN, due: today(), amount: paidNow, paid: paidNow, status: 'PAID', paidAt: stamp(), created: stamp(), by: mg.name || mg.code });
       arPlan.forEach(function (x, i) { add('Installments', { id: nextId('IN', 'seq_IN', 6), hn: v.hn, name: pt0 ? pt0.name : v.name, branch: u.branch, receipt: rc, no: i + 2, of: ofN, due: x.due, amount: x.amount, paid: 0, status: 'OPEN', paidAt: '', created: stamp(), by: mg.name || mg.code }); }); }
@@ -2132,6 +2135,30 @@ function makeCore(store) {
     return rows('Installments').filter(function (x) { return x.status !== 'PAID' && (all || x.branch === u.branch); }).map(instOut).filter(function (o) { return o.days <= ahead; }).sort(function (a, b) { return a.due < b.due ? -1 : 1; });
   };
   PERM.instList = FRONTISH.concat(['account', 'sales']);
+  // ผ่อนกับคลินิกที่ขายไปก่อน (ผู้จัดการไม่อยู่) → ส่ง LINE ให้เจ้าของ/ผู้จัดการ กดลิงก์เข้าไปยืนยัน
+  function arPendingOf(rc) { return rows('Installments').filter(function (x) { return x.receipt === rc && /^รออนุมัติ/.test(String(x.by)); }); }
+  function arAsk(rc, v, ar, plan, paidNow, u) {
+    var link = String(setting('staffLiffUrl', 'https://liff.line.me/2000282297-7vT5Kavo')) + '?p=ar&rc=' + encodeURIComponent(rc), br = find('Branches', 'code', u.branch);
+    var t = ['🟡 ขออนุมัติผ่อนกับคลินิก', (br ? br.name : u.branch) + ' · ' + rc, v.hn + ' ' + v.name, 'จ่ายวันนี้ ' + fmt(paidNow) + ' · ค้าง ' + fmt(ar) + ' (' + (plan.length + 1) + ' งวด)']
+      .concat(plan.map(function (x, i) { return 'งวด ' + (i + 2) + ': ' + x.due + ' · ' + fmt(x.amount); })).concat(['ขอโดย ' + (u.nick || u.name), 'กดเพื่อยืนยัน/ไม่อนุมัติ 👉 ' + link]).join('\n');
+    rows('Staff').filter(function (s) { return on(s.active) && s.lineId && rolesOf(s).some(function (r) { return r === 'owner' || r === 'admin'; }); })
+      .forEach(function (s) { NOTIFY.push({ to: String(s.lineId), text: t }); });
+    log(u, 'arAsk', rc + ' ค้าง ' + ar);
+  }
+  A.arInfo = function (p, u) {
+    var rc = txt(p.receipt), pay = find('Payments', 'receipt', rc); if (!pay) err('ไม่พบใบเสร็จ ' + rc); if (!canBranch(u, pay.branch)) err('ไม่มีสิทธิ์สาขานี้');
+    var ins = rows('Installments').filter(function (x) { return x.receipt === rc; }).map(instOut).sort(function (a, b) { return num(a.no) - num(b.no); });
+    return { card: saleCard(rc), inst: ins, pending: arPendingOf(rc).length > 0, by: ins.length ? String(ins[ins.length - 1].by) : '' };
+  };
+  A.arApprove = function (p, u) {
+    var rc = txt(p.receipt), pay = find('Payments', 'receipt', rc); if (!pay) err('ไม่พบใบเสร็จ ' + rc); if (!canBranch(u, pay.branch)) err('ไม่มีสิทธิ์สาขานี้');
+    var ps = arPendingOf(rc); if (!ps.length) err('บิลนี้ไม่มีรายการรออนุมัติ (อนุมัติไปแล้ว)');
+    var who = (u.nick || u.name), mark = p.ok ? who + ' (อนุมัติทาง LINE)' : 'ไม่อนุมัติ · ' + who;
+    rows('Installments').filter(function (x) { return x.receipt === rc; }).forEach(function (x) { upd('Installments', x, { by: mark }); });
+    log(u, p.ok ? 'arApprove' : 'arReject', rc + (p.note ? ' · ' + txt(p.note, 200) : ''));
+    return { ok: !!p.ok, by: mark };
+  };
+  PERM.arInfo = ['owner', 'admin', 'manager']; PERM.arApprove = ['owner', 'admin', 'manager'];
   A.courseToCredit = function (p, u) {
     var c = find('Courses', 'id', p.id); if (!c) err('ไม่พบคอร์ส');
     if (c.status !== 'ACTIVE') err('คอร์สนี้ไม่ได้ใช้งานอยู่'); if (on(c.buffet)) err('บุฟเฟต์แปลงเป็นวงเงินไม่ได้');
@@ -4664,8 +4691,26 @@ function qTab() { // ?p=clock|pay|me (ลิงก์จาก Rich menu: https:
   var s = location.search, m = s.match(/[?&]p=(clock|pay|me|off|work)\b/) || decodeURIComponent((s.match(/liff\.state=([^&]+)/) || [])[1] || '').match(/p=(clock|pay|me|off|work)\b/) || location.hash.match(/^#(clock|pay|me|off|work)$/);
   return m && m[1];
 }
+// ลิงก์อนุมัติผ่อนจาก LINE: ?p=ar&rc=ใบเสร็จ
+function qAr() { var s = location.search + '&' + decodeURIComponent((location.search.match(/liff\.state=([^&]+)/) || [])[1] || ''); var m = s.match(/[?&]p=ar\b/) && s.match(/[?&]rc=([A-Za-z0-9_-]+)/); return m ? m[1] : ''; }
+function arScreen(rc) {
+  call('arInfo', { receipt: rc }, { spin: true }).then(function (r) {
+    var c = r.card || {}, rowsH = (r.inst || []).map(function (x) { return '<tr><td>' + x.no + '/' + x.of + '</td><td>' + esc(thDate(x.due)) + '</td><td class="n">' + fm(x.amount) + '</td><td>' + (x.status === 'PAID' ? 'จ่ายแล้ว' : '') + '</td></tr>'; }).join('');
+    var body = '<p><b>' + esc(c.branchName || '') + '</b> · ' + esc(rc) + '<br>' + esc((c.hn || '') + ' ' + (c.name || '')) + '</p>' +
+      '<ul class="small">' + (c.items || []).map(function (i) { return '<li>' + esc(i.name) + ' = ' + fm(i.total) + '</li>'; }).join('') + '</ul>' +
+      '<p class="small">รวม ' + bt(c.net || 0) + ' · จ่ายวันนี้ ' + bt(c.cash || 0) + ' · ค้าง <b>' + bt(c.ar || 0) + '</b><br>ผู้ขาย ' + esc(c.sellers || '-') + ' · รับเงินโดย ' + esc(c.by || '-') + '</p>' +
+      '<div class="tbl"><table><thead><tr><th>งวด</th><th>วันที่</th><th class="n">ยอด</th><th></th></tr></thead><tbody>' + rowsH + '</tbody></table></div>' +
+      (r.pending ? '' : '<p class="pill g">' + esc(r.by) + '</p>');
+    if (!r.pending) return dialog({ title: 'ผ่อนกับคลินิก', body: body, ok: false, cancel: 'ปิด' });
+    dialog({ title: 'อนุมัติผ่อนกับคลินิก?', body: body, ok: 'อนุมัติ', cancel: 'ไม่อนุมัติ' }).then(function (v) {
+      if (v) return call('arApprove', { receipt: rc, ok: 1 }, { write: true }).then(function () { toast('อนุมัติแล้ว'); });
+      return dialog({ title: 'ยืนยันไม่อนุมัติ?', body: '<p class="small">ระบบจะบันทึกว่าไม่อนุมัติ ให้หน้าร้านติดตามเก็บเงินลูกค้า</p>', ok: 'ไม่อนุมัติ', cancel: 'กลับ' })
+        .then(function (y) { if (y) return call('arApprove', { receipt: rc, ok: 0 }, { write: true }).then(function () { toast('บันทึกว่าไม่อนุมัติแล้ว'); }); else arScreen(rc); });
+    }).catch(fail);
+  }).catch(fail);
+}
 function gotSession(r) {
-  var q = qTab(); if (q) L.tab = q;
+  var q = qTab(); if (q) L.tab = q; var arRc = qAr(); if (arRc) setTimeout(function () { arScreen(arRc); }, 600);
   S.token = r.token; S.user = r.user; LS.sset('hl_tok', r.token); applyBrand(r.user.brand);
   call('lineMe', {}, { spin: true }).then(function (m) { L.me = m; draw(); taskBadge(); }).catch(fail);
 }

@@ -1859,7 +1859,7 @@ function makeCore(store) {
     countSheet: ['manager'], countSubmit: ['manager'], countAddItem: ['manager']
   };
   var STOCK_ACTIONS = ['roomIssue', 'stockWaste', 'vialOpen', 'vialDiscard', 'reqCreate', 'reqReceive', 'countSubmit', 'countSheet', 'countAddItem', 'recordSupplies', 'reqSuggest', 'branchReceive'];
-  var WRITES = { registerPatient: 1, patientConsent: 1, setPhoto: 1, addLegacyCourse: 1, apptCreate: 1, apptCancel: 1, apptMove: 1, apptArrive: 1, apptNoShow: 1, createVisit: 1, cancelVisit: 1,
+  var WRITES = { arApprove: 1, registerPatient: 1, patientConsent: 1, setPhoto: 1, addLegacyCourse: 1, apptCreate: 1, apptCancel: 1, apptMove: 1, apptArrive: 1, apptNoShow: 1, createVisit: 1, cancelVisit: 1,
     callDoctor: 1, saveOPD: 1, startNumb: 1, claim: 1, moveRoom: 1, completeOrder: 1, sendBack: 1, saleCommit: 1, useCourse: 1, orderKeep: 1, removeOrder: 1, pay: 1, reviewConsent: 1,
     leadCreate: 1, clock: 1, feeConfirm: 1, feeReopen: 1, feeEdit: 1, reqCreate: 1, reqApprove: 1, reqReceive: 1, centralReceive: 1, countSubmit: 1, countAddItem: 1 };
 
@@ -3257,7 +3257,9 @@ function makeCore(store) {
     }
     var ar = sum(lines.filter(function (l) { return l.method === AR; }), function (l) { return l.amount; });
     if (ar > 0) {
-      var mg = mgrOk(p.approvePin); if (!mg) err('ค้างชำระต้องให้ผู้จัดการใส่รหัสอนุมัติ');
+      var mg = mgrOk(p.approvePin), arLater = !mg && !!p.arLater;   // ผู้จัดการไม่อยู่: ขายไปก่อน แล้วเจ้าของกดยืนยันใน LINE
+      if (!mg && !arLater) err('ค้างชำระต้องให้ผู้จัดการใส่รหัสอนุมัติ');
+      if (arLater) mg = { code: 'รออนุมัติ', name: 'รออนุมัติ · ขอโดย ' + (u.nick || u.name) };
       if (ar > net) err('ยอดค้างชำระเกินยอดบิล');
       var arPlan = instPlan(p.arPlan, ar), paidNow = r2(net - ar - wal);
       if (!(paidNow > 0)) err('ผ่อนกับคลินิกต้องจ่ายงวดแรกวันนี้ก่อน — ใส่เงินสด/QR/บัตร เป็นงวดแรก แล้วที่เหลือค่อยลงค้างชำระ');
@@ -3310,7 +3312,8 @@ function makeCore(store) {
     if (sal > 0) { var each = Math.floor(sal / salN * 100) / 100, accL = 0, m0 = addDays(today().slice(0, 8) + '28', 7).slice(0, 7);
       for (var k = 0; k < salN; k++) { var amtL = k === salN - 1 ? r2(sal - accL) : each; accL = r2(accL + amtL); var mk = new Date(Date.UTC(+m0.slice(0, 4), +m0.slice(5, 7) - 1 + k, 1)).toISOString().slice(0, 7);
         add('StaffLoans', { id: nextId('SL', 'seq_SL', 5), staff: String(salStf.code), month: mk, no: k + 1, of: salN, amount: amtL, receipt: rc, branch: u.branch, status: 'OPEN', created: stamp(), by: (salMg.nick || salMg.name || salMg.code) }); } }
-    if (ar > 0) walletMove(pt0, -ar, 'ค้างชำระ (ผ่อน) อนุมัติ ' + mg.code, rc, u, true);
+    if (ar > 0) walletMove(pt0, -ar, 'ค้างชำระ (ผ่อน) ' + (arLater ? 'รออนุมัติ' : 'อนุมัติ ' + mg.code), rc, u, true);
+    if (ar > 0 && arLater) arAsk(rc, v, ar, arPlan, paidNow, u);
     if (ar > 0) { var ofN = arPlan.length + 1;
       add('Installments', { id: nextId('IN', 'seq_IN', 6), hn: v.hn, name: pt0 ? pt0.name : v.name, branch: u.branch, receipt: rc, no: 1, of: ofN, due: today(), amount: paidNow, paid: paidNow, status: 'PAID', paidAt: stamp(), created: stamp(), by: mg.name || mg.code });
       arPlan.forEach(function (x, i) { add('Installments', { id: nextId('IN', 'seq_IN', 6), hn: v.hn, name: pt0 ? pt0.name : v.name, branch: u.branch, receipt: rc, no: i + 2, of: ofN, due: x.due, amount: x.amount, paid: 0, status: 'OPEN', paidAt: '', created: stamp(), by: mg.name || mg.code }); }); }
@@ -3373,6 +3376,30 @@ function makeCore(store) {
     return rows('Installments').filter(function (x) { return x.status !== 'PAID' && (all || x.branch === u.branch); }).map(instOut).filter(function (o) { return o.days <= ahead; }).sort(function (a, b) { return a.due < b.due ? -1 : 1; });
   };
   PERM.instList = FRONTISH.concat(['account', 'sales']);
+  // ผ่อนกับคลินิกที่ขายไปก่อน (ผู้จัดการไม่อยู่) → ส่ง LINE ให้เจ้าของ/ผู้จัดการ กดลิงก์เข้าไปยืนยัน
+  function arPendingOf(rc) { return rows('Installments').filter(function (x) { return x.receipt === rc && /^รออนุมัติ/.test(String(x.by)); }); }
+  function arAsk(rc, v, ar, plan, paidNow, u) {
+    var link = String(setting('staffLiffUrl', 'https://liff.line.me/2000282297-7vT5Kavo')) + '?p=ar&rc=' + encodeURIComponent(rc), br = find('Branches', 'code', u.branch);
+    var t = ['🟡 ขออนุมัติผ่อนกับคลินิก', (br ? br.name : u.branch) + ' · ' + rc, v.hn + ' ' + v.name, 'จ่ายวันนี้ ' + fmt(paidNow) + ' · ค้าง ' + fmt(ar) + ' (' + (plan.length + 1) + ' งวด)']
+      .concat(plan.map(function (x, i) { return 'งวด ' + (i + 2) + ': ' + x.due + ' · ' + fmt(x.amount); })).concat(['ขอโดย ' + (u.nick || u.name), 'กดเพื่อยืนยัน/ไม่อนุมัติ 👉 ' + link]).join('\n');
+    rows('Staff').filter(function (s) { return on(s.active) && s.lineId && rolesOf(s).some(function (r) { return r === 'owner' || r === 'admin'; }); })
+      .forEach(function (s) { NOTIFY.push({ to: String(s.lineId), text: t }); });
+    log(u, 'arAsk', rc + ' ค้าง ' + ar);
+  }
+  A.arInfo = function (p, u) {
+    var rc = txt(p.receipt), pay = find('Payments', 'receipt', rc); if (!pay) err('ไม่พบใบเสร็จ ' + rc); if (!canBranch(u, pay.branch)) err('ไม่มีสิทธิ์สาขานี้');
+    var ins = rows('Installments').filter(function (x) { return x.receipt === rc; }).map(instOut).sort(function (a, b) { return num(a.no) - num(b.no); });
+    return { card: saleCard(rc), inst: ins, pending: arPendingOf(rc).length > 0, by: ins.length ? String(ins[ins.length - 1].by) : '' };
+  };
+  A.arApprove = function (p, u) {
+    var rc = txt(p.receipt), pay = find('Payments', 'receipt', rc); if (!pay) err('ไม่พบใบเสร็จ ' + rc); if (!canBranch(u, pay.branch)) err('ไม่มีสิทธิ์สาขานี้');
+    var ps = arPendingOf(rc); if (!ps.length) err('บิลนี้ไม่มีรายการรออนุมัติ (อนุมัติไปแล้ว)');
+    var who = (u.nick || u.name), mark = p.ok ? who + ' (อนุมัติทาง LINE)' : 'ไม่อนุมัติ · ' + who;
+    rows('Installments').filter(function (x) { return x.receipt === rc; }).forEach(function (x) { upd('Installments', x, { by: mark }); });
+    log(u, p.ok ? 'arApprove' : 'arReject', rc + (p.note ? ' · ' + txt(p.note, 200) : ''));
+    return { ok: !!p.ok, by: mark };
+  };
+  PERM.arInfo = ['owner', 'admin', 'manager']; PERM.arApprove = ['owner', 'admin', 'manager'];
   A.courseToCredit = function (p, u) {
     var c = find('Courses', 'id', p.id); if (!c) err('ไม่พบคอร์ส');
     if (c.status !== 'ACTIVE') err('คอร์สนี้ไม่ได้ใช้งานอยู่'); if (on(c.buffet)) err('บุฟเฟต์แปลงเป็นวงเงินไม่ได้');
@@ -6686,7 +6713,7 @@ function payLines() {
   var P = S.v.pay;
   $('#pl').innerHTML = P.lines.map(function (l, i) { var m = S.boot.payMethods.filter(function (x) { return x.name === l.method; })[0] || {};
     var bm = isBeamM(l.method);
-    return '<div class="li"><div class="main stack" style="gap:.3rem"><div class="t">' + esc(l.method) + '</div>' + (bm ? '<span class="xs muted">กดยืนยันแล้วแท็บเล็ตจะเปิดหน้าจ่ายของ Beam ให้ลูกค้าเลือก บัตร · พร้อมเพย์ · โมบายแบงก์กิ้ง · วอลเล็ต · ผ่อน · จ่ายเสร็จบิลปิดเอง</span>' : m.needRef ? '<input data-rf="' + i + '" placeholder="' + (refNeeded(m) ? 'เลขอ้างอิง/4 ตัวท้ายบัตร *' : 'เลขอ้างอิง (ถ้ามี)') + '" value="' + esc(l.ref || '') + '" style="min-height:38px">' : '') + (m.feePct ? '<span class="xs muted">+ค่าธรรมเนียม ' + m.feePct + '% เก็บจากลูกค้าเพิ่ม</span>' : '') + (l.method === S.boot.ar ? (P.arPin && P.arPlan && Math.abs((P.arAmt || 0) - nz(l.amount)) < 0.01 ? '<span class="pill g">อนุมัติแล้ว · ผ่อน ' + (P.arPlan.length + 1) + ' งวด (งวดแรกวันนี้) · งวด 2 ' + esc(thDate(P.arPlan[0].due)) + '</span> <button class="btn sm q" data-arok>แก้งวด</button>' : '<button class="btn sm w" data-arok>ตั้งงวดผ่อน + ผู้จัดการอนุมัติ</button>') : '') + '</div>' +
+    return '<div class="li"><div class="main stack" style="gap:.3rem"><div class="t">' + esc(l.method) + '</div>' + (bm ? '<span class="xs muted">กดยืนยันแล้วแท็บเล็ตจะเปิดหน้าจ่ายของ Beam ให้ลูกค้าเลือก บัตร · พร้อมเพย์ · โมบายแบงก์กิ้ง · วอลเล็ต · ผ่อน · จ่ายเสร็จบิลปิดเอง</span>' : m.needRef ? '<input data-rf="' + i + '" placeholder="' + (refNeeded(m) ? 'เลขอ้างอิง/4 ตัวท้ายบัตร *' : 'เลขอ้างอิง (ถ้ามี)') + '" value="' + esc(l.ref || '') + '" style="min-height:38px">' : '') + (m.feePct ? '<span class="xs muted">+ค่าธรรมเนียม ' + m.feePct + '% เก็บจากลูกค้าเพิ่ม</span>' : '') + (l.method === S.boot.ar ? (P.arPin && P.arPlan && Math.abs((P.arAmt || 0) - nz(l.amount)) < 0.01 ? '<span class="pill ' + (P.arPin === 'LATER' ? 'w">รออนุมัติทาง LINE' : 'g">อนุมัติแล้ว') + ' · ผ่อน ' + (P.arPlan.length + 1) + ' งวด (งวดแรกวันนี้) · งวด 2 ' + esc(thDate(P.arPlan[0].due)) + '</span> <button class="btn sm q" data-arok>แก้งวด</button>' : '<button class="btn sm w" data-arok>ตั้งงวดผ่อน + ผู้จัดการอนุมัติ</button>') : '') + '</div>' +
       '<input data-am="' + i + '" type="number" inputmode="decimal" value="' + l.amount + '" style="width:120px" aria-label="จำนวนเงิน"' + (l.paid ? ' disabled' : '') + '>' + (l.paid ? '' : '<button class="btn q sm" data-x="' + i + '" aria-label="ลบ">✕</button>') + '</div>'; }).join('');
   payDraw();
 }
@@ -6725,6 +6752,7 @@ SCR.pay.after = function () {
       if (!(first > 0)) return dialog({ title: 'ต้องจ่ายงวดแรกวันนี้ก่อน', ok: false, cancel: 'เข้าใจแล้ว', body: '<p>ผ่อนกับคลินิก ลูกค้าต้องจ่าย<b>งวดแรกวันนี้</b></p><ol class="small"><li>กดช่องทางที่ลูกค้าจ่ายวันนี้ (เงินสด / QR / บัตร) แล้วใส่ยอดงวดแรก</li><li>แก้ยอด “ค้างชำระ” ให้เหลือเฉพาะส่วนที่ผ่อน</li><li>กด “ตั้งงวดผ่อน” อีกครั้ง</li></ol><p class="xs muted">เช่น บิล 6,000 ผ่อน 3 งวด → เงินสด 2,000 (งวด 1) + ค้างชำระ 4,000 (งวด 2–3)</p>' });
       return dialog({ title: 'ผ่อนกับคลินิก · ' + bt(arAmt), ok: 'อนุมัติ', wide: true, body: '<p class="small muted">ลูกค้าทำก่อนแล้วผ่อนจ่ายภายหลัง · ลงวันที่ต้องจ่ายแต่ละงวด ระบบเตือนที่หน้า “เก็บเงิน / ค้างจ่าย” เมื่อใกล้ถึงกำหนด</p>' +
         '<label>รหัสผู้จัดการ (อนุมัติ) *<input id="mp" type="password" inputmode="numeric" autocomplete="off" placeholder="ผู้จัดการ / Owner ใส่รหัส"></label>' +
+        '<label class="chk"><input type="checkbox" id="arlater"> ผู้จัดการไม่อยู่ — ขายไปก่อน แล้วส่งให้เจ้าของกดยืนยันใน LINE</label>' +
         '<div class="g2"><label>ผ่อนทั้งหมด (รวมงวดแรกวันนี้)<select id="arn">' + [2, 3, 4, 5, 6, 8, 10, 12].map(function (n) { return '<option value="' + (n - 1) + '"' + (n === 3 ? ' selected' : '') + '>' + n + ' งวด</option>'; }).join('') + '</select></label><label>งวดที่ 2 จ่ายวันที่<input id="ard" type="date" min="' + today() + '" value="' + addDays(today(), 30) + '"></label></div>' +
         '<div class="tbl"><table><thead><tr><th>งวด</th><th>วันที่ต้องจ่าย</th><th class="n">ยอด (บาท)</th></tr></thead><tbody><tr style="background:var(--good-soft)"><td>1</td><td><b>วันนี้</b> · จ่ายแล้วในบิลนี้</td><td class="n b">' + fm(first) + '</td></tr></tbody><tbody id="arrows"></tbody><tfoot><tr><td colspan="2" class="b">รวมที่ผ่อน (งวด 2 เป็นต้นไป)</td><td class="n b" id="arsum"></td></tr></tfoot></table></div><p class="xs muted">แก้วันที่/ยอดแต่ละงวดได้ · ยอดรวมงวด 2 ขึ้นไปต้องเท่ากับยอดค้าง ' + bt(arAmt) + '</p>',
         mount: function (bx) { var n = bx.querySelector('#arn'), d0 = bx.querySelector('#ard'), tb = bx.querySelector('#arrows');
@@ -6734,7 +6762,7 @@ SCR.pay.after = function () {
           n.onchange = build; d0.onchange = build; tb.oninput = tot; build(); },
         onOk: function (bx) { var plan = $$('[data-id]', bx).map(function (i, k) { return { due: i.value, amount: nz(bx.querySelector('[data-ia="' + k + '"]').value) }; });
           if (plan.some(function (x) { return !x.due; })) throw new Error('ใส่วันที่ทุกงวด'); var t = plan.reduce(function (s, x) { return s + x.amount; }, 0); if (Math.abs(t - arAmt) > 0.01) throw new Error('ยอดรวมทุกงวด ' + bt(t) + ' ไม่เท่ากับยอดค้าง ' + bt(arAmt));
-          P.arPin = need(bx.querySelector('#mp').value.trim(), 'ใส่รหัสผู้จัดการ'); P.arPlan = plan; P.arAmt = arAmt; payLines(); } }); }
+          P.arPin = bx.querySelector('#arlater').checked ? 'LATER' : need(bx.querySelector('#mp').value.trim(), 'ใส่รหัสผู้จัดการ หรือติ๊ก "ผู้จัดการไม่อยู่"'); P.arPlan = plan; P.arAmt = arAmt; payLines(); } }); }
     var b = e.target.closest('[data-x]'); if (!b) return; if (P.lines[+b.dataset.x] && P.lines[+b.dataset.x].method === S.boot.salded) P.sal = null; P.lines.splice(+b.dataset.x, 1); payLines(); };
   var unp = P.bill.orders.filter(function (o) { return !o.receipt; });
   if (P.bill.wallet > 0 && !P.lines.length && !unp.some(function (o) { return o.type === 'wallet'; })) { var wa = Math.min(P.bill.wallet, payNet()); if (wa > 0) { P.lines.push({ method: S.boot.wallet, amount: Math.round(wa * 100) / 100, ref: '' }); toast('หักมัดจำ/วงเงินของลูกค้า ' + bt(wa) + ' ให้แล้ว — ค่าคอมคิดเฉพาะส่วนที่จ่ายเพิ่ม'); } }
@@ -6788,7 +6816,7 @@ ACT.doPay = function () {
   if (P.sellers.toPct && !P.sellers.toPct()) return;
   P.sl = P.sellers.map(function (x) { return { name: x.name, pct: x.pct }; }); P.adm = P.am.on ? { admin: P.am.admin, amount: P.am.amt } : null;
   if (P.beam) return beamGo(P, disc);
-  call('pay', { vn: P.vn, discount: disc, lines: P.lines, sellers: P.sl, adminManual: P.adm, approvePin: P.arPin || (P.sal && P.sal.pin), arPlan: P.arPlan, salStaff: P.sal && P.sal.code, salMonths: P.sal && P.sal.months, emailTo: to, saveEmail: true }, { write: true, msg: to ? 'กำลังรับเงินและส่งใบเสร็จ…' : 'กำลังรับเงิน…' }).then(function (r) {
+  call('pay', { vn: P.vn, discount: disc, lines: P.lines, sellers: P.sl, adminManual: P.adm, approvePin: (P.arPin !== 'LATER' && P.arPin) || (P.sal && P.sal.pin), arLater: P.arPin === 'LATER' ? 1 : '', arPlan: P.arPlan, salStaff: P.sal && P.sal.code, salMonths: P.sal && P.sal.months, emailTo: to, saveEmail: true }, { write: true, msg: to ? 'กำลังรับเงินและส่งใบเสร็จ…' : 'กำลังรับเงิน…' }).then(function (r) {
     r._fresh = true; S.v.receipt = r; go('receipt', r.receipt, true);
     if (r.stockLater && r.stockLater.length) dialog({ title: 'รับเงินแล้ว · ของบางอย่างยังไม่ได้ตัดสต้อก', ok: 'เข้าใจแล้ว', cancel: false, body: '<div class="stack small"><div>สต้อกในระบบไม่พอ เลยให้ขายไปก่อน:</div><ul>' + r.stockLater.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul><div class="note w">ให้ผู้ช่วย/พยาบาล/ผู้จัดการเปิดการ์ด <b>"ยังไม่ได้บันทึกของ"</b> ในหน้าแรก แล้วกดบันทึกตัดของรายการนี้ หลังนับหรือรับของเข้าแล้ว</div></div>' });
     if (r.emailed) toast('ส่งใบเสร็จไปที่ ' + r.emailed + (DEMO ? ' (โหมดทดลอง ไม่ส่งจริง)' : '') + ' แล้ว'); else if (r.emailError) toast('รับเงินแล้ว แต่ส่งอีเมลไม่ได้: ' + r.emailError, 1);
