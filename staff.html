@@ -2625,10 +2625,10 @@ function makeCore(store) {
   function depHead(code) {
     var br = find('Branches', 'code', code) || {}, bk = brandKey(br.brand), dt = bk === 'drtan', S_ = function (k, d) { return String(setting('dep' + k + '_' + code, d) || ''); };
     return { branch: String(code), branchName: String(br.name || code), brandKey: bk,
-      title: S_('Title', bk === 'jungbin' ? 'Jungbin Clinic' : 'Dr.Tan Clinic'), call: S_('Call', dt ? '099-375-1113' : String(br.phone || '')),
-      legal: String(br.legalName || (dt ? 'บริษัท กานดาลิน 789 จำกัด' : '')), taxId: String(br.taxId || (dt ? '0215564004025' : '')), address: String(br.address || (dt ? '56/6 หมู่ 9 ต.ป่าแดด อ.เมืองเชียงใหม่ จ.เชียงใหม่ 50000' : '')),
-      bank: S_('Bank', dt ? 'ชำระโดย การโอนเงิน บัญชี 111-1-36111-4 ธนาคารกสิกรไทย : บริษัท กานดาลิน 789 จำกัด เท่านั้น' : ''),
-      note: S_('Note', 'กรุณาใช้สิทธิครั้งแรกภายใน 30 วัน นับจากวันที่ออกใบเสร็จรับเงิน'), terms: S_('Terms', 'เงื่อนไขการชำระค่าบริการไม่สามารถยกเลิกรายการ และ/หรือขอคืนการชำระเงินค่าบริการ ทุกกรณี') };
+      title: S_('Title', !dt ? 'Jungbin Clinic' : /^TC|พัทยา|pattaya/i.test(code + ' ' + (br.name || '')) ? 'Tan Clinic' : 'Dr.Tan Clinic'), call: S_('Call', dt ? '099-375-1113' : '094-761-1888'),
+      legal: String(br.legalName || 'บริษัท กานดาลิน 789 จำกัด'), taxId: String(br.taxId || '0215564004025'), address: String(br.address || '56/6 หมู่ 9 ต.ป่าแดด อ.เมืองเชียงใหม่ จ.เชียงใหม่ 50000'),
+      bank: S_('Bank', 'ชำระโดย การโอนเงิน บัญชี 111-1-36111-4 ธนาคารกสิกรไทย : บริษัท กานดาลิน 789 จำกัด เท่านั้น'),
+      note: S_('Note', dt ? 'กรุณาใช้สิทธิครั้งแรกภายใน 30 วัน นับจากวันที่ออกใบเสร็จรับเงิน' : 'การมัดจำบริการของทางคลินิกไม่สามารถคืนเงินได้ในทุกกรณี สำหรับบริการนี้เก็บสิทธิได้จนกว่าลูกค้าจะเข้ามาใช้บริการ'), terms: S_('Terms', 'เงื่อนไขการชำระค่าบริการไม่สามารถยกเลิกรายการ และ/หรือขอคืนการชำระเงินค่าบริการ ทุกกรณี') };
   }
   function depOut(r) { var it = []; try { it = JSON.parse(r.items || '[]'); } catch (e) {} return { id: r.id, book: r.book, branch: r.branch, date: r.date, name: r.name, phone: r.phone, apptDate: r.apptDate, apptTime: r.apptTime, items: it, total: num(r.total), paid: num(r.paid), due: num(r.due), slip: r.slip || '', rc: r.rc || '', by: r.by, created: r.created }; }
   function depBranches() { return rows('Branches').filter(function (b) { return on(b.active); }); }

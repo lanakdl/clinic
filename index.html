@@ -3867,10 +3867,10 @@ function makeCore(store) {
   function depHead(code) {
     var br = find('Branches', 'code', code) || {}, bk = brandKey(br.brand), dt = bk === 'drtan', S_ = function (k, d) { return String(setting('dep' + k + '_' + code, d) || ''); };
     return { branch: String(code), branchName: String(br.name || code), brandKey: bk,
-      title: S_('Title', bk === 'jungbin' ? 'Jungbin Clinic' : 'Dr.Tan Clinic'), call: S_('Call', dt ? '099-375-1113' : String(br.phone || '')),
-      legal: String(br.legalName || (dt ? 'บริษัท กานดาลิน 789 จำกัด' : '')), taxId: String(br.taxId || (dt ? '0215564004025' : '')), address: String(br.address || (dt ? '56/6 หมู่ 9 ต.ป่าแดด อ.เมืองเชียงใหม่ จ.เชียงใหม่ 50000' : '')),
-      bank: S_('Bank', dt ? 'ชำระโดย การโอนเงิน บัญชี 111-1-36111-4 ธนาคารกสิกรไทย : บริษัท กานดาลิน 789 จำกัด เท่านั้น' : ''),
-      note: S_('Note', 'กรุณาใช้สิทธิครั้งแรกภายใน 30 วัน นับจากวันที่ออกใบเสร็จรับเงิน'), terms: S_('Terms', 'เงื่อนไขการชำระค่าบริการไม่สามารถยกเลิกรายการ และ/หรือขอคืนการชำระเงินค่าบริการ ทุกกรณี') };
+      title: S_('Title', !dt ? 'Jungbin Clinic' : /^TC|พัทยา|pattaya/i.test(code + ' ' + (br.name || '')) ? 'Tan Clinic' : 'Dr.Tan Clinic'), call: S_('Call', dt ? '099-375-1113' : '094-761-1888'),
+      legal: String(br.legalName || 'บริษัท กานดาลิน 789 จำกัด'), taxId: String(br.taxId || '0215564004025'), address: String(br.address || '56/6 หมู่ 9 ต.ป่าแดด อ.เมืองเชียงใหม่ จ.เชียงใหม่ 50000'),
+      bank: S_('Bank', 'ชำระโดย การโอนเงิน บัญชี 111-1-36111-4 ธนาคารกสิกรไทย : บริษัท กานดาลิน 789 จำกัด เท่านั้น'),
+      note: S_('Note', dt ? 'กรุณาใช้สิทธิครั้งแรกภายใน 30 วัน นับจากวันที่ออกใบเสร็จรับเงิน' : 'การมัดจำบริการของทางคลินิกไม่สามารถคืนเงินได้ในทุกกรณี สำหรับบริการนี้เก็บสิทธิได้จนกว่าลูกค้าจะเข้ามาใช้บริการ'), terms: S_('Terms', 'เงื่อนไขการชำระค่าบริการไม่สามารถยกเลิกรายการ และ/หรือขอคืนการชำระเงินค่าบริการ ทุกกรณี') };
   }
   function depOut(r) { var it = []; try { it = JSON.parse(r.items || '[]'); } catch (e) {} return { id: r.id, book: r.book, branch: r.branch, date: r.date, name: r.name, phone: r.phone, apptDate: r.apptDate, apptTime: r.apptTime, items: it, total: num(r.total), paid: num(r.paid), due: num(r.due), slip: r.slip || '', rc: r.rc || '', by: r.by, created: r.created }; }
   function depBranches() { return rows('Branches').filter(function (b) { return on(b.active); }); }
@@ -7860,7 +7860,7 @@ var DEP_FONT = '"IBM Plex Sans Thai","Bai Jamjuree",sans-serif';
 function depDraw(r, h, slipSrc) {
   var K = 1.5, Wd = 900, Hd = 1280;
   var fl = document.fonts && document.fonts.load ? Promise.all(['400 20px "IBM Plex Sans Thai"', '600 20px "IBM Plex Sans Thai"', '700 20px "Bai Jamjuree"', '600 20px "Bai Jamjuree"'].map(function (f) { return document.fonts.load(f).catch(function () {}); })) : Promise.resolve();
-  return Promise.all([fl, depImg(h.brandKey === 'jungbin' ? LOGO.jungbin : LOGO.drtanFull), depImg(slipSrc)]).then(function (a) {
+  return Promise.all([fl, depImg(h.brandKey === 'jungbin' ? LOGO.jungbin : ''), depImg(slipSrc)]).then(function (a) {
     var logo = a[1], slip = a[2], cv = document.createElement('canvas'); cv.width = Wd * K; cv.height = Hd * K;
     var g = cv.getContext('2d'); g.scale(K, K); g.fillStyle = '#fff'; g.fillRect(0, 0, Wd, Hd);
     var INK = '#231f20', VAL = '#1b2f6e';
@@ -7876,9 +7876,12 @@ function depDraw(r, h, slipSrc) {
     T('ใบเสร็จมัดจำ', 845, 80, { w: 700, px: 24, a: 'right', fam: '"Bai Jamjuree",' + DEP_FONT }); T('DEPOSIT RECEIPT', 845, 93, { px: 8, a: 'right', w: 600 });
     T([h.legal, h.taxId].filter(Boolean).join(' '), 845, 117, { px: 12.5, a: 'right', max: 420 }); T(h.address, 845, 136, { px: 12.5, a: 'right', max: 420 });
     // โลโก้ + call center
-    if (logo) { var lh = 78, lw = logo.width * lh / logo.height; if (lw > 380) { lw = 380; lh = logo.height * lw / logo.width; } g.drawImage(logo, 450 - lw / 2, 150 + (78 - lh) / 2, lw, lh); }
-    else T(h.title, 450, 210, { w: 700, px: 54, a: 'center', fam: '"Bai Jamjuree",' + DEP_FONT });
-    if (h.call) T('Call Center ' + h.call, 450, 246, { w: 600, px: 21, a: 'center' });
+    var ty = 212, tpx = 58;
+    if (logo) { var lh = 100, lw = logo.width * lh / logo.height; if (lw > 220) { lw = 220; lh = logo.height * lw / logo.width; } g.drawImage(logo, 460 - lw / 2, 18, lw, lh); ty = 178; tpx = 40; }
+    var tt = String(h.title || ''), tm = /^(Dr\.)\s*(.*)$/.exec(tt), TF = '"Bai Jamjuree",' + DEP_FONT;
+    if (tm) { F(700, tpx, TF); var w1 = g.measureText(tm[1]).width; F(500, tpx, TF); var w2 = g.measureText(tm[2]).width, x0 = 450 - (w1 + w2) / 2; T(tm[1], x0, ty, { w: 700, px: tpx, fam: TF }); T(tm[2], x0 + w1, ty, { w: 500, px: tpx, fam: TF }); }
+    else T(tt, 450, ty, { w: 600, px: tpx, a: 'center', fam: TF, max: 600 });
+    if (h.call) T('Call Center ' + h.call, 450, logo ? 212 : 246, { w: 600, px: 21, a: 'center' });
     // กรอบ + แถบดำ
     var X0 = 37, X1 = 872, Y0 = 258, YM = 1163, XC = 527; g.fillStyle = INK; g.fillRect(X0, Y0, X1 - X0, 58); T('ใบเสร็จมัดจำ', 450, 298, { px: 32, a: 'center', c: '#fff' });
     g.strokeStyle = INK; g.lineWidth = 1.5; g.strokeRect(X0, Y0, X1 - X0, YM - Y0);
