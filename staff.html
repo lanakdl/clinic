@@ -2538,7 +2538,7 @@ function makeCore(store) {
           var g = grabs < 4 && store.fileGrab ? store.fileGrab(String(u0)) : null; if (g) grabs++; imgs.push(g && g.b64 ? store.fileSave(g.mime, g.b64) : String(u0).slice(0, 1000)); });
         store.msgAdd({ chat: c.id, dir: echo ? 'out' : 'in', text: text, att: String(att).slice(0, 1000), imgs: imgs, at: stamp(), by: echo ? 'ตอบจากเพจ' : '', mid: String(msg.mid || '') });
         var p = { lastAt: stamp(), lastText: text.slice(0, 120), lastDir: echo ? 'out' : 'in' };
-        if (echo) p.outRun = num(c.outRun) + 1; else { p.unread = num(c.unread) + 1; p.lastIn = stamp(); p.lastInMs = store.now().getTime(); p.outRun = 0; }
+        if (echo) { p.outRun = num(c.outRun) + 1; p.unread = 0; } else { p.unread = num(c.unread) + 1; p.lastIn = stamp(); p.lastInMs = store.now().getTime(); p.outRun = 0; }
         upd('Chats', c, p); n++;
       });
     });
@@ -2612,11 +2612,24 @@ function makeCore(store) {
   A.chatNameFix = function (p, u) {
     if (!store.socialProfile) err('โหมดนี้ดึงชื่อไม่ได้');
     var cs = rows('Chats').filter(function (c) { return /^ลูกค้า /.test(c.name || '') && c.ch !== 'tt'; }).sort(function (a, b) { return String(b.lastAt) < String(a.lastAt) ? -1 : 1; }), ok = 0, errs = {};
-    cs.slice(0, 5).forEach(function (c) { var cf = chatPage(c.ch, c.page), pr = store.socialProfile(c.ch, cf.fbPage || c.page, c.uid);
+    cs.slice(0, 3).forEach(function (c) { var cf = chatPage(c.ch, c.page), pr = store.socialProfile(c.ch, cf.fbPage || c.page, c.uid);
       if (pr && pr.name) { upd('Chats', c, { name: txt(pr.name, 80) }); ok++; } else { var e = (pr && pr.error) || 'ไม่มีข้อมูล'; errs[e] = (errs[e] || 0) + 1; } });
-    log(u, 'chatNameFix', ok + '/' + Math.min(5, cs.length)); return { ok: ok, tried: Math.min(5, cs.length), left: cs.length - ok, errors: errs };
+    log(u, 'chatNameFix', ok + '/' + Math.min(3, cs.length)); return { ok: ok, tried: Math.min(3, cs.length), left: cs.length - ok, errors: errs };
   };
   PERM.chatNameFix = ['manager']; WRITES.chatNameFix = 1;
+  // อ่าน/ตอบจากแอพอื่น (Business Suite, มือถือ) แล้ว → ตามสถานะ "อ่านแล้ว" จาก Meta มาด้วย (ทีละ 2 เพจ วนไปเรื่อยๆ)
+  A.chatReadSync = function (p, u) {
+    if (!store.metaUnread) return { n: 0 };
+    var pgs = rows('ChatPages').filter(function (x) { return on(x.active) && x.ch !== 'tt'; }); if (!pgs.length) return { n: 0 };
+    var i0 = num(store.cacheGet('rs_i')) % pgs.length, n = 0; store.cachePut('rs_i', String(i0 + 2), 86400);
+    [pgs[i0], pgs[(i0 + 1) % pgs.length]].filter(function (x, k, a) { return a.indexOf(x) === k; }).forEach(function (pg) {
+      var r = store.metaUnread(pg.ch, pg.fbPage || pg.page, pg.page); if (!r || !r.list) return;
+      var read = {}; r.list.forEach(function (x) { if (!x.unread) read[String(x.uid)] = 1; });
+      rows('Chats').forEach(function (c) { if (c.ch === pg.ch && String(c.page) === String(pg.page) && num(c.unread) > 0 && read[String(c.uid)]) { upd('Chats', c, { unread: 0 }); n++; } });
+    });
+    return { n: n };
+  };
+  PERM.chatReadSync = ALL; WRITES.chatReadSync = 1;
   // ข้อความตอบกลับด่วน (Quick reply): แอดมินบันทึกข้อความที่ส่งบ่อยไว้ กดเลือกหรือพิมพ์ /คีย์ลัด ในช่องแชท
   function qrOut(r) { return { id: r.id, title: r.title, text: r.text, brand: r.brand || '', by: r.by || '' }; }
   A.qrList = function (p, u) { return rows('QuickReplies').map(qrOut).sort(function (a, b) { return a.title.localeCompare(b.title, 'th'); }); };
