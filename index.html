@@ -1679,6 +1679,7 @@ var SCHEMA = {
                ['chronic','โรคประจำตัว'],['supplements','อาหารเสริม'],['silicone','ซิลิโคน/คอลลาเจน'],['smoking','สูบบุหรี่'],['blood','หมู่เลือด'],['emName','ผู้ติดต่อฉุกเฉิน'],['emPhone','เบอร์ฉุกเฉิน'],
                ['bc','BC'],['wallet','วงเงินคงเหลือ','n'],['consent','ยินยอมใช้ข้อมูลรักษา'],['mktConsent','ยินยอมรับโฆษณา'],['sign','ลายเซ็น (Drive)'],['channel','รู้จักจาก'],['ad','จากแอด'],['reviewOk','อนุญาตใช้รูปรีวิว']],
   Chats:      [['id','รหัสแชท'],['ch','ช่องทาง'],['page','เพจ ID'],['pageName','เพจ'],['brand','แบรนด์'],['branch','สาขา'],['uid','ผู้ใช้ ID'],['name','ชื่อลูกค้า'],['lastAt','ล่าสุด','t'],['lastIn','ลูกค้าทักล่าสุด','t'],['lastText','ข้อความล่าสุด'],['unread','ยังไม่อ่าน','n'],['hn','HN'],['leadId','ลีด'],['owner','แอดมินที่ตอบ'],['status','สถานะ'],['created','สร้าง','t']],
+  DepSlips:   [['id','เลขที่'],['book','เล่มที่'],['branch','สาขา'],['date','วันที่ออกบิล'],['name','ชื่อ-สกุล'],['phone','เบอร์โทร'],['apptDate','วันที่เข้าใช้บริการ'],['apptTime','เวลาเข้าใช้บริการ'],['items','รายการ'],['total','ราคารวม','n'],['paid','ยอดชำระ','n'],['due','ยอดคงค้าง','n'],['slip','สลิป'],['rc','ใบเสร็จในระบบ'],['chat','แชท'],['lead','ลีด'],['by','ผู้ออกบิล'],['created','สร้างเมื่อ','t']],
   QuickReplies:[['id','รหัส'],['title','ชื่อ/คีย์ลัด'],['text','ข้อความ'],['brand','แบรนด์ (ว่าง=ทุกเพจ)'],['by','บันทึกโดย'],['created','บันทึกเมื่อ','t']],
   ChatPages:  [['page','เพจ ID'],['ch','ช่องทาง'],['fbPage','เพจ FB ที่ผูก (IG)'],['name','ชื่อเพจ'],['brand','แบรนด์'],['branch','สาขา (ว่าง=เลือกตอนลงนัด)'],['active','ใช้งาน','b']],
   Leads:      [['id','เลขลีด'],['date','วันที่'],['branch','สาขา'],['fbName','ชื่อ facebook'],['gender','เพศ'],['phone','เบอร์โทร'],['channel','channel'],['ad','ทักมาจากแอด'],['interest','บริการที่สนใจ'],
@@ -3862,6 +3863,51 @@ function makeCore(store) {
     log(u, 'qrSave', r.id + ' ' + title); return qrOut(r);
   };
   A.qrDel = function (p, u) { var r = find('QuickReplies', 'id', txt(p.id)); if (!r) err('ไม่พบข้อความนี้'); store.remove('QuickReplies', r); log(u, 'qrDel', r.id + ' ' + r.title); return { ok: true }; };
+  // ใบเสร็จมัดจำด่วน (แทนการทำใน Canva): แอดมินกรอกในแชท → ระบบออกเลข + วาดเป็นรูป (หัวบิลตามสาขา) → ส่งให้ลูกค้าในแชท
+  function depHead(code) {
+    var br = find('Branches', 'code', code) || {}, bk = brandKey(br.brand), dt = bk === 'drtan', S_ = function (k, d) { return String(setting('dep' + k + '_' + code, d) || ''); };
+    return { branch: String(code), branchName: String(br.name || code), brandKey: bk,
+      title: S_('Title', bk === 'jungbin' ? 'Jungbin Clinic' : 'Dr.Tan Clinic'), call: S_('Call', dt ? '099-375-1113' : String(br.phone || '')),
+      legal: String(br.legalName || (dt ? 'บริษัท กานดาลิน 789 จำกัด' : '')), taxId: String(br.taxId || (dt ? '0215564004025' : '')), address: String(br.address || (dt ? '56/6 หมู่ 9 ต.ป่าแดด อ.เมืองเชียงใหม่ จ.เชียงใหม่ 50000' : '')),
+      bank: S_('Bank', dt ? 'ชำระโดย การโอนเงิน บัญชี 111-1-36111-4 ธนาคารกสิกรไทย : บริษัท กานดาลิน 789 จำกัด เท่านั้น' : ''),
+      note: S_('Note', 'กรุณาใช้สิทธิครั้งแรกภายใน 30 วัน นับจากวันที่ออกใบเสร็จรับเงิน'), terms: S_('Terms', 'เงื่อนไขการชำระค่าบริการไม่สามารถยกเลิกรายการ และ/หรือขอคืนการชำระเงินค่าบริการ ทุกกรณี') };
+  }
+  function depOut(r) { var it = []; try { it = JSON.parse(r.items || '[]'); } catch (e) {} return { id: r.id, book: r.book, branch: r.branch, date: r.date, name: r.name, phone: r.phone, apptDate: r.apptDate, apptTime: r.apptTime, items: it, total: num(r.total), paid: num(r.paid), due: num(r.due), slip: r.slip || '', rc: r.rc || '', by: r.by, created: r.created }; }
+  function depBranches() { return rows('Branches').filter(function (b) { return on(b.active); }); }
+  A.depInit = function (p, u) {
+    var c = p.chat ? find('Chats', 'id', txt(p.chat)) : null; if (p.chat && (!c || !chatSee(u, c))) err('ไม่พบแชทนี้');
+    var heads = {}; depBranches().forEach(function (b) { heads[b.code] = depHead(b.code); });
+    var l = c && c.leadId ? find('Leads', 'id', c.leadId) : null, ap = l && l.apptId ? find('Appointments', 'id', l.apptId) : null, pt = c && c.hn ? find('Patients', 'hn', c.hn) : null;
+    var slips = []; if (c) store.msgList(c.id, 120).forEach(function (m) { if (m.dir !== 'out') (m.imgs || []).forEach(function (x) { if (/^(\/f\/\d+-[0-9a-f]{24}|data:image\/)/.test(String(x))) slips.push(String(x)); }); });
+    var br0 = (l && l.branch) || (ap && ap.branch) || (c && c.branch) || '';
+    return { heads: heads, branches: depBranches().map(function (b) { return { code: b.code, name: b.name }; }), me: u.nick || u.name,
+      def: { branch: heads[br0] ? br0 : '', name: (pt && pt.name) || (l && l.fbName) || (c && !/^ลูกค้า /.test(c.name || '') ? c.name : '') || '', phone: (pt && pt.phone) || (l && l.phone) || '',
+        apptDate: ap ? String(ap.date) : '', apptTime: ap ? String(ap.cStart || ap.start || '') : '', paid: l ? num(l.depAmt) : 0, rc: l ? String(l.depRc || '') : '', lead: l ? String(l.id) : '',
+        items: l && (l.closedNote || l.interest) ? [{ d: String(l.closedNote || l.interest), p: num(l.closed) || num(l.value) }] : [] },
+      slips: slips.slice(-8).reverse(), list: c ? rows('DepSlips').filter(function (r) { return r.chat === c.id; }).map(depOut).reverse() : [] };
+  };
+  A.depSave = function (p, u) {
+    var code = txt(p.branch); if (!find('Branches', 'code', code)) err('เลือกสาขา (หัวบิล)');
+    var name = txt(p.name, 80); if (!name) err('ใส่ชื่อลูกค้า');
+    var items = [].concat(p.items || []).map(function (x) { return { d: txt(x && x.d, 80), p: Math.max(0, r2(num(x && x.p))) }; }).filter(function (x) { return x.d; });
+    if (!items.length) err('ใส่รายการอย่างน้อย 1 รายการ'); if (items.length > 10) err('ใส่ได้สูงสุด 10 รายการ');
+    var total = r2(items.reduce(function (s, x) { return s + x.p; }, 0)), paid = r2(num(p.paid)); if (!(paid > 0)) err('ใส่ยอดที่ลูกค้าโอน'); if (total && paid > total) err('ยอดชำระมากกว่าราคารวม');
+    var c = p.chat ? find('Chats', 'id', txt(p.chat)) : null; if (p.chat && (!c || !chatSee(u, c))) err('ไม่พบแชทนี้');
+    var slip = String(p.slip || ''), mm = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+\/=]+)$/.exec(slip);
+    if (mm) { if (mm[2].length > 2800000) err('รูปสลิปใหญ่เกินไป'); slip = store.fileSave ? store.fileSave(mm[1], mm[2]) : ''; }
+    else if (slip && !/^\/f\/\d+-[0-9a-f]{24}$/.test(slip)) slip = '';
+    var d = isDate(p.date) ? p.date : today(), yy = String(+d.slice(0, 4) + 543).slice(2), nid;
+    do nid = code + pad(store.next('seq_DEP_' + code), 5); while (find('DepSlips', 'id', nid));
+    var r = add('DepSlips', { id: nid, book: yy, branch: code, date: d, name: name, phone: txt(p.phone, 20), apptDate: txt(p.apptDate, 30) || 'รอนัด', apptTime: txt(p.apptTime, 20), items: JSON.stringify(items),
+      total: total, paid: paid, due: r2(Math.max(0, total - paid)), slip: slip, rc: txt(p.rc, 30), chat: c ? c.id : '', lead: c && c.leadId ? String(c.leadId) : '', by: u.nick || u.name, created: stamp() });
+    log(u, 'depSave', nid + ' ' + name + ' ' + paid); return { slip: depOut(r), head: depHead(code) };
+  };
+  A.depHeadSet = function (p, u) {
+    var code = txt(p.branch); if (!find('Branches', 'code', code)) err('ไม่พบสาขา');
+    ['Title', 'Call', 'Bank', 'Note', 'Terms'].forEach(function (k) { if (p[k.toLowerCase()] === undefined) return; var key = 'dep' + k + '_' + code, v = txt(p[k.toLowerCase()], 200), f = find('Settings', 'key', key); if (f) upd('Settings', f, { value: v }); else add('Settings', { key: key, value: v }); });
+    log(u, 'depHeadSet', code); return depHead(code);
+  };
+  PERM.depInit = ['adminpage', 'manager', 'front', 'sales']; PERM.depSave = PERM.depInit; PERM.depHeadSet = ['manager']; WRITES.depSave = 1; WRITES.depHeadSet = 1;
   PERM.qrList = ALL; PERM.qrSave = ['adminpage', 'manager']; PERM.qrDel = ['adminpage', 'manager']; WRITES.qrSave = 1; WRITES.qrDel = 1;
   var ROLE_TH_C = { adminpage: 'แอดมินเพจ', manager: 'ผู้จัดการ', sales: 'เซล', front: 'หน้าร้าน', marketing: 'การตลาด', nurse: 'พยาบาล', assistant: 'ผู้ช่วย', treatment: 'ทรีตเม้นท์', account: 'บัญชี', doctor: 'แพทย์' };
   PERM.chatList = ALL; PERM.chatOpen = ALL; PERM.chatSend = ALL; PERM.chatLink = ALL;
@@ -7743,7 +7789,7 @@ function chatConvHtml(d) {
   var lead = c.leadId ? '<span class="pill">ลีด #' + esc(c.leadId) + (c.leadStatus ? ' · ' + esc({ NEW: 'รอนัด', BOOKED: 'นัดแล้ว', ARRIVED: 'มาแล้ว', BOUGHT: 'ซื้อแล้ว', NOSHOW: 'ไม่มา' }[c.leadStatus] || c.leadStatus) : '') + '</span>'
     : has(['adminpage', 'front', 'manager']) ? '<button class="btn p sm" data-a="chatLead">ลงลีด + นัด</button>' : '';
   return '<div class="chhead"><button class="btn q sm chback" data-a="chatBack" aria-label="กลับ">' + ic('back', 18) + '</button>' + chBadge(c.ch) + '<div class="sp"><b>' + esc(c.name) + '</b><div class="xs muted">' + esc(c.pageName) + ' · ' + esc(c.brand) + (c.branch ? ' · ' + esc(c.branch) : '') + '</div></div></div>' +
-    '<div class="row" style="gap:.4rem;flex-wrap:wrap;padding:.4rem 0">' + lead + link + '</div>' +
+    '<div class="row" style="gap:.4rem;flex-wrap:wrap;padding:.4rem 0">' + lead + link + (has(['adminpage', 'manager', 'front', 'sales']) ? ' <button class="btn sm" data-a="depOpen">🧾 ใบมัดจำ</button>' : '') + '</div>' +
     '<div class="chmsgs" id="chms">' + chatMsgsHtml(d.msgs) + '</div>' +
     (w.ok ? (w.note ? '<div class="note w xs">' + esc(w.note) + '</div>' : '') +
       '<div class="chqr" id="chqr" hidden></div><div class="chsend"><button class="btn q" data-a="chatQr" aria-label="ข้อความด่วน" title="ข้อความด่วน (หรือพิมพ์ / ในช่องพิมพ์)">⚡</button><button class="btn q" data-a="chatPic" aria-label="ส่งรูป" title="ส่งรูป (หรือวางรูปในช่องพิมพ์)">📷</button><input type="file" id="chfile" accept="image/*" hidden><textarea id="chtx" rows="2" placeholder="พิมพ์ข้อความ… (Enter ส่ง · / ข้อความด่วน · วางรูปได้)"></textarea><button class="btn p" data-a="chatSend">ส่ง</button></div>'
@@ -7807,6 +7853,106 @@ ACT.chatSend = function () {
   }).catch(function (e) { t.value = text; fail(e); }).then(function () { t.disabled = false; t.focus(); });
 };
 ACT.chatPic = function () { var i = $('#chfile'); if (i) i.click(); };
+/* ---------- ใบเสร็จมัดจำด่วน: กรอก → วาดเป็นรูป (หัวบิลตามสาขา) → ส่งในแชท / ดาวน์โหลด ---------- */
+function depImg(src) { return new Promise(function (ok) { if (!src) return ok(null); var im = new Image(); if (!/^data:/.test(src)) im.crossOrigin = 'anonymous'; im.onload = function () { ok(im); }; im.onerror = function () { ok(null); }; im.src = /^\/f\//.test(src) ? (CLINIC_API || '') + src : src; }); }
+function depThDate(s) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || '')); return m ? m[3] + '/' + m[2] + '/' + String(+m[1] + 543).slice(2) : String(s || ''); }
+var DEP_FONT = '"IBM Plex Sans Thai","Bai Jamjuree",sans-serif';
+function depDraw(r, h, slipSrc) {
+  var K = 1.5, Wd = 900, Hd = 1280;
+  var fl = document.fonts && document.fonts.load ? Promise.all(['400 20px "IBM Plex Sans Thai"', '600 20px "IBM Plex Sans Thai"', '700 20px "Bai Jamjuree"', '600 20px "Bai Jamjuree"'].map(function (f) { return document.fonts.load(f).catch(function () {}); })) : Promise.resolve();
+  return Promise.all([fl, depImg(h.brandKey === 'jungbin' ? LOGO.jungbin : LOGO.drtanFull), depImg(slipSrc)]).then(function (a) {
+    var logo = a[1], slip = a[2], cv = document.createElement('canvas'); cv.width = Wd * K; cv.height = Hd * K;
+    var g = cv.getContext('2d'); g.scale(K, K); g.fillStyle = '#fff'; g.fillRect(0, 0, Wd, Hd);
+    var INK = '#231f20', VAL = '#1b2f6e';
+    function F(w, px, fam) { g.font = w + ' ' + px + 'px ' + (fam || DEP_FONT); }
+    function T(s, x, y, o) { o = o || {}; F(o.w || 400, o.px || 20, o.fam); g.fillStyle = o.c || INK; g.textAlign = o.a || 'left'; s = String(s == null ? '' : s);
+      if (o.max) { var px = o.px || 20; while (px > 9 && g.measureText(s).width > o.max) { px -= 1; F(o.w || 400, px, o.fam); } } g.fillText(s, x, y); }
+    function Ln(x1, y1, x2, y2, w) { g.strokeStyle = INK; g.lineWidth = w || 1.2; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); }
+    function wrap(s, x, y, max, px, lh, w) { F(w || 400, px); var words = String(s || '').split(/(\s+)/), line = '', yy = y; words.forEach(function (wd) { var t = line + wd; if (g.measureText(t).width > max && line.trim()) { T(line.trim(), x, yy, { px: px, w: w }); line = wd.trim(); yy += lh; } else line = t; }); if (line.trim()) T(line.trim(), x, yy, { px: px, w: w }); return yy; }
+    // เล่มที่ / เลขที่
+    T('เล่มที่', 40, 102, { w: 700, px: 24 }); Ln(104, 104, 168, 104); T(r.book || '', 136, 98, { c: VAL, px: 20, a: 'center' }); T('BOOK NO.', 40, 114, { px: 8 });
+    T('เลขที่', 174, 102, { w: 700, px: 24 }); Ln(240, 104, 345, 104); T(r.id || '(ออกเลขตอนบันทึก)', 292, 98, { c: r.id ? VAL : '#999', px: r.id ? 20 : 12, a: 'center', max: 104 }); T('BILL NO.', 174, 114, { px: 8 });
+    // หัวขวา: บริษัท + ที่อยู่
+    T('ใบเสร็จมัดจำ', 845, 80, { w: 700, px: 24, a: 'right', fam: '"Bai Jamjuree",' + DEP_FONT }); T('DEPOSIT RECEIPT', 845, 93, { px: 8, a: 'right', w: 600 });
+    T([h.legal, h.taxId].filter(Boolean).join(' '), 845, 117, { px: 12.5, a: 'right', max: 420 }); T(h.address, 845, 136, { px: 12.5, a: 'right', max: 420 });
+    // โลโก้ + call center
+    if (logo) { var lh = 78, lw = logo.width * lh / logo.height; if (lw > 380) { lw = 380; lh = logo.height * lw / logo.width; } g.drawImage(logo, 450 - lw / 2, 150 + (78 - lh) / 2, lw, lh); }
+    else T(h.title, 450, 210, { w: 700, px: 54, a: 'center', fam: '"Bai Jamjuree",' + DEP_FONT });
+    if (h.call) T('Call Center ' + h.call, 450, 246, { w: 600, px: 21, a: 'center' });
+    // กรอบ + แถบดำ
+    var X0 = 37, X1 = 872, Y0 = 258, YM = 1163, XC = 527; g.fillStyle = INK; g.fillRect(X0, Y0, X1 - X0, 58); T('ใบเสร็จมัดจำ', 450, 298, { px: 32, a: 'center', c: '#fff' });
+    g.strokeStyle = INK; g.lineWidth = 1.5; g.strokeRect(X0, Y0, X1 - X0, YM - Y0);
+    function field(lbl, sub, x, y, lx1, lx2, val, bold) { T(lbl, x, y, { w: bold ? 700 : 600, px: 21 }); T(sub, x, y + 13, { px: 7.5 }); Ln(lx1, y + 3, lx2, y + 3, 1); T(val, (lx1 + lx2) / 2, y - 4, { c: VAL, px: 21, a: 'center', max: lx2 - lx1 - 10 }); }
+    field('ชื่อ-สกุล', 'NAME', 55, 365, 145, 524, r.name); field('วันที่ออกบิล', 'BILL DATE', 533, 365, 650, 858, depThDate(r.date));
+    field('เบอร์โทรฯ ติดต่อ', 'PHONE NO.', 55, 421, 222, 524, r.phone); field('วันที่เข้าใช้บริการ', 'APPOINTMENT DATE', 533, 421, 700, 858, depThDate(r.apptDate) || 'รอนัด');
+    field('ผู้ออกบิล', '', 55, 478, 160, 524, r.by, true); field('เวลาเข้าใช้บริการ', 'APPOINTMENT TIME', 533, 478, 700, 858, r.apptTime);
+    Ln(X0, 510, X1, 510, 1.5); Ln(XC, 510, XC, YM, 1.5); Ln(X0, 575, X1, 575, 1.5); Ln(X0, 1060, X1, 1060, 1.5);
+    T('รายการ', 282, 542, { w: 700, px: 21, a: 'center' }); T('DESCRIPTION', 282, 556, { px: 7.5, a: 'center' }); T('ราคา', 699, 542, { w: 700, px: 21, a: 'center' }); T('AMOUNT', 699, 556, { px: 7.5, a: 'center' });
+    var RH = 47, its = r.items || [];
+    for (var i = 1; i < 10; i++) { var yl = 575 + i * RH; g.strokeStyle = '#555'; Ln(X0, yl, XC, yl, .8); if (i <= its.length) Ln(XC, yl, X1, yl, .8); }
+    its.forEach(function (it, i) { var yb = 575 + i * RH + 31; T(it.d, 55, yb, { px: 21, max: 460 }); T(it.p ? fm(it.p) : '', 699, yb, { c: VAL, px: 22, a: 'center' }); });
+    if (slip) { var top = 575 + its.length * RH + 10, bx = XC + 10, bw = X1 - XC - 20, bh = 1052 - top; if (bh > 60) { var s = Math.min(bw / slip.width, bh / slip.height), sw = slip.width * s, sh = slip.height * s; g.drawImage(slip, bx + (bw - sw) / 2, top + (bh - sh) / 2, sw, sh); } }
+    // หมายเหตุ + ยอด
+    T('หมายเหตุ :', 55, 1094, { w: 700, px: 21 }); wrap(h.note, 55, 1128, 455, 14.5, 20);
+    T('ยอดชำระ', 543, 1096, { w: 700, px: 21 }); T(fm(r.paid), 760, 1094, { c: VAL, px: 23, a: 'center' }); Ln(XC, 1112, X1, 1112, 1.5);
+    T('ยอดคงค้าง', 543, 1148, { w: 700, px: 21 }); T(r.total ? fm(r.due) : '-', 760, 1146, { c: VAL, px: 23, a: 'center' });
+    if (h.bank) T(h.bank, 450, 1205, { w: 600, px: 16.5, a: 'center', max: 840 }); if (h.terms) T(h.terms, 450, 1232, { w: 600, px: 16.5, a: 'center', max: 840 });
+    return cv;
+  });
+}
+function depJpg(cv) { var d = cv.toDataURL('image/jpeg', .88); if (d.length > 2600000) d = cv.toDataURL('image/jpeg', .7); return d; }
+function depDownload(d, id) { var a = document.createElement('a'); a.href = d; a.download = 'ใบมัดจำ-' + (id || 'draft') + '.jpg'; document.body.appendChild(a); a.click(); a.remove(); }
+function depSendChat(d) { var C = S.v.chat, id = C && C.id; if (!id) return Promise.resolve();
+  return call('chatSend', { id: id, text: '', img: d }, { write: true }).then(function (r) { var ms = $('#chms'); if (ms && C.id === id) { var e = ms.querySelector('.empty'); if (e) e.remove(); ms.insertAdjacentHTML('beforeend', chatMsgsHtml([r.msg]).replace(/^<div class="chday">.*?<\/div>/, '')); ms.scrollTop = ms.scrollHeight; } chatLoad(true); }); }
+ACT.depOpen = function () {
+  var C = S.v.chat, chatId = C && C.id; if (!chatId) return;
+  call('depInit', { chat: chatId }, { spin: true }).then(function (d) {
+    var df = d.def, st = { slip: df.slip || d.slips[0] || '', up: '' }, canSend = !!(C.d && C.d.chat && C.d.chat.win && C.d.chat.win.ok);
+    var brs = d.branches.map(function (b) { return '<option value="' + esc(b.code) + '"' + (b.code === df.branch ? ' selected' : '') + '>' + esc(b.name) + ' — ' + esc(d.heads[b.code].title) + '</option>'; }).join('');
+    var itemRow = function (it) { return '<div class="row dpi" style="gap:.4rem"><input data-k="d" placeholder="รายการ เช่น Oligio 200 + UFM 200" value="' + esc(it.d || '') + '" style="flex:1;min-width:0"><input data-k="p" type="number" inputmode="decimal" placeholder="ราคา" value="' + (it.p || '') + '" style="width:7.5rem"><button type="button" class="btn q sm" data-dx aria-label="ลบรายการ">✕</button></div>'; };
+    var hist = d.list.length ? '<details class="small"><summary>ใบมัดจำที่ออกในแชทนี้ (' + d.list.length + ')</summary>' + d.list.map(function (x, i) { return '<div class="row" style="gap:.4rem;padding:.25rem 0"><span class="sp">' + esc(x.id) + ' · ' + esc(depThDate(x.date)) + ' · ชำระ ' + fm(x.paid) + ' · ' + esc(x.by) + '</span><button type="button" class="btn q sm" data-hd="' + i + '">ดาวน์โหลด</button>' + (canSend ? '<button type="button" class="btn q sm" data-hs="' + i + '">ส่งซ้ำ</button>' : '') + '</div>'; }).join('') + '</details>' : '';
+    dialog({ title: '🧾 ใบเสร็จมัดจำ', wide: true, ok: canSend ? 'บันทึก + ส่งให้ลูกค้า' : 'บันทึก + ดาวน์โหลด',
+      body: hist + '<div class="dpw" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:1rem;align-items:start"><div class="stack">' +
+        '<div class="row" style="gap:.4rem;align-items:flex-end"><label style="flex:1">หัวบิล (สาขา)<select id="dpb"><option value="">— เลือกสาขา —</option>' + brs + '</select></label>' + (has(['manager']) ? '<button type="button" class="btn q sm" id="dph" title="แก้หัวบิล/บัญชีโอน">⚙️</button>' : '') + '</div>' +
+        '<div class="g2"><label>ชื่อ-สกุล<input id="dpn" value="' + esc(df.name) + '"></label><label>เบอร์โทร<input id="dpp" inputmode="tel" value="' + esc(df.phone) + '"></label></div>' +
+        '<div class="g2"><label>วันที่ออกบิล<input id="dpd" type="date" value="' + today() + '"></label><label>วันที่เข้าใช้บริการ<input id="dpa" placeholder="รอนัด" value="' + esc(df.apptDate) + '"></label></div>' +
+        '<div class="g2"><label>เวลาเข้าใช้บริการ<input id="dpt" placeholder="เช่น 14:00" value="' + esc(df.apptTime) + '"></label><label>ยอดที่ลูกค้าโอน (บาท)<input id="dpm" type="number" inputmode="decimal" value="' + (df.paid || '') + '"></label></div>' +
+        '<div class="stack" id="dpis" style="gap:.4rem"><b class="small">รายการ / ราคาเต็ม</b>' + (df.items.length ? df.items : [{}]).map(itemRow).join('') + '</div><div><button type="button" class="btn q sm" id="dpadd">+ เพิ่มรายการ</button> <span class="small" id="dpsum"></span></div>' +
+        '<div><b class="small">สลิปโอน</b><div class="row" id="dpsl" style="gap:.4rem;flex-wrap:wrap;margin-top:.3rem">' + d.slips.map(function (x) { var src = /^\/f\//.test(x) ? (CLINIC_API || '') + x : x; return '<button type="button" class="dps" data-s="' + esc(x) + '" style="padding:0;border:3px solid transparent;border-radius:10px;background:none;cursor:pointer"><img src="' + esc(src) + '" style="height:72px;border-radius:7px;display:block" alt="สลิป"></button>'; }).join('') +
+        '<button type="button" class="btn q sm" id="dpup">📷 อัปโหลด</button><button type="button" class="btn q sm dps" data-s="">ไม่ใส่สลิป</button><input type="file" id="dpf" accept="image/*" hidden></div></div>' +
+        (df.rc ? '<div class="note xs">ลีดนี้ลงมัดจำในระบบแล้ว ' + fm(df.paid) + ' บาท (ใบเสร็จ ' + esc(df.rc) + ')</div>' : '<div class="note w xs">ใบนี้เป็นเอกสารให้ลูกค้า — ยอดเงินจะเข้าระบบ/วงเงินลูกค้า เมื่อลงลีดพร้อมมัดจำ (ปุ่ม "ลงลีด + นัด") หรือหน้าร้านรับมัดจำในหน้าคนไข้</div>') +
+        '</div><div><img id="dpv" alt="ตัวอย่างใบมัดจำ" style="width:100%;border:1px solid var(--line);border-radius:8px;background:#fff;min-height:200px"><div class="row" style="gap:.4rem;margin-top:.4rem"><button type="button" class="btn sm" id="dpdl">บันทึก + ดาวน์โหลด</button></div></div></div>',
+      mount: function (b) {
+        var f = function (s) { return b.querySelector(s); }, tm;
+        function data() { var its = $$('.dpi', b).map(function (r) { return { d: r.querySelector('[data-k=d]').value.trim(), p: Number(r.querySelector('[data-k=p]').value) || 0 }; }).filter(function (x) { return x.d; });
+          var tot = its.reduce(function (s, x) { return s + x.p; }, 0), paid = Number(f('#dpm').value) || 0;
+          return { branch: f('#dpb').value, name: f('#dpn').value.trim(), phone: f('#dpp').value.trim(), date: f('#dpd').value, apptDate: f('#dpa').value.trim(), apptTime: f('#dpt').value.trim(), items: its, total: tot, paid: paid, due: Math.max(0, tot - paid), by: d.me, rc: df.rc }; }
+        function draw() { clearTimeout(tm); tm = setTimeout(function () { var x = data(), h = d.heads[x.branch] || { title: '', brandKey: 'drtan' };
+          f('#dpsum').textContent = x.total ? 'รวม ' + fm(x.total) + ' · คงค้าง ' + fm(x.due) + ' บาท' : '';
+          depDraw(x, h, st.up || st.slip).then(function (cv) { var v = f('#dpv'); if (v) v.src = cv.toDataURL('image/jpeg', .7); }).catch(function () {}); }, 250); }
+        function mark() { $$('.dps', b).forEach(function (x) { x.style.borderColor = !st.up && x.dataset.s === st.slip && x.dataset.s ? 'var(--accent,#0a6)' : 'transparent'; }); }
+        b.addEventListener('input', draw); b.addEventListener('change', draw);
+        f('#dpadd').onclick = function () { if ($$('.dpi', b).length >= 10) return toast('ใส่ได้สูงสุด 10 รายการ', 1); f('#dpis').insertAdjacentHTML('beforeend', itemRow({})); };
+        f('#dpis').onclick = function (e) { var x = e.target.closest('[data-dx]'); if (x) { x.closest('.dpi').remove(); if (!$$('.dpi', b).length) f('#dpis').insertAdjacentHTML('beforeend', itemRow({})); draw(); } };
+        f('#dpsl').onclick = function (e) { var x = e.target.closest('.dps'); if (!x) return; st.slip = x.dataset.s; st.up = ''; mark(); draw(); };
+        f('#dpup').onclick = function () { f('#dpf').click(); };
+        f('#dpf').onchange = function (e) { var fl = e.target.files[0]; e.target.value = ''; if (fl) chatShrink(fl).then(function (u) { st.up = u; mark(); draw(); }).catch(fail); };
+        var hb = f('#dph'); if (hb) hb.onclick = function () { var code = f('#dpb').value; if (!code) return toast('เลือกสาขาก่อน', 1); var h = d.heads[code];
+          var box = b.closest('.box'); box.close(); dialog({ title: 'หัวใบมัดจำ · ' + code, ok: 'บันทึก', body: '<p class="xs muted">ชื่อบริษัท เลขผู้เสียภาษี ที่อยู่ ดึงจากข้อมูลสาขา</p><label>ชื่อคลินิก (ใช้ถ้าไม่มีโลโก้)<input id="ht" value="' + esc(h.title) + '"></label><label>Call Center<input id="hc" value="' + esc(h.call) + '"></label><label>บรรทัดบัญชีโอน<input id="hb" value="' + esc(h.bank) + '"></label><label>หมายเหตุ<input id="hn" value="' + esc(h.note) + '"></label><label>เงื่อนไข<input id="hm" value="' + esc(h.terms) + '"></label>',
+            onOk: function (x) { var q = function (s) { return x.querySelector(s).value; }; return call('depHeadSet', { branch: code, title: q('#ht'), call: q('#hc'), bank: q('#hb'), note: q('#hn'), terms: q('#hm') }, { write: true }).then(function () { toast('บันทึกหัวบิลแล้ว'); setTimeout(ACT.depOpen, 50); }); } }); };
+        function save(send) { var x = data(); if (!x.branch) return Promise.reject(new Error('เลือกหัวบิล (สาขา)'));
+          var slip = st.up || st.slip;
+          return call('depSave', Object.assign({}, x, { chat: chatId, slip: slip }), { write: true }).then(function (r) {
+            return depDraw(r.slip, r.head, slip).then(function (cv) { var j = depJpg(cv); if (send) return depSendChat(j).then(function () { toast('ส่งใบมัดจำ ' + r.slip.id + ' แล้ว'); }); depDownload(j, r.slip.id); toast('บันทึกใบมัดจำ ' + r.slip.id + ' แล้ว'); }); }); }
+        b.closest('.box')._save = save;
+        f('#dpdl').onclick = function () { var bx = b.closest('.box'); save(false).then(function () { bx.close(true); }).catch(function (e) { var er = bx.querySelector('.err'); er.textContent = e.message; er.hidden = false; }); };
+        b.onclick = function (e) { var x = e.target.closest('[data-hd],[data-hs]'); if (!x) return; var r = d.list[+(x.dataset.hd || x.dataset.hs)];
+          depDraw(r, d.heads[r.branch] || {}, r.slip).then(function (cv) { var j = depJpg(cv); if (x.dataset.hd) depDownload(j, r.id); else return depSendChat(j).then(function () { toast('ส่งซ้ำแล้ว'); }); }).catch(fail); };
+        mark(); draw();
+      },
+      onOk: function (b) { return b._save(canSend); } });
+  }).catch(fail);
+};
 /* ---------- ข้อความด่วน (quick reply) ---------- */
 function qrLoad(force) { if (S.qr && !force) return Promise.resolve(S.qr); return call('qrList', {}).then(function (l) { S.qr = l; return l; }); }
 function qrFor(q) { var c = S.v.chat && S.v.chat.d && S.v.chat.d.chat, br = c ? c.brand : ''; q = String(q || '').toLowerCase();

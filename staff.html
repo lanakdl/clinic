@@ -437,6 +437,7 @@ var SCHEMA = {
                ['chronic','โรคประจำตัว'],['supplements','อาหารเสริม'],['silicone','ซิลิโคน/คอลลาเจน'],['smoking','สูบบุหรี่'],['blood','หมู่เลือด'],['emName','ผู้ติดต่อฉุกเฉิน'],['emPhone','เบอร์ฉุกเฉิน'],
                ['bc','BC'],['wallet','วงเงินคงเหลือ','n'],['consent','ยินยอมใช้ข้อมูลรักษา'],['mktConsent','ยินยอมรับโฆษณา'],['sign','ลายเซ็น (Drive)'],['channel','รู้จักจาก'],['ad','จากแอด'],['reviewOk','อนุญาตใช้รูปรีวิว']],
   Chats:      [['id','รหัสแชท'],['ch','ช่องทาง'],['page','เพจ ID'],['pageName','เพจ'],['brand','แบรนด์'],['branch','สาขา'],['uid','ผู้ใช้ ID'],['name','ชื่อลูกค้า'],['lastAt','ล่าสุด','t'],['lastIn','ลูกค้าทักล่าสุด','t'],['lastText','ข้อความล่าสุด'],['unread','ยังไม่อ่าน','n'],['hn','HN'],['leadId','ลีด'],['owner','แอดมินที่ตอบ'],['status','สถานะ'],['created','สร้าง','t']],
+  DepSlips:   [['id','เลขที่'],['book','เล่มที่'],['branch','สาขา'],['date','วันที่ออกบิล'],['name','ชื่อ-สกุล'],['phone','เบอร์โทร'],['apptDate','วันที่เข้าใช้บริการ'],['apptTime','เวลาเข้าใช้บริการ'],['items','รายการ'],['total','ราคารวม','n'],['paid','ยอดชำระ','n'],['due','ยอดคงค้าง','n'],['slip','สลิป'],['rc','ใบเสร็จในระบบ'],['chat','แชท'],['lead','ลีด'],['by','ผู้ออกบิล'],['created','สร้างเมื่อ','t']],
   QuickReplies:[['id','รหัส'],['title','ชื่อ/คีย์ลัด'],['text','ข้อความ'],['brand','แบรนด์ (ว่าง=ทุกเพจ)'],['by','บันทึกโดย'],['created','บันทึกเมื่อ','t']],
   ChatPages:  [['page','เพจ ID'],['ch','ช่องทาง'],['fbPage','เพจ FB ที่ผูก (IG)'],['name','ชื่อเพจ'],['brand','แบรนด์'],['branch','สาขา (ว่าง=เลือกตอนลงนัด)'],['active','ใช้งาน','b']],
   Leads:      [['id','เลขลีด'],['date','วันที่'],['branch','สาขา'],['fbName','ชื่อ facebook'],['gender','เพศ'],['phone','เบอร์โทร'],['channel','channel'],['ad','ทักมาจากแอด'],['interest','บริการที่สนใจ'],
@@ -2620,6 +2621,51 @@ function makeCore(store) {
     log(u, 'qrSave', r.id + ' ' + title); return qrOut(r);
   };
   A.qrDel = function (p, u) { var r = find('QuickReplies', 'id', txt(p.id)); if (!r) err('ไม่พบข้อความนี้'); store.remove('QuickReplies', r); log(u, 'qrDel', r.id + ' ' + r.title); return { ok: true }; };
+  // ใบเสร็จมัดจำด่วน (แทนการทำใน Canva): แอดมินกรอกในแชท → ระบบออกเลข + วาดเป็นรูป (หัวบิลตามสาขา) → ส่งให้ลูกค้าในแชท
+  function depHead(code) {
+    var br = find('Branches', 'code', code) || {}, bk = brandKey(br.brand), dt = bk === 'drtan', S_ = function (k, d) { return String(setting('dep' + k + '_' + code, d) || ''); };
+    return { branch: String(code), branchName: String(br.name || code), brandKey: bk,
+      title: S_('Title', bk === 'jungbin' ? 'Jungbin Clinic' : 'Dr.Tan Clinic'), call: S_('Call', dt ? '099-375-1113' : String(br.phone || '')),
+      legal: String(br.legalName || (dt ? 'บริษัท กานดาลิน 789 จำกัด' : '')), taxId: String(br.taxId || (dt ? '0215564004025' : '')), address: String(br.address || (dt ? '56/6 หมู่ 9 ต.ป่าแดด อ.เมืองเชียงใหม่ จ.เชียงใหม่ 50000' : '')),
+      bank: S_('Bank', dt ? 'ชำระโดย การโอนเงิน บัญชี 111-1-36111-4 ธนาคารกสิกรไทย : บริษัท กานดาลิน 789 จำกัด เท่านั้น' : ''),
+      note: S_('Note', 'กรุณาใช้สิทธิครั้งแรกภายใน 30 วัน นับจากวันที่ออกใบเสร็จรับเงิน'), terms: S_('Terms', 'เงื่อนไขการชำระค่าบริการไม่สามารถยกเลิกรายการ และ/หรือขอคืนการชำระเงินค่าบริการ ทุกกรณี') };
+  }
+  function depOut(r) { var it = []; try { it = JSON.parse(r.items || '[]'); } catch (e) {} return { id: r.id, book: r.book, branch: r.branch, date: r.date, name: r.name, phone: r.phone, apptDate: r.apptDate, apptTime: r.apptTime, items: it, total: num(r.total), paid: num(r.paid), due: num(r.due), slip: r.slip || '', rc: r.rc || '', by: r.by, created: r.created }; }
+  function depBranches() { return rows('Branches').filter(function (b) { return on(b.active); }); }
+  A.depInit = function (p, u) {
+    var c = p.chat ? find('Chats', 'id', txt(p.chat)) : null; if (p.chat && (!c || !chatSee(u, c))) err('ไม่พบแชทนี้');
+    var heads = {}; depBranches().forEach(function (b) { heads[b.code] = depHead(b.code); });
+    var l = c && c.leadId ? find('Leads', 'id', c.leadId) : null, ap = l && l.apptId ? find('Appointments', 'id', l.apptId) : null, pt = c && c.hn ? find('Patients', 'hn', c.hn) : null;
+    var slips = []; if (c) store.msgList(c.id, 120).forEach(function (m) { if (m.dir !== 'out') (m.imgs || []).forEach(function (x) { if (/^(\/f\/\d+-[0-9a-f]{24}|data:image\/)/.test(String(x))) slips.push(String(x)); }); });
+    var br0 = (l && l.branch) || (ap && ap.branch) || (c && c.branch) || '';
+    return { heads: heads, branches: depBranches().map(function (b) { return { code: b.code, name: b.name }; }), me: u.nick || u.name,
+      def: { branch: heads[br0] ? br0 : '', name: (pt && pt.name) || (l && l.fbName) || (c && !/^ลูกค้า /.test(c.name || '') ? c.name : '') || '', phone: (pt && pt.phone) || (l && l.phone) || '',
+        apptDate: ap ? String(ap.date) : '', apptTime: ap ? String(ap.cStart || ap.start || '') : '', paid: l ? num(l.depAmt) : 0, rc: l ? String(l.depRc || '') : '', lead: l ? String(l.id) : '',
+        items: l && (l.closedNote || l.interest) ? [{ d: String(l.closedNote || l.interest), p: num(l.closed) || num(l.value) }] : [] },
+      slips: slips.slice(-8).reverse(), list: c ? rows('DepSlips').filter(function (r) { return r.chat === c.id; }).map(depOut).reverse() : [] };
+  };
+  A.depSave = function (p, u) {
+    var code = txt(p.branch); if (!find('Branches', 'code', code)) err('เลือกสาขา (หัวบิล)');
+    var name = txt(p.name, 80); if (!name) err('ใส่ชื่อลูกค้า');
+    var items = [].concat(p.items || []).map(function (x) { return { d: txt(x && x.d, 80), p: Math.max(0, r2(num(x && x.p))) }; }).filter(function (x) { return x.d; });
+    if (!items.length) err('ใส่รายการอย่างน้อย 1 รายการ'); if (items.length > 10) err('ใส่ได้สูงสุด 10 รายการ');
+    var total = r2(items.reduce(function (s, x) { return s + x.p; }, 0)), paid = r2(num(p.paid)); if (!(paid > 0)) err('ใส่ยอดที่ลูกค้าโอน'); if (total && paid > total) err('ยอดชำระมากกว่าราคารวม');
+    var c = p.chat ? find('Chats', 'id', txt(p.chat)) : null; if (p.chat && (!c || !chatSee(u, c))) err('ไม่พบแชทนี้');
+    var slip = String(p.slip || ''), mm = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+\/=]+)$/.exec(slip);
+    if (mm) { if (mm[2].length > 2800000) err('รูปสลิปใหญ่เกินไป'); slip = store.fileSave ? store.fileSave(mm[1], mm[2]) : ''; }
+    else if (slip && !/^\/f\/\d+-[0-9a-f]{24}$/.test(slip)) slip = '';
+    var d = isDate(p.date) ? p.date : today(), yy = String(+d.slice(0, 4) + 543).slice(2), nid;
+    do nid = code + pad(store.next('seq_DEP_' + code), 5); while (find('DepSlips', 'id', nid));
+    var r = add('DepSlips', { id: nid, book: yy, branch: code, date: d, name: name, phone: txt(p.phone, 20), apptDate: txt(p.apptDate, 30) || 'รอนัด', apptTime: txt(p.apptTime, 20), items: JSON.stringify(items),
+      total: total, paid: paid, due: r2(Math.max(0, total - paid)), slip: slip, rc: txt(p.rc, 30), chat: c ? c.id : '', lead: c && c.leadId ? String(c.leadId) : '', by: u.nick || u.name, created: stamp() });
+    log(u, 'depSave', nid + ' ' + name + ' ' + paid); return { slip: depOut(r), head: depHead(code) };
+  };
+  A.depHeadSet = function (p, u) {
+    var code = txt(p.branch); if (!find('Branches', 'code', code)) err('ไม่พบสาขา');
+    ['Title', 'Call', 'Bank', 'Note', 'Terms'].forEach(function (k) { if (p[k.toLowerCase()] === undefined) return; var key = 'dep' + k + '_' + code, v = txt(p[k.toLowerCase()], 200), f = find('Settings', 'key', key); if (f) upd('Settings', f, { value: v }); else add('Settings', { key: key, value: v }); });
+    log(u, 'depHeadSet', code); return depHead(code);
+  };
+  PERM.depInit = ['adminpage', 'manager', 'front', 'sales']; PERM.depSave = PERM.depInit; PERM.depHeadSet = ['manager']; WRITES.depSave = 1; WRITES.depHeadSet = 1;
   PERM.qrList = ALL; PERM.qrSave = ['adminpage', 'manager']; PERM.qrDel = ['adminpage', 'manager']; WRITES.qrSave = 1; WRITES.qrDel = 1;
   var ROLE_TH_C = { adminpage: 'แอดมินเพจ', manager: 'ผู้จัดการ', sales: 'เซล', front: 'หน้าร้าน', marketing: 'การตลาด', nurse: 'พยาบาล', assistant: 'ผู้ช่วย', treatment: 'ทรีตเม้นท์', account: 'บัญชี', doctor: 'แพทย์' };
   PERM.chatList = ALL; PERM.chatOpen = ALL; PERM.chatSend = ALL; PERM.chatLink = ALL;
