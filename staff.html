@@ -2608,6 +2608,15 @@ function makeCore(store) {
     log(u, 'chatConnect', (r.pages || []).map(function (x) { return x.name + (x.ok ? '' : ' ✗'); }).join(', ')); return r;
   };
   PERM.chatConnect = ['manager']; WRITES.chatConnect = 1;
+  // ดึงชื่อลูกค้าใหม่ให้แชทที่ยังเป็น "ลูกค้า Facebook ####" (ทีละ 5 แชท — Worker เรียกภายนอกได้ไม่เกิน 6 ครั้งต่อคำสั่ง) — คืน error จาก Meta ถ้าดึงไม่ได้
+  A.chatNameFix = function (p, u) {
+    if (!store.socialProfile) err('โหมดนี้ดึงชื่อไม่ได้');
+    var cs = rows('Chats').filter(function (c) { return /^ลูกค้า /.test(c.name || '') && c.ch !== 'tt'; }).sort(function (a, b) { return String(b.lastAt) < String(a.lastAt) ? -1 : 1; }), ok = 0, errs = {};
+    cs.slice(0, 5).forEach(function (c) { var cf = chatPage(c.ch, c.page), pr = store.socialProfile(c.ch, cf.fbPage || c.page, c.uid);
+      if (pr && pr.name) { upd('Chats', c, { name: txt(pr.name, 80) }); ok++; } else { var e = (pr && pr.error) || 'ไม่มีข้อมูล'; errs[e] = (errs[e] || 0) + 1; } });
+    log(u, 'chatNameFix', ok + '/' + Math.min(5, cs.length)); return { ok: ok, tried: Math.min(5, cs.length), left: cs.length - ok, errors: errs };
+  };
+  PERM.chatNameFix = ['manager']; WRITES.chatNameFix = 1;
   // ข้อความตอบกลับด่วน (Quick reply): แอดมินบันทึกข้อความที่ส่งบ่อยไว้ กดเลือกหรือพิมพ์ /คีย์ลัด ในช่องแชท
   function qrOut(r) { return { id: r.id, title: r.title, text: r.text, brand: r.brand || '', by: r.by || '' }; }
   A.qrList = function (p, u) { return rows('QuickReplies').map(qrOut).sort(function (a, b) { return a.title.localeCompare(b.title, 'th'); }); };
