@@ -7858,7 +7858,7 @@ SCR.chat.after = function () {
   clearInterval(S.chatT);
   var rsT = 0;
   S.chatT = setInterval(function () {   // ดึงข้อความใหม่ทุก 15 วิ ระหว่างเปิดหน้านี้
-    if (!document.hidden && $('#chw') && ++rsT % 2 === 0) call('chatReadSync', {}, { write: true }).then(function (x) { if (x && x.n) chatLoad(true); }).catch(function () {});
+    if (!document.hidden && $('#chw') && ++rsT % 2 === 0) call('chatReadSync', {}).then(function (x) { if (x && x.n) chatLoad(true); }).catch(function () {});
     if (!$('#chw') || document.hidden) { if (!$('#chw')) clearInterval(S.chatT); return; }
     var before = C.r && C.r.list.filter(function (x) { return x.id === C.id; })[0];
     chatLoad(true).then(function (r) { var now = r.list.filter(function (x) { return x.id === C.id; })[0];
