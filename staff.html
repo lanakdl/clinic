@@ -1531,7 +1531,9 @@ function makeCore(store) {
     return { code: String(st.code), name: String(st.nick || st.name) };
   }
   /* ขวดแบ่งใช้: ของที่ตั้ง "อายุหลังเปิด" จะตัดขวดเต็มเป็นขวดเปิด แล้วคนไข้ถัดไปใช้ต่อจากขวดเดิม */
-  function splittable(s) { return s && s.branch !== 'CENTRAL' && num(s.openDays) > 0; }   // ตั้ง "อายุหลังเปิด" = แบ่งขวดได้ (ขวดละ 1 ขวด เช่น Juvelook ก็แบ่งเป็น cc ได้)
+  function splittable(s) { return s && s.branch !== 'CENTRAL' && num(s.openDays) > 0 && !fillerCC(s); }
+  function fillerCC(s) { return NOSPLIT_RE.test(String(s.category || '') + ' ' + String(s.name || '')); }   // ฟิลเลอร์ / Hydrobooster / Skinvive นับเป็น cc (หลอด) อยู่แล้ว แบ่งไม่ได้
+  var NOSPLIT_RE = /filler|ฟิลเลอร์|hydro\s*-?\s*booster|ไฮโดร|skin\s*-?\s*vive|สกินไว/i;   // ตั้ง "อายุหลังเปิด" = แบ่งขวดได้ (ขวดละ 1 ขวด เช่น Juvelook ก็แบ่งเป็น cc ได้)
   function vpack(s) { return num(s.pack) > 0 ? num(s.pack) : 1; }
   function vialOk(v) { return v.status === 'OPEN' && num(v.left) > 0; }   // ไม่ตัดตามวันหมดอายุแล้ว — แอพโชว์ว่าเปิดมาแล้วกี่วันให้พนักงานดูเอง
   function openVialsOf(b, c) { return rows('OpenVials').filter(function (v) { return v.branch === b && String(v.stock) === String(c) && vialOk(v); }); }
@@ -1593,7 +1595,7 @@ function makeCore(store) {
   }
   // เปลี่ยนของแบ่งใช้ (ขนาดบรรจุเป็น U/mg/cc) ให้นับเป็นขวด/หัว: สต้อก ขวดที่เปิดอยู่ สูตรต่อบริการ (BOM) ใบเบิกที่ยังไม่ปิด · ทำครั้งเดียว (ทำซ้ำไม่เปลี่ยนอะไร) · p.dry = ดูก่อน
   A.stockToBottles = function (p, u) {
-    var codes = {}; rows('Stock').forEach(function (s) { if (num(s.openDays) > 0 && num(s.pack) > 1) codes[String(s.code)] = num(s.pack); });
+    var codes = {}; rows('Stock').forEach(function (s) { if (num(s.openDays) > 0 && num(s.pack) > 1 && !fillerCC(s)) codes[String(s.code)] = num(s.pack); });
     var list = Object.keys(codes).map(function (c) { var s0 = rows('Stock').filter(function (s) { return String(s.code) === c && num(s.pack) > 1; })[0];
       return { code: c, name: String(s0.name), from: String(s0.unit), to: String(s0.packName || 'ขวด'), pack: codes[c], rows: rows('Stock').filter(function (s) { return String(s.code) === c; }).length,
         bom: rows('BOM').filter(function (b) { return String(b.stock) === c; }).length, vials: rows('OpenVials').filter(function (v) { return String(v.stock) === c && v.status === 'OPEN'; }).length }; });
