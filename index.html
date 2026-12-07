@@ -8169,7 +8169,10 @@ ACT.clock = function (el) {
 TITLES.stock = 'สต้อกสาขา';
 TITLES.recvOnly = 'รับของจากบริษัท'; SCR.recvOnly = function () { return SCR.stock('recv'); }; SCR.recvOnly.after = function () { return SCR.stock.after('recv'); };
 var STAB = [['list', 'คงเหลือ'], ['vials', 'ขวดที่เปิดอยู่'], ['suggest', 'ควรเบิก'], ['reqs', 'ใบเบิก'], ['room', 'เบิกเข้าห้อง'], ['recv', 'รับของจากบริษัท'], ['waste', 'ทิ้ง/เสีย'], ['count', 'นับสต้อก']];
-function packTxt(s, q) { q = q == null ? s.qty : q; return s.pack > 1 ? fm(q) + ' ' + esc(s.unit) + ' <span class="xs muted">(≈' + fm(q / s.pack, 1) + ' ' + esc(s.packName || '') + ')</span>' : fm(q) + ' ' + esc(s.unit); }
+var CC_RE = /^(cc|ซีซี|ml|มล\.?|มิลลิลิตร|u|unit|ยูนิต)$/i;
+function noPack(s) { return !(Number(s.pack) > 1) && CC_RE.test(String(s.unit || '').trim()); }
+// แสดงเป็นขวดก่อน (ตามที่สาขาขอ) แล้ววงเล็บหน่วยเล็ก เช่น 3.5 ขวด (175 cc)
+function packTxt(s, q) { q = q == null ? s.qty : q; return s.pack > 1 ? fm(Math.round(q / s.pack * 100) / 100) + ' ' + esc(s.packName || 'ขวด') + ' <span class="xs muted">(' + fm(q) + ' ' + esc(s.unit) + ')</span>' : fm(q) + ' ' + esc(s.unit) + (noPack(s) ? ' <span class="pill w xs" title="ตั้งขนาดขวดที่ จัดการรายการของ → แก้">ยังไม่ตั้งขนาดขวด</span>' : ''); }
 SCR.stock = function (tab) {
   tab = tab || 'list'; S.v.stab = tab;
   var tabs = STAB.filter(function (t) { return (t[0] !== 'count' || has(['manager'])) && (S.user.stock || t[0] === 'list' || t[0] === 'recv'); }).concat(has(['admin', 'central']) ? [['add', '+ เพิ่มรายการของ']] : []).concat(has(['owner']) ? [['manage', '✏️ จัดการรายการ']] : []);
@@ -8224,6 +8227,7 @@ SCR.stock = function (tab) {
   if (tab === 'manage') body = call('stockMeta').then(function (m) {
     S.v.sm = m;
     return '<div class="stack"><div class="note small">แก้ชื่อ/หน่วย/ขนาดบรรจุ/อายุหลังเปิด · ปรับยอดคงเหลือแต่ละสาขา · ลบรายการ — ทุกครั้งบันทึกประวัติว่าใครทำ · ยอดในตาราง = ปิดผนึก (+ ที่เปิดอยู่)</div>' +
+      (function () { var n = m.items.filter(noPack).length; return n ? '<div class="note w row" style="gap:.5rem;flex-wrap:wrap"><span class="sp">มี <b>' + n + '</b> รายการที่หน่วยเป็น cc/ml แต่ยังไม่ตั้งขนาดขวด — สต๊อกจะยังโชว์เป็น cc จนกว่าจะตั้ง</span><button class="btn sm" data-a="smNoPack">ดูรายการ</button></div>' : ''; })() +
       '<input id="smq" type="search" placeholder="🔍 ค้นหาชื่อ/รหัส" autocomplete="off"><div id="sml" class="stack" style="gap:.5rem">' + smRows(m.items, '') + '</div></div>';
   });
   if (tab === 'add') body = call('stockMeta').then(function (m) {
@@ -8889,13 +8893,14 @@ ACT.feeFix = function (el) {
 };
 
 /* ---------- Owner: จัดการรายการของ ---------- */
+ACT.smNoPack = function () { var q = $('#smq'); if (!q) return; q.value = 'ยังไม่ตั้งขวด'; $('#sml').innerHTML = smRows(S.v.sm.items, q.value); q.focus(); };
 function smRows(items, q) {
   q = String(q || '').toLowerCase().replace(/\s+/g, '');
-  var xs = items.filter(function (x) { return !q || (x.name + x.code + x.category).toLowerCase().replace(/\s+/g, '').indexOf(q) >= 0; });
+  var xs = q === 'ยังไม่ตั้งขวด' ? items.filter(noPack) : items.filter(function (x) { return !q || (x.name + x.code + x.category).toLowerCase().replace(/\s+/g, '').indexOf(q) >= 0; });
   return xs.slice(0, q ? 80 : 40).map(function (x) {
-    var info = esc(x.unit) + (x.pack > 1 ? ' · ' + esc(x.packName || 'ขวด') + 'ละ ' + fm(x.pack) + ' ' + esc(x.unit) : '') + (x.openDays !== '' && x.openDays > 0 ? ' · เปิดแล้วใช้ได้ ' + (x.openDays >= 3650 ? 'ไม่หมดอายุ' : x.openDays + ' วัน') : '') + (x.bom ? ' · ผูกรายการขาย ' + x.bom : '');
+    var info = (noPack(x) ? '<span class="pill w">⚠ ยังไม่ตั้งขนาดขวด — กด "แก้" แล้วใส่ขนาดบรรจุ (cc ต่อขวด)</span> ' : '') + esc(x.unit) + (x.pack > 1 ? ' · ' + esc(x.packName || 'ขวด') + 'ละ ' + fm(x.pack) + ' ' + esc(x.unit) : '') + (x.openDays !== '' && x.openDays > 0 ? ' · เปิดแล้วใช้ได้ ' + (x.openDays >= 3650 ? 'ไม่หมดอายุ' : x.openDays + ' วัน') : '') + (x.bom ? ' · ผูกรายการขาย ' + x.bom : '');
     return '<div class="card flat row" style="flex-wrap:wrap;gap:.5rem"><div class="sp" style="min-width:12rem"><b>' + esc(x.name) + '</b> <span class="xs muted">' + esc(x.code) + ' · ' + esc(x.category || '-') + '</span><div class="xs muted">' + info + '</div>' +
-      '<div class="chips" style="margin-top:.3rem">' + x.branches.map(function (b) { return '<span class="pill">' + esc(b) + ' ' + fm(x.qtys[b] || 0) + (x.open[b] ? ' +เปิด ' + fm(x.open[b]) : '') + '</span>'; }).join('') + '</div></div>' +
+      '<div class="chips" style="margin-top:.3rem">' + x.branches.map(function (b) { return '<span class="pill">' + esc(b) + ' ' + (x.pack > 1 ? fm(Math.round((x.qtys[b] || 0) / x.pack * 100) / 100) + ' ' + esc(x.packName || 'ขวด') : fm(x.qtys[b] || 0)) + (x.open[b] ? ' +เปิด ' + fm(x.open[b]) + ' ' + esc(x.unit) : '') + '</span>'; }).join('') + '</div></div>' +
       '<button class="btn sm" data-a="smEdit" data-c="' + esc(x.code) + '">แก้</button><button class="btn sm" data-a="smQty" data-c="' + esc(x.code) + '">ปรับยอด</button><button class="btn sm d" data-a="smDel" data-c="' + esc(x.code) + '">ลบ</button></div>';
   }).join('') || '<div class="empty">ไม่เจอ</div>';
 }
