@@ -1533,7 +1533,7 @@ function makeCore(store) {
   /* ขวดแบ่งใช้: ของที่ตั้ง "อายุหลังเปิด" จะตัดขวดเต็มเป็นขวดเปิด แล้วคนไข้ถัดไปใช้ต่อจากขวดเดิม */
   function splittable(s) { return s && s.branch !== 'CENTRAL' && num(s.openDays) > 0; }   // ตั้ง "อายุหลังเปิด" = แบ่งขวดได้ (ขวดละ 1 ขวด เช่น Juvelook ก็แบ่งเป็น cc ได้)
   function vpack(s) { return num(s.pack) > 0 ? num(s.pack) : 1; }
-  function vialOk(v) { return v.status === 'OPEN' && num(v.left) > 0 && (!v.expireAt || String(v.expireAt) >= stamp()); }
+  function vialOk(v) { return v.status === 'OPEN' && num(v.left) > 0; }   // ไม่ตัดตามวันหมดอายุแล้ว — แอพโชว์ว่าเปิดมาแล้วกี่วันให้พนักงานดูเอง
   function openVialsOf(b, c) { return rows('OpenVials').filter(function (v) { return v.branch === b && String(v.stock) === String(c) && vialOk(v); }); }
   function openLeft(b, c) { return sum(openVialsOf(b, c), function (v) { return v.left; }); }
   function openVial(s, u, who, lot, cc, mix) {
@@ -3481,7 +3481,7 @@ function makeCore(store) {
       var have = {}; mine.forEach(function (s) { have[s.code] = 1; });
       rows('Stock').forEach(function (s) { if (s.branch === 'CENTRAL' && !have[s.code]) { var c = clean(s); c.branch = b; c.qty = 0; c.min = 0; c.lot = ''; c.expire = ''; c.fromCentral = true; mine.push(c); } });
     }
-    return mine.map(function (s) { var o = s.fromCentral ? s : clean(s); o.sealed = num(o.qty); o.open = splittable(s) ? openLeft(b, s.code) : 0; o.qty = r2(o.sealed + o.open); o.split = splittable(s); if (o.split) o.vials = openVialsOf(b, s.code).sort(function (x, y) { return String(x.openedAt) < String(y.openedAt) ? -1 : 1; }).map(function (v) { return { id: String(v.id), left: num(v.left), size: num(v.size), mix: num(v.mix), exp: String(v.expireAt || '') }; }); o.low = num(o.min) > 0 && o.qty <= num(o.min); return o; });
+    return mine.map(function (s) { var o = s.fromCentral ? s : clean(s); o.sealed = num(o.qty); o.open = splittable(s) ? openLeft(b, s.code) : 0; o.qty = r2(o.sealed + o.open); o.split = splittable(s); if (o.split) o.vials = openVialsOf(b, s.code).sort(function (x, y) { return String(x.openedAt) < String(y.openedAt) ? -1 : 1; }).map(function (v) { return { id: String(v.id), left: num(v.left), size: num(v.size), mix: num(v.mix), exp: String(v.expireAt || ''), openedAt: String(v.openedAt || '') }; }); o.low = num(o.min) > 0 && o.qty <= num(o.min); return o; });
   };
   function nextRound() {
     var d = today(), day = +d.slice(8), rounds = String(setting('rounds', '15,30')).split(',').map(num).sort(function (a, b) { return a - b; });
@@ -3715,8 +3715,7 @@ function makeCore(store) {
     var unit = txt(p.unit, 20) || (src ? String(src.unit) : ''); if (!unit) err('ใส่หน่วยเล็กสุด เช่น cc, U, เม็ด, ชิ้น');
     var pack = p.pack !== undefined && p.pack !== '' ? num(p.pack) : (src ? num(src.pack) : 0);
     var od = p.openDays !== undefined && p.openDays !== '' ? num(p.openDays) : (src ? src.openDays : '');
-    if (od !== '' && !(pack > 1)) err('ของแบ่งใช้ (มีอายุหลังเปิด) ต้องใส่ขนาดบรรจุต่อขวด');
-    var base = { code: code, name: name, category: txt(p.category, 40) || (src ? String(src.category || '') : 'อื่นๆ'), unit: unit, qty: 0,
+        var base = { code: code, name: name, category: txt(p.category, 40) || (src ? String(src.category || '') : 'อื่นๆ'), unit: unit, qty: 0,
       cost: p.cost !== undefined && p.cost !== '' ? r2(num(p.cost)) : (src ? num(src.cost) : 0), pack: pack > 1 ? pack : '', packName: txt(p.packName, 20) || (src ? String(src.packName || '') : ''),
       openDays: od, min: p.min !== undefined && p.min !== '' ? num(p.min) : (src ? num(src.min) : 0), lot: '', expire: '' };
     var added = [], skip = [];
