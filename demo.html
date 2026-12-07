@@ -1667,6 +1667,7 @@ var SCHEMA = {
   Promos:     [['code','รหัสโปร'],['name','ชื่อโปร'],['p_DTCM','ราคา Dr.tan เชียงใหม่'],['p_TCPY','ราคา Tan พัทยา'],['p_JBCM','ราคา Jungbin เชียงใหม่'],['p_JBMS','ราคา Jungbin แม่สอด'],
                ['start','วันเริ่ม'],['end','วันหมด'],['part','รายการในชุด'],['item','รหัสรายการ'],['qty','จำนวน','n'],['fullPrice','ราคาเต็ม','n'],['free','ของแถม'],['choice','ตัวเลือก'],['buffetDF','บุฟเฟต์ DF บาท/ครั้ง','n']],
   BOM:        [['item','รหัสรายการ'],['stock','รหัสของ'],['qty','จำนวนต่อครั้ง','n']],
+  SaleFixes:  [['id','เลขคำขอ'],['receipt','ใบเสร็จ'],['branch','สาขา'],['before','ก่อนแก้'],['after','ขอแก้เป็น'],['data','ข้อมูล (JSON)'],['reason','เหตุผล'],['by','ผู้ขอ'],['byCode','รหัสผู้ขอ'],['at','ขอเมื่อ','t'],['status','สถานะ'],['decidedBy','ผู้อนุมัติ'],['decidedAt','อนุมัติเมื่อ','t'],['note','หมายเหตุ']],
   FeeConfirm: [['branch','สาขา'],['date','วันที่'],['kind','ประเภท (df=แพทย์ · fee=พนักงาน)'],['status','สถานะ'],['by','ยืนยันโดย'],['at','ยืนยันเมื่อ','t'],['note','หมายเหตุ']],
   BranchFees: [['branch','สาขา'],['item','รหัสรายการ'],['name','ชื่อรายการ'],['staffFee','ค่ามือพนักงาน (บาท/ครั้ง)','n'],['prepFee','ค่ามือตอนเตรียมให้หมอ (บาท/ครั้ง)','n'],['feeNext','ค่ามือหน่วยถัดไป','n'],['feeTiers','ค่ามือตามจำนวน'],['why','ที่มา']],
   Stock:      [['branch','สาขา (CENTRAL=คลังกลาง)'],['code','รหัสของ'],['name','ชื่อ'],['category','หมวด'],['unit','หน่วย'],['qty','คงเหลือ (หน่วยเล็กสุด)','n'],['cost','ต้นทุน/หน่วย','n'],['pack','ขนาดบรรจุ (หน่วยต่อขวด/กล่อง)','n'],['packName','ชื่อหน่วยใหญ่ (ขวด/กล่อง/ปากกา)'],['useUnit','หน่วยตอนแบ่งใช้ (cc / shot · ว่าง=cc, หัว/tip=shot)'],['openDays','อายุหลังเปิดขวด (วัน · ว่าง=แบ่งไม่ได้)','n'],['min','จุดสั่งซื้อ','n'],['lot','Lot'],['expire','หมดอายุ']],
@@ -4690,6 +4691,49 @@ function makeCore(store) {
     if (credit > 0 && pt && num(pt.wallet) < credit) bl.push('วงเงินที่เติมจากบิลนี้ถูกใช้ไปแล้ว (เหลือ ' + num(pt.wallet) + ' จาก ' + credit + ')');
     return bl;
   }
+  /* ---------- ขอแก้ผู้ขาย / ยอดแอดมินของบิล → แจ้ง LINE ผู้ดูแล → อนุมัติแล้วระบบแก้ให้ ---------- */
+  function sfState(rc) { var os = rows('Orders').filter(function (o) { return o.receipt === rc; }), sel = '', adm = '', amt = 0;
+    os.forEach(function (o) { if (!sel && o.seller && o.item !== 'MJFEE') sel = String(o.seller); if (num(o.adminShare) > 0) { adm = String(o.adminBy || adm); amt = r2(amt + num(o.adminShare)); } });
+    return { os: os, seller: sel, admin: adm, adminAmt: amt, cash: r2(sum(os, function (o) { return num(o.cashNet); })) }; }
+  function sfSellerTxt(s) { return String(s || '-').split(',').map(function (x) { var q = x.split(':'); return q.length > 1 ? q[0] + ' ' + q[1] + '%' : q[0]; }).join(' + '); }
+  A.saleFixInfo = function (p, u) {
+    var py = find('Payments', 'receipt', txt(p.receipt)); if (!py) err('ไม่พบใบเสร็จ'); if (!scopeFn('ALL', u)(py.branch) && py.branch !== u.branch) err('ไม่มีสิทธิ์');
+    var st = sfState(py.receipt), pend = rows('SaleFixes').filter(function (x) { return x.receipt === py.receipt && x.status === 'PENDING'; })[0];
+    return { receipt: py.receipt, branch: py.branch, seller: st.seller, admin: st.admin, adminAmt: st.adminAmt, cash: st.cash, pending: pend ? clean(pend) : null,
+      admins: rows('Staff').filter(function (s) { return on(s.active) && rolesOf(s).indexOf('adminpage') >= 0; }).map(function (s) { return String(s.name); }) };
+  };
+  A.saleFixAsk = function (p, u) {
+    var py = find('Payments', 'receipt', txt(p.receipt)); if (!py) err('ไม่พบใบเสร็จ'); if (py.branch !== u.branch && !has(u, ['owner', 'admin'])) err('ใบเสร็จนี้เป็นของสาขาอื่น');
+    if (py.void) err('บิลนี้ยกเลิก/ขอยกเลิกอยู่'); var why = txt(p.reason, 200); if (!why) err('ใส่เหตุผลที่ขอแก้');
+    if (rows('SaleFixes').some(function (x) { return x.receipt === py.receipt && x.status === 'PENDING'; })) err('บิลนี้มีคำขอแก้รออนุมัติอยู่แล้ว');
+    var st = sfState(py.receipt), nsel = p.sellers ? sellersCheck(p, u) : st.seller, nAdm = txt(p.admin), nAmt = nAdm ? r2(num(p.adminAmt)) : 0;
+    if (nAdm) { var ad = rows('Staff').filter(function (s) { return s.name === nAdm || s.nick === nAdm || String(s.code) === nAdm; })[0]; if (!ad) err('ไม่รู้จักแอดมิน ' + nAdm); nAdm = String(ad.name); if (!(nAmt > 0)) err('ใส่ยอดของแอดมิน'); if (nAmt > st.cash + 0.01) err('ยอดแอดมินเกินยอดเงินจริงของบิล (' + st.cash + ')'); }
+    var b = [], a = [];
+    if (nsel !== st.seller) { b.push('ผู้ขาย ' + sfSellerTxt(st.seller)); a.push('ผู้ขาย ' + sfSellerTxt(nsel)); }
+    if (nAdm !== st.admin || Math.abs(nAmt - st.adminAmt) > 0.01) { b.push('แอดมิน ' + (st.admin ? st.admin + ' ' + fmt(st.adminAmt) + ' บาท' : '-')); a.push('แอดมิน ' + (nAdm ? nAdm + ' ' + fmt(nAmt) + ' บาท' : '-')); }
+    if (!a.length) err('ไม่มีอะไรเปลี่ยน');
+    var x = add('SaleFixes', { id: nextId('SF', 'seq_SF', 5), receipt: py.receipt, branch: py.branch, before: b.join(' · '), after: a.join(' · '), data: JSON.stringify({ seller: nsel, admin: nAdm, adminAmt: nAmt, sellerChanged: nsel !== st.seller, adminChanged: a.length > (nsel !== st.seller ? 1 : 0) }),
+      reason: why, by: u.name, byCode: u.code, at: stamp(), status: 'PENDING' });
+    var br = find('Branches', 'code', py.branch) || {}, t = '📝 ขอแก้ยอดขาย ' + x.id + '\n' + (br.name || py.branch) + ' · ' + py.receipt + ' (' + fmt(st.cash) + ' บาท)\nโดย ' + u.name + '\nเดิม: ' + x.before + '\nขอแก้: ' + x.after + '\nเหตุผล: ' + why + '\n👉 อนุมัติในระบบ: ' + setting('appUrl', 'https://lanakdl.github.io/clinic/') + '#saleFix';
+    rows('Staff').filter(function (s) { return on(s.active) && s.lineId && rolesOf(s).some(function (r) { return r === 'owner' || r === 'admin'; }); }).forEach(function (s) { NOTIFY.push({ to: String(s.lineId), text: t }); });
+    log(u, 'saleFixAsk', x.id + ' ' + py.receipt + ' · ' + x.after + ' · ' + why); return { id: x.id };
+  };
+  A.saleFixList = function (p, u) { var inB = scopeFn('ALL', u); return rows('SaleFixes').filter(function (x) { return (p.all || x.status === 'PENDING') && inB(x.branch); }).map(clean).reverse().slice(0, 100); };
+  A.saleFixDecide = function (p, u) {
+    var x = find('SaleFixes', 'id', txt(p.id)); if (!x || x.status !== 'PENDING') err('ไม่พบคำขอที่รออนุมัติ'); var note = txt(p.note, 200);
+    var py = find('Payments', 'receipt', x.receipt); if (!py || py.void === 'VOID') err('บิลนี้ยกเลิกไปแล้ว');
+    if (p.approve === false) { if (!note) err('ใส่เหตุผลที่ไม่อนุมัติ'); upd('SaleFixes', x, { status: 'REJECTED', decidedBy: u.name, decidedAt: stamp(), note: note }); }
+    else { var d = JSON.parse(x.data || '{}'), st = sfState(x.receipt);
+      if (d.sellerChanged) applySellers(st.os, d.seller);
+      if (d.adminChanged) { st.os.forEach(function (o) { if (num(o.adminShare) || o.adminBy) upd('Orders', o, { adminShare: 0, adminBy: '' }); });
+        var cand = st.os.filter(function (o) { return num(o.cashNet) > 0; }), base = sum(cand, function (o) { return num(o.cashNet); }), give = Math.min(num(d.adminAmt), base), acc = 0;
+        if (d.admin && give > 0) cand.forEach(function (o, i) { var g = i === cand.length - 1 ? r2(give - acc) : r2(give * num(o.cashNet) / base); acc = r2(acc + g); upd('Orders', o, { adminShare: g, adminBy: d.admin }); }); }
+      upd('SaleFixes', x, { status: 'APPROVED', decidedBy: u.name, decidedAt: stamp(), note: note }); }
+    var rq = find('Staff', 'code', x.byCode); if (rq && rq.lineId) NOTIFY.push({ to: String(rq.lineId), text: (x.status === 'APPROVED' ? '✅ อนุมัติแก้ยอดแล้ว ' : '❌ ไม่อนุมัติแก้ยอด ') + x.id + ' · ' + x.receipt + '\n' + x.after + (note ? '\nหมายเหตุ: ' + note : '') });
+    log(u, 'saleFixDecide', x.id + ' ' + x.status + ' ' + x.receipt + (note ? ' · ' + note : '')); return { status: x.status };
+  };
+  PERM.saleFixInfo = FRONTISH.concat(['sales', 'account']); PERM.saleFixAsk = FRONTISH.concat(['sales']); PERM.saleFixList = ['account']; PERM.saleFixDecide = ['owner', 'admin'];
+  WRITES.saleFixAsk = 1; WRITES.saleFixDecide = 1;
   A.voidRequest = function (p, u) {
     var py = find('Payments', 'receipt', txt(p.receipt)); if (!py) err('ไม่พบใบเสร็จ'); if (py.branch !== u.branch) err('ใบเสร็จนี้เป็นของสาขาอื่น');
     if (py.void === 'VOID') err('บิลนี้ยกเลิกไปแล้ว'); if (py.void === 'REQUESTED') err('ขอยกเลิกไปแล้ว รอบัญชีอนุมัติ');
@@ -5136,6 +5180,7 @@ function makeCore(store) {
       stockPending: (function () { var vs = {}; rows('Visits').forEach(function (v) { if (v.branch === u.branch) vs[v.vn] = 1; }); return rows('Orders').filter(function (o) { return on(o.stockPending) && vs[o.vn]; }).length; })(),
       voidsPending: has(u, ['account']) ? rows('Payments').filter(function (x) { return x.void === 'REQUESTED'; }).length : 0,
       usageNew: has(u, ['account']) ? rows('UsageFlags').filter(function (f) { return f.status === 'NEW'; }).length : 0,
+      saleFixes: has(u, ['owner', 'admin']) ? rows('SaleFixes').filter(function (x) { return x.status === 'PENDING'; }).length : 0,
       newItems: has(u, ['account', 'owner']) ? rows('Items').filter(function (x) { return x.addedBy && !on(x.reviewed) && on(x.active === '' ? true : x.active); }).length : 0,
       countsPending: has(u, ['account']) ? rows('Counts').filter(function (c) { return c.status === 'PENDING'; }).length : 0,
       vialsExpired: rows('OpenVials').filter(function (v) { return v.branch === u.branch && v.status === 'OPEN' && v.expireAt && String(v.expireAt) < stamp(); }).length,
@@ -5905,6 +5950,7 @@ SCR.home.after = function () {
     var al = [];
     if (stk && has(['manager']) && s.countDue) al.push('<div class="note w row"><span class="sp">ถึงรอบนับสต้อกประจำสัปดาห์แล้ว</span><button class="btn sm w" data-go="stock" data-arg="count">นับสต้อก</button></div>');
     var stk = S.user.stock;
+    if (s.saleFixes) al.push('<div class="note w row"><span class="sp">📝 คำขอแก้ยอดขาย (ผู้ขาย/แอดมิน) ' + s.saleFixes + ' รายการ รออนุมัติ</span><button class="btn sm p" data-go="saleFixes">ตรวจ</button></div>');
     if (s.newItems) al.push('<div class="note row"><span class="sp">หน้าร้านเพิ่มรายการขายใหม่ ' + s.newItems + ' รายการ — ตรวจ DF/ค่ามือ</span><button class="btn sm" data-go="newItems">ตรวจ</button></div>');
     if (s.voidsPending) al.push('<div class="note w row"><span class="sp">หน้าร้านขอยกเลิกบิล ' + s.voidsPending + ' ใบ</span><button class="btn sm w" data-go="voids">ตรวจ/อนุมัติ</button></div>');
     if (s.usageNew) al.push('<div class="note d row"><span class="sp">มีการเบิกยา/ฟิลเลอร์เกินที่ขาย ' + s.usageNew + ' รายการ</span><button class="btn sm d" data-go="usage">ตรวจ</button></div>');
@@ -7139,9 +7185,35 @@ function rcHtml(r, old) {
     (r.void === 'VOID' || !S.boot.emailReceipts ? '' : '<div class="row" style="border-top:1px dashed var(--line);padding-top:.7rem">' + (sentTo ? '<span class="pill g">✉ ส่งอีเมลแล้ว · ' + esc(sentTo) + '</span>' : '<span class="small muted sp">ยังไม่ได้ส่งใบเสร็จทางอีเมล</span>') +
     (has(FRONT.concat(['sales', 'account', 'owner', 'admin'])) ? '<button class="btn sm' + (sentTo ? '' : ' p') + '" data-a="mailRc">' + (sentTo ? 'ส่งอีกครั้ง' : '✉ ส่งเข้าอีเมล') + '</button>' : '') + (DEMO ? '<button class="btn sm q" data-a="mailPrev">ดูตัวอย่างอีเมล</button>' : '') + '</div>') + '</div>' +
     '<div class="row">' + (r.followDays ? '<button class="btn p" data-go="bookNew" data-arg="' + esc(r.hn) + '">ลงนัดติดตาม (' + r.followDays + ' วัน)</button>' : '') + (r.void !== 'VOID' ? '<button class="btn" data-a="prnSetup" title="ตั้งค่าเครื่องพิมพ์">⚙️</button><button class="btn p lg" data-a="printRc">🧾 พิมพ์ใบเสร็จ' + (r.printed ? ' (สำเนา)' : '') + '</button>' : '') +
-    (has(FRONT) && !r.void ? '<button class="btn d" data-a="voidReq">ขอยกเลิกบิล</button>' : '') + (has(FRONT) && r.void === 'VOID' && r.vn ? '<button class="btn p" data-go="pay" data-arg="' + esc(r.vn) + '">เก็บเงินบิลใหม่</button>' : '') +
+    (has(FRONT.concat(['sales'])) && !r.void ? '<button class="btn" data-a="saleFixReq">✏️ ขอแก้ผู้ขาย/ยอดแอดมิน</button>' : '') + (has(FRONT) && !r.void ? '<button class="btn d" data-a="voidReq">ขอยกเลิกบิล</button>' : '') + (has(FRONT) && r.void === 'VOID' && r.vn ? '<button class="btn p" data-go="pay" data-arg="' + esc(r.vn) + '">เก็บเงินบิลใหม่</button>' : '') +
     '<button class="btn" data-go="patient" data-arg="' + esc(r.hn) + '">หน้าคนไข้</button><button class="btn" onclick="home()">หน้าแรก</button></div></div>';
 }
+// ขอแก้ผู้ขาย/ยอดแอดมินของบิล → ส่ง LINE ผู้ดูแลอนุมัติ (ยังไม่เปลี่ยนจนกว่าจะอนุมัติ)
+ACT.saleFixReq = function () {
+  var r = S.v.receipt;
+  call('saleFixInfo', { receipt: r.receipt }, { spin: true }).then(function (d) {
+    if (d.pending) return dialog({ title: 'มีคำขอแก้รออนุมัติอยู่', ok: false, cancel: 'ปิด', body: '<p>' + esc(d.pending.id) + ' · ขอโดย ' + esc(d.pending.by) + '</p><p class="small">เดิม: ' + esc(d.pending.before) + '<br>ขอแก้: <b>' + esc(d.pending.after) + '</b></p>' });
+    var init = String(d.seller || '').split(',').filter(String).map(function (x) { var q = x.split(':'); return { name: q[0], pct: q.length > 1 ? Number(q[1]) : 100 }; }), arr = init.map(function (x) { return { name: x.name, pct: x.pct, amt: Math.round(d.cash * x.pct) / 100 }; });
+    dialog({ title: '✏️ ขอแก้ยอดขาย · ' + d.receipt, ok: 'ส่งคำขอ', noFocus: true,
+      body: '<p class="small muted">ยอดเงินจริงของบิล ' + bt(d.cash) + ' · ส่งแล้วยังไม่เปลี่ยน จนกว่าผู้ดูแลกดอนุมัติ (แจ้งทาง LINE)</p>' + sellerPicker(init) + '<div data-spl></div>' +
+        '<div class="small b" style="margin-top:.6rem">ยอดของแอดมินเพจ (ปิดจากแชท)</div><div class="g2"><label>แอดมิน<select id="sfa">' + opts([['', '— ไม่มี —']].concat(d.admins.map(function (a) { return [a, a]; })), d.admin) + '</select></label><label>ยอด (บาท)<input id="sfm" type="number" inputmode="decimal" value="' + (d.adminAmt || '') + '"></label></div>' +
+        '<label>เหตุผลที่ขอแก้ *<input id="sfr" placeholder="เช่น ลงผู้ขายผิดคน / ลืมใส่ยอดแอดมิน"></label>',
+      mount: function (b) { bindSellers(b, arr, function () { return d.cash; }); },
+      onOk: function (b) { if (arr.toPct && !arr.toPct()) return false;
+        return call('saleFixAsk', { receipt: d.receipt, sellers: arr.map(function (x) { return { name: x.name, pct: x.pct }; }), admin: b.querySelector('#sfa').value, adminAmt: b.querySelector('#sfm').value, reason: need(b.querySelector('#sfr').value.trim(), 'ใส่เหตุผล') }, { write: true })
+          .then(function (x) { toast('ส่งคำขอ ' + x.id + ' แล้ว · รอผู้ดูแลอนุมัติ'); }); } });
+  }).catch(fail);
+};
+TITLES.saleFixes = 'คำขอแก้ยอดขาย';
+SCR.saleFixes = function () {
+  return call('saleFixList', { all: true }).then(function (ls) { S.v.sfl = ls; var pend = ls.filter(function (x) { return x.status === 'PENDING'; }), done = ls.filter(function (x) { return x.status !== 'PENDING'; }).slice(0, 30);
+    var card = function (x, i) { return '<div class="card stack"><div class="row"><b class="sp">' + esc(x.receipt) + '</b><span class="pill">' + esc(x.branch) + '</span><span class="pill ' + (x.status === 'APPROVED' ? 'g' : x.status === 'REJECTED' ? 'd' : 'w') + '">' + ({ PENDING: 'รออนุมัติ', APPROVED: 'อนุมัติแล้ว', REJECTED: 'ไม่อนุมัติ' })[x.status] + '</span></div>' +
+      '<div class="small">เดิม: ' + esc(x.before) + '</div><div><b>ขอแก้: ' + esc(x.after) + '</b></div><div class="small muted">เหตุผล: ' + esc(x.reason) + ' · ขอโดย ' + esc(x.by) + ' ' + esc(x.at) + (x.decidedBy ? ' · ' + esc(x.decidedBy) + ' ' + esc(x.decidedAt) : '') + (x.note ? ' · ' + esc(x.note) : '') + '</div>' +
+      (x.status === 'PENDING' ? '<div class="row"><button class="btn" data-go="receipt" data-arg="' + esc(x.receipt) + '">ดูบิล</button><span class="sp"></span><button class="btn d" data-a="sfNo" data-i="' + esc(x.id) + '">ไม่อนุมัติ</button><button class="btn p" data-a="sfYes" data-i="' + esc(x.id) + '">อนุมัติ แก้เลย</button></div>' : '') + '</div>'; };
+    return '<div class="stack">' + (pend.length ? pend.map(card).join('') : '<div class="card empty">ไม่มีคำขอรออนุมัติ</div>') + (done.length ? '<h3>ล่าสุด</h3>' + done.map(card).join('') : '') + '</div>'; });
+};
+ACT.sfYes = function (el) { call('saleFixDecide', { id: el.dataset.i, approve: true }, { write: true }).then(function () { toast('อนุมัติแล้ว · แก้ยอดให้แล้ว'); refresh(); }).catch(fail); };
+ACT.sfNo = function (el) { dialog({ title: 'ไม่อนุมัติ ' + el.dataset.i, ok: 'ไม่อนุมัติ', danger: true, body: '<label>เหตุผล *<input id="sfn"></label>', onOk: function (b) { return call('saleFixDecide', { id: el.dataset.i, approve: false, note: need(b.querySelector('#sfn').value.trim(), 'ใส่เหตุผล') }, { write: true }).then(function () { toast('ไม่อนุมัติแล้ว'); refresh(); }); } }); };
 ACT.voidReq = function () {
   var r = S.v.receipt;
   dialog({ title: 'ขอยกเลิกบิล ' + r.receipt, ok: 'ส่งคำขอยกเลิก', danger: true,
