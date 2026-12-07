@@ -4799,7 +4799,7 @@ function makeCore(store) {
     rows('Stock').forEach(function (r) { var k = String(r.code); if (!here[k] && !others[k]) others[k] = { code: k, name: String(r.name), category: String(r.category || ''), unit: String(r.unit || ''), pack: num(r.pack) > 1 ? num(r.pack) : 0, packName: String(r.packName || '') }; });
     var uniq = function (f) { var o = {}; rows('Stock').forEach(function (r) { var v = String(r[f] || '').trim(); if (v) o[v] = 1; }); return Object.keys(o).sort(); };
     var vials = rows('OpenVials').filter(function (v) { return v.branch === u.branch && v.status === 'OPEN'; }).map(function (v) { var s = stockRow(u.branch, v.stock) || {}; return { id: String(v.id), stock: String(v.stock), name: String(v.name), unit: String(v.unit || ''), size: num(v.size), mix: num(v.mix), useUnit: String(s.useUnit || ''), packName: String(s.packName || ''), openedAt: String(v.openedAt || '') }; });
-    return { items: items, vials: vials, last: clean(last), dueDay: setting('countDay', 'จันทร์'), others: Object.keys(others).map(function (k) { return others[k]; }).sort(function (a, b) { return a.name < b.name ? -1 : 1; }), categories: uniq('category'), units: uniq('unit') };
+    return { items: items, vials: vials, base: !!setting('countBase_' + u.branch, ''), last: clean(last), dueDay: setting('countDay', 'จันทร์'), others: Object.keys(others).map(function (k) { return others[k]; }).sort(function (a, b) { return a.name < b.name ? -1 : 1; }), categories: uniq('category'), units: uniq('unit') };
   };
   // ผู้จัดการเพิ่มของที่ไม่มีในใบนับ (ยอดเริ่ม 0 · นับแล้วส่วนต่างรอบัญชีอนุมัติเหมือนเดิม)
   A.countAddItem = function (p, u) {
@@ -4820,20 +4820,45 @@ function makeCore(store) {
   function countVial(l, u) { var v = find('OpenVials', 'id', txt(l.vial)); if (!v || v.branch !== u.branch) err('ไม่พบขวดแบ่ง ' + l.vial);
     var s = stockRow(u.branch, v.stock), sys = r4(num(v.left)), cnt = r4(Math.max(0, num(l.counted))), diff = r4(cnt - sys); if (Math.abs(diff) <= num(v.size) * 0.002) diff = 0;
     return { v: v, sys: sys, cnt: diff === 0 ? sys : cnt, diff: diff, val: r2(diff * num(s ? s.cost : 0)) }; }
+  function setKV(k, v) { var f = find('Settings', 'key', k); if (f) upd('Settings', f, { value: v }); else add('Settings', { key: k, value: v }); }
+  function applyCountLine(c, l, by) {
+    if (l.vial) { var vv = find('OpenVials', 'id', String(l.vial)); if (!vv) return; var nl = r4(Math.max(0, num(vv.left) + num(l.diff)));
+      upd('OpenVials', vv, { left: nl, status: nl <= 0.00005 ? 'EMPTY' : vv.status });
+      add('StockMoves', { time: stamp(), branch: c.branch, stock: vv.stock, name: vv.name, qty: num(l.diff), type: 'นับสต้อก', ref: c.id + ' ขวดแบ่ง ' + vv.id + ' ' + (l.reason || ''), by: by, balance: nl }); return; }
+    var srow = stockRow(c.branch, l.stock); if (!srow) return; var nq = r4(num(srow.qty) + num(l.diff));
+    upd('Stock', srow, { qty: nq }); add('StockMoves', { time: stamp(), branch: c.branch, stock: srow.code, name: srow.name, qty: num(l.diff), type: 'นับสต้อก', ref: c.id + ' ' + (l.reason || ''), by: by, balance: nq });
+  }
+  // รีเซ็ตสต้อก: เปลี่ยนของแบ่งใช้เป็นนับขวด/หัว แล้วให้ทุกสาขานับตั้งต้นใหม่ (ครั้งถัดไปไม่ต้องใส่เหตุผล ยอดเข้าระบบทันที)
+  A.stockReset = function (p, u) {
+    var ls = A.stockToBottles({}, u), brs = {}; rows('Stock').forEach(function (s) { if (s.branch !== 'CENTRAL') brs[s.branch] = 1; });
+    Object.keys(brs).forEach(function (b) { setKV('countBase_' + b, stamp()); }); log(u, 'stockReset', Object.keys(brs).join(','));
+    return { converted: ls.length, branches: Object.keys(brs) };
+  };
+  PERM.stockReset = ['owner', 'admin']; WRITES.stockReset = 1;
   A.countSubmit = function (p, u) {
     var lines = p.lines || []; if (!lines.length) err('ยังไม่ได้นับ');
+    var base = !!setting('countBase_' + u.branch, '');   // นับตั้งต้นใหม่ (หลังรีเซ็ตสต้อก): ไม่ต้องใส่เหตุผล ยอดที่นับเป็นยอดเริ่มต้นทันที
     var c = add('Counts', { id: nextId('CT', 'seq_CT', 5), branch: u.branch, by: u.name, time: stamp(), lines: lines.length, diffValue: 0 }), dv = 0, out = [];
     lines.forEach(function (l) {
-      if (l.vial) { var cv = countVial(l, u); if (cv.diff !== 0 && !txt(l.reason)) err('ใส่เหตุผลของ ' + cv.v.name + ' ขวดแบ่ง ' + cv.v.id);
+      if (l.vial) { var cv = countVial(l, u); if (cv.diff !== 0 && !base && !txt(l.reason)) err('ใส่เหตุผลของ ' + cv.v.name + ' ขวดแบ่ง ' + cv.v.id);
         add('CountLines', { count: c.id, stock: cv.v.stock, vial: cv.v.id, name: cv.v.name + ' (ขวดแบ่ง ' + cv.v.id + ')', system: cv.sys, counted: cv.cnt, diff: cv.diff, value: cv.val, reason: txt(l.reason) });
         if (cv.diff !== 0) out.push({ name: cv.v.name + ' (ขวดแบ่ง ' + cv.v.id + ')', diff: cv.diff, value: cv.val }); dv += cv.val; return; }
       var s = stockRow(u.branch, l.stock); if (!s) return;
       var sys = num(s.qty), cnt = num(l.counted), diff = r2(cnt - sys), val = r2(diff * num(s.cost));
-      if (diff !== 0 && !txt(l.reason)) err('ใส่เหตุผลของ ' + s.name + ' (ต่าง ' + diff + ')');
+      if (diff !== 0 && !base && !txt(l.reason)) err('ใส่เหตุผลของ ' + s.name + ' (ต่าง ' + diff + ')');
       add('CountLines', { count: c.id, stock: s.code, name: s.name, system: sys, counted: cnt, diff: diff, value: val, reason: txt(l.reason) });
       if (diff !== 0) { out.push({ name: s.name, diff: diff, value: val }); }
       dv += val;
     });
+    if (base) {
+      var seen = {}; lines.forEach(function (l) { if (l.vial) seen[String(l.vial)] = 1; });
+      rows('OpenVials').filter(function (v) { return v.branch === u.branch && v.status === 'OPEN' && !seen[String(v.id)]; }).forEach(function (v) {   // ขวดเปิดค้างในระบบแต่ไม่ได้นับ = ไม่มีแล้ว
+        add('CountLines', { count: c.id, stock: v.stock, vial: v.id, name: v.name + ' (ขวดแบ่ง ' + v.id + ')', system: num(v.left), counted: 0, diff: -num(v.left), value: 0, reason: 'นับตั้งต้น ไม่พบขวด' }); });
+      rows('CountLines').filter(function (l) { return l.count === c.id && num(l.diff) !== 0; }).forEach(function (l) { applyCountLine(c, l, u.name + ' (นับตั้งต้น)'); });
+      setKV('countBase_' + u.branch, '');
+      upd('Counts', c, { diffValue: r2(dv), status: 'BASELINE', approvedBy: u.name, approvedAt: stamp(), note: 'นับตั้งต้นใหม่' }); log(u, 'countSubmit', c.id + ' baseline');
+      return { id: c.id, diffValue: r2(dv), diffs: out, pending: false, base: true };
+    }
     upd('Counts', c, { diffValue: r2(dv), status: out.length ? 'PENDING' : 'OK' }); log(u, 'countSubmit', c.id + ' ' + r2(dv));
     return { id: c.id, diffValue: r2(dv), diffs: out, pending: out.length > 0 };
   };
@@ -4845,12 +4870,7 @@ function makeCore(store) {
   A.countApprove = function (p, u) {
     var c = find('Counts', 'id', txt(p.id)); if (!c || c.status !== 'PENDING') err('ไม่พบผลนับที่รออนุมัติ'); if (!scopeFn('ALL', u)(c.branch)) err('ไม่มีสิทธิ์');
     var ok = p.approve !== false, note = txt(p.note, 200); if (!ok && !note) err('ใส่เหตุผลที่ไม่อนุมัติ');
-    if (ok) rows('CountLines').filter(function (l) { return l.count === c.id && num(l.diff) !== 0; }).forEach(function (l) {
-      if (l.vial) { var vv = find('OpenVials', 'id', String(l.vial)); if (!vv) return; var nl = r4(Math.max(0, num(vv.left) + num(l.diff)));
-        upd('OpenVials', vv, { left: nl, status: nl <= 0.00005 ? 'EMPTY' : vv.status });
-        add('StockMoves', { time: stamp(), branch: c.branch, stock: vv.stock, name: vv.name, qty: num(l.diff), type: 'นับสต้อก (บัญชีอนุมัติ)', ref: c.id + ' ขวดแบ่ง ' + vv.id + ' ' + (l.reason || ''), by: c.by + ' / อนุมัติ ' + u.name, balance: nl }); return; }
-      var srow = stockRow(c.branch, l.stock); if (!srow) return; var nq = r2(num(srow.qty) + num(l.diff));
-      upd('Stock', srow, { qty: nq }); add('StockMoves', { time: stamp(), branch: c.branch, stock: srow.code, name: srow.name, qty: num(l.diff), type: 'นับสต้อก (บัญชีอนุมัติ)', ref: c.id + ' ' + (l.reason || ''), by: c.by + ' / อนุมัติ ' + u.name, balance: nq }); });
+    if (ok) rows('CountLines').filter(function (l) { return l.count === c.id && num(l.diff) !== 0; }).forEach(function (l) { applyCountLine(c, l, c.by + ' / อนุมัติ ' + u.name); });
     upd('Counts', c, { status: ok ? 'APPROVED' : 'REJECTED', approvedBy: u.name, approvedAt: stamp(), note: note }); log(u, 'countApprove', c.id + (ok ? ' ok' : ' rejected'));
     return true;
   };
@@ -8318,7 +8338,7 @@ SCR.stock = function (tab) {
     S.v.sm = m;
     return '<div class="stack"><div class="note small">แก้ชื่อ/หน่วย/ขนาดบรรจุ/อายุหลังเปิด · ปรับยอดคงเหลือแต่ละสาขา · ลบรายการ — ทุกครั้งบันทึกประวัติว่าใครทำ · ยอดในตาราง = ปิดผนึก (+ ที่เปิดอยู่)</div>' +
       (function () { var n = m.items.filter(noPack).length; return n ? '<div class="note w row" style="gap:.5rem;flex-wrap:wrap"><span class="sp">มี <b>' + n + '</b> รายการที่หน่วยเป็น cc/ml แต่ยังไม่ตั้งขนาดขวด — สต๊อกจะยังโชว์เป็น cc จนกว่าจะตั้ง</span><button class="btn sm" data-a="smNoPack">ดูรายการ</button></div>' : ''; })() +
-      ((S.user.roles || []).some(function (r) { return r === 'owner' || r === 'admin'; }) && m.items.some(function (x) { return Number(x.openDays) > 0 && Number(x.pack) > 1; }) ? '<div class="note w row" style="gap:.5rem;flex-wrap:wrap"><span class="sp">ของแบ่งใช้ยังนับเป็น U/mg/cc อยู่ — เปลี่ยนให้สต้อกนับเป็นขวด/หัว (พนักงานใส่ cc/shot ตอนเบิกมาแบ่ง)</span><button class="btn sm p" data-a="stockToBottles">เปลี่ยนเป็นนับขวด</button></div>' : '') +
+      ((S.user.roles || []).some(function (r) { return r === 'owner' || r === 'admin'; }) ? '<div class="note w row" style="gap:.5rem;flex-wrap:wrap"><span class="sp">' + (m.items.some(function (x) { return Number(x.openDays) > 0 && Number(x.pack) > 1; }) ? 'ของแบ่งใช้ยังนับเป็น U/mg/cc อยู่ — ' : '') + 'รีเซ็ตสต้อก: เปลี่ยนเป็นนับขวด/หัว แล้วให้ผู้จัดการทุกสาขานับตั้งต้นใหม่</span><button class="btn sm p" data-a="stockReset">🔄 รีเซ็ต นับใหม่</button></div>' : '') +
       '<input id="smq" type="search" placeholder="🔍 ค้นหาชื่อ/รหัส" autocomplete="off"><div id="sml" class="stack" style="gap:.5rem">' + smRows(m.items, '') + '</div></div>';
   });
   if (tab === 'add') body = call('stockMeta').then(function (m) {
@@ -8336,7 +8356,7 @@ SCR.stock = function (tab) {
   });
   if (tab === 'count') body = call('countSheet').then(function (c) {
     S.v.cnt = c;
-    return '<div class="stack"><div class="note small">นับประจำสัปดาห์ (ทุกวัน' + esc(c.dueDay) + ') · ของแบ่งใช้: ตารางบนนับเฉพาะขวดเต็มที่ยังไม่เปิด · ขวดแบ่งที่เปิดอยู่นับเป็น cc/shot ด้านล่าง · ระบบจะไม่โชว์ยอดในระบบระหว่างนับ เพื่อให้นับจริง' + (c.last ? ' · ครั้งล่าสุด ' + esc(c.last.time) + ' ต่าง ' + bt(c.last.diffValue) : '') + '</div>' +
+    return '<div class="stack">' + (c.base ? '<div class="note w"><b>🔄 นับตั้งต้นใหม่</b> — นับของจริงทั้งหมด (ขวด/หัวเต็ม + ขวดแบ่งที่เปิดอยู่เป็น cc/shot) ครั้งนี้ไม่ต้องใส่เหตุผล ยอดที่นับเป็นยอดเริ่มต้นทันที · ของที่ไม่มีให้ใส่ 0</div>' : '') + '<div class="note small">นับประจำสัปดาห์ (ทุกวัน' + esc(c.dueDay) + ') · ของแบ่งใช้: ตารางบนนับเฉพาะขวดเต็มที่ยังไม่เปิด · ขวดแบ่งที่เปิดอยู่นับเป็น cc/shot ด้านล่าง · ระบบจะไม่โชว์ยอดในระบบระหว่างนับ เพื่อให้นับจริง' + (c.last ? ' · ครั้งล่าสุด ' + esc(c.last.time) + ' ต่าง ' + bt(c.last.diffValue) : '') + '</div>' +
       '<div class="card tbl"><table><thead><tr><th>รายการ (ของแพงก่อน)</th><th class="n">นับได้</th></tr></thead><tbody>' + c.items.map(function (s, i) { var kv = (S.cntKeep || {})[s.code]; return '<tr' + (S.cntNew === s.code ? ' id="cnew"' : '') + '><td>' + esc(s.name) + (S.cntNew === s.code ? ' <span class="pill g">เพิ่งเพิ่ม</span>' : '') + ' <span class="xs muted">' + (s.pack ? 'นับเป็น' + esc(s.packName || 'ขวด') + (s.split ? ' (เฉพาะที่ยังไม่เปิด)' : '') + ' · 1 ' + esc(s.packName || 'ขวด') + ' = ' + fm(s.pack) + ' ' + esc(s.unit) : esc(s.unit)) + '</span></td><td class="n"><input data-ct="' + i + '" type="number" inputmode="decimal" step="any" value="' + esc(kv != null ? kv : '') + '" style="width:110px;min-height:38px"> <span class="xs muted">' + esc(s.pack ? (s.packName || 'ขวด') : '') + '</span></td></tr>'; }).join('') + '</tbody></table></div>' +
       ((c.vials || []).length ? '<div class="card stack"><h3>ขวดแบ่งที่เปิดอยู่ · นับว่าเหลือเท่าไหร่</h3><p class="small muted">ดูขวด/หัวที่เปิดแบ่งใช้อยู่ แล้วใส่ที่เหลือจริงเป็น cc หรือ shot (หมดแล้วใส่ 0)</p><div class="list">' + c.vials.map(function (v, i) { var m = vMix(v), un = m ? uu(v) : (v.packName || 'ขวด');
         return '<div class="li" style="flex-wrap:wrap"><div class="main"><div class="t">' + esc(v.name) + ' <span class="muted small">' + esc(v.id) + '</span></div><div class="s">' + (m ? (uu(v) === 'cc' ? 'ผสม ' + fm(m) + ' cc' : 'เต็ม ' + fm(m) + ' ' + esc(uu(v))) : 'ยังไม่ได้ใส่ว่าผสมกี่ cc · นับเป็นส่วนของขวด เช่น ครึ่งขวด = 0.5') + ' · เปิด ' + esc(v.openedAt) + '</div></div><input data-cv="' + i + '" type="number" inputmode="decimal" step="any" min="0" style="width:110px" placeholder="เหลือ"><span class="small">' + esc(un) + '</span></div>'; }).join('') + '</div></div>' : '') +
@@ -8360,13 +8380,12 @@ SCR.stock.after = function (tab) {
       if (ex) ex.qty = num0(ex.qty) + (sx0 && sx0.split ? (sx0.pack || 1) : 1); else R.lines.push(sx0 && sx0.split ? { stock: x.dataset.s, qty: sx0.pack || 1, mode: 'sealed', src: 'sealed' } : { stock: x.dataset.s, qty: 1, mode: '' }); draw(); };
   }
 };
-ACT.stockToBottles = function () {
+ACT.stockReset = function () {
   call('stockToBottles', { dry: true }, { spin: true }).then(function (ls) {
-    if (!ls.length) return toast('ไม่มีรายการที่ต้องเปลี่ยน');
-    dialog({ title: 'เปลี่ยนของแบ่งใช้ให้นับเป็นขวด/หัว', ok: 'เปลี่ยนเลย', wide: true,
-      body: '<p class="small">ยอดคงเหลือ จุดสั่งซื้อ ต้นทุน ขวดที่เปิดอยู่ สูตรของที่ใช้ต่อบริการ และใบเบิกที่ยังไม่ปิด จะถูกแปลงเป็นขวด/หัวทุกสาขา · ประวัติเก่ายังเป็นหน่วยเดิม · ทำครั้งเดียว</p><div class="tbl"><table><thead><tr><th>รายการ</th><th>จาก</th><th>เป็น</th><th class="n">สาขา</th><th class="n">สูตร</th><th class="n">ขวดเปิดอยู่</th></tr></thead><tbody>' +
-        ls.map(function (x) { return '<tr><td>' + esc(x.name) + '</td><td>' + fm(x.pack) + ' ' + esc(x.from) + '</td><td>1 ' + esc(x.to) + '</td><td class="n">' + x.rows + '</td><td class="n">' + x.bom + '</td><td class="n">' + x.vials + '</td></tr>'; }).join('') + '</tbody></table></div>',
-      onOk: function () { return call('stockToBottles', {}, { write: true }).then(function (r) { S.stock = null; toast('เปลี่ยนเป็นนับขวดแล้ว ' + r.length + ' รายการ'); refresh(); }); } });
+    dialog({ title: '🔄 รีเซ็ตสต้อก · นับตั้งต้นใหม่ทุกสาขา', ok: 'รีเซ็ตเลย', wide: true,
+      body: (ls.length ? '<p class="small b">1) เปลี่ยนของแบ่งใช้ให้นับเป็นขวด/หัว</p><div class="tbl"><table><thead><tr><th>รายการ</th><th>จาก</th><th>เป็น</th></tr></thead><tbody>' + ls.map(function (x) { return '<tr><td>' + esc(x.name) + '</td><td>' + fm(x.pack) + ' ' + esc(x.from) + '</td><td>1 ' + esc(x.to) + '</td></tr>'; }).join('') + '</tbody></table></div>' : '<p class="small">ของแบ่งใช้นับเป็นขวด/หัวอยู่แล้ว</p>') +
+        '<p class="small b">' + (ls.length ? '2) ' : '') + 'ให้ผู้จัดการทุกสาขานับสต้อกตั้งต้นใหม่ (แท็บ “นับสต้อก”)</p><ul class="small"><li>นับขวด/หัวเต็มที่ยังไม่เปิด และขวดแบ่งที่เปิดอยู่ว่าเหลือกี่ cc/shot</li><li>ครั้งนี้ไม่ต้องใส่เหตุผล ยอดที่นับเข้าระบบทันที ไม่ต้องรอบัญชีอนุมัติ</li><li>ขวดเปิดค้างในระบบที่ไม่ได้นับ จะถูกปิดเป็นไม่มีแล้ว</li><li>นับครั้งถัดไปกลับเป็นแบบปกติ (ต่าง = ใส่เหตุผล + บัญชีอนุมัติ)</li></ul>',
+      onOk: function () { return call('stockReset', {}, { write: true }).then(function (r) { S.stock = null; toast('รีเซ็ตแล้ว · รอผู้จัดการนับตั้งต้น ' + r.branches.length + ' สาขา'); refresh(); }); } });
   }).catch(fail);
 };
 ACT.vialDiscard = function (el) {
@@ -8451,15 +8470,17 @@ ACT.countCheck = function () {
   $$('[data-cv]').forEach(function (i) { if (i.value === '') return; var v = (c.vials || [])[+i.dataset.cv], m = vMix(v); lines.push({ stock: v.stock, vial: v.id, counted: Math.round(nz(i.value) * v.size / (m || 1) * 10000) / 10000 }); });   // ขวดแบ่ง: cc/shot → หน่วยสต้อก
   var nv = (c.vials || []).length, cv = $$('[data-cv]').filter(function (i) { return i.value !== ''; }).length; if (nv && cv < nv) return toast('ยังนับขวดแบ่งไม่ครบ (' + cv + '/' + nv + ') — หมดแล้วใส่ 0', 1);
   if (!lines.length) return toast('ยังไม่ได้กรอกยอดนับ', 1);
+  if (c.base) { var miss = $$('[data-ct]').filter(function (i) { return i.value === ''; }).length; if (miss) return toast('นับตั้งต้นต้องกรอกครบทุกรายการ (ยังเหลือ ' + miss + ' · ไม่มีใส่ 0)', 1); }
   call('countPreview', { lines: lines }, { spin: true }).then(function (pv) {
     var diff = pv.filter(function (x) { return x.diff !== 0; });
-    dialog({ title: 'ผลนับ · ต่าง ' + diff.length + ' รายการ', ok: 'ยืนยันผลนับ', wide: true,
-      body: (diff.length ? '<div class="tbl"><table><thead><tr><th>รายการ</th><th class="n">ระบบ</th><th class="n">นับได้</th><th class="n">ต่าง</th><th class="n">มูลค่า</th><th>เหตุผล *</th></tr></thead><tbody>' + diff.map(function (x) {
+    if (c.base) diff = [];   // นับตั้งต้น: ไม่ต้องใส่เหตุผล
+    dialog({ title: c.base ? 'ยืนยันนับตั้งต้น · ' + pv.length + ' รายการ' : 'ผลนับ · ต่าง ' + diff.length + ' รายการ', ok: c.base ? 'ยืนยัน ใช้ยอดนี้เป็นยอดเริ่มต้น' : 'ยืนยันผลนับ', wide: true,
+      body: (c.base ? '<div class="note">ยอดที่นับจะเป็นยอดเริ่มต้นของสาขาทันที</div>' : diff.length ? '<div class="tbl"><table><thead><tr><th>รายการ</th><th class="n">ระบบ</th><th class="n">นับได้</th><th class="n">ต่าง</th><th class="n">มูลค่า</th><th>เหตุผล *</th></tr></thead><tbody>' + diff.map(function (x) {
         var cvv = x.vial ? (c.vials || []).filter(function (v) { return v.id === x.vial; })[0] : null, k = cvv ? (vMix(cvv) || 1) / (cvv.size || 1) : 1, un = cvv ? ' ' + (vMix(cvv) ? uu(cvv) : (cvv.packName || 'ขวด')) : '', f2 = function (n) { return fm(Math.round(n * k * 100) / 100) + un; };   // ขวดแบ่ง: โชว์เป็น cc/shot
         return '<tr><td>' + esc(x.name) + '</td><td class="n">' + f2(x.system) + '</td><td class="n">' + f2(x.counted) + '</td><td class="n ' + (x.diff < 0 ? 'dn' : 'up') + '">' + f2(x.diff) + '</td><td class="n">' + fm(x.value) + '</td><td><input data-rs="' + esc(x.key || x.stock) + '" placeholder="เช่น ลืมตัด/แตก" style="min-height:36px"></td></tr>'; }).join('') + '</tbody></table></div>' : '<div class="empty">ตรงกับระบบทุกรายการ 👍</div>') +
         '<p class="small muted">นับ ' + pv.length + ' รายการ · รวมส่วนต่าง ' + bt(pv.reduce(function (s, x) { return s + x.value; }, 0)) + ' · ยอดในระบบจะปรับเป็นยอดที่นับได้</p>',
       onOk: function (b) { var rs = {}; $$('[data-rs]', b).forEach(function (i) { rs[i.dataset.rs] = i.value.trim(); }); lines.forEach(function (l) { l.reason = rs[l.vial ? 'V:' + l.vial : l.stock] || ''; });
-        return call('countSubmit', { lines: lines }, { write: true }).then(function (r) { S.cntKeep = null; S.cntNew = null; toast(r.pending ? 'บันทึกการนับ ' + r.id + ' · ส่วนต่าง ' + bt(r.diffValue) + ' · รอบัญชีอนุมัติก่อนปรับสต้อก' : 'บันทึกการนับ ' + r.id + ' · ตรงทุกรายการ'); S.cur.arg = 'list'; refresh(); }); } });
+        return call('countSubmit', { lines: lines }, { write: true }).then(function (r) { S.cntKeep = null; S.cntNew = null; toast(r.base ? 'บันทึกยอดตั้งต้นแล้ว ' + r.id : r.pending ? 'บันทึกการนับ ' + r.id + ' · ส่วนต่าง ' + bt(r.diffValue) + ' · รอบัญชีอนุมัติก่อนปรับสต้อก' : 'บันทึกการนับ ' + r.id + ' · ตรงทุกรายการ'); S.cur.arg = 'list'; refresh(); }); } });
   }).catch(fail);
 };
 

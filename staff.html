@@ -3556,7 +3556,7 @@ function makeCore(store) {
     rows('Stock').forEach(function (r) { var k = String(r.code); if (!here[k] && !others[k]) others[k] = { code: k, name: String(r.name), category: String(r.category || ''), unit: String(r.unit || ''), pack: num(r.pack) > 1 ? num(r.pack) : 0, packName: String(r.packName || '') }; });
     var uniq = function (f) { var o = {}; rows('Stock').forEach(function (r) { var v = String(r[f] || '').trim(); if (v) o[v] = 1; }); return Object.keys(o).sort(); };
     var vials = rows('OpenVials').filter(function (v) { return v.branch === u.branch && v.status === 'OPEN'; }).map(function (v) { var s = stockRow(u.branch, v.stock) || {}; return { id: String(v.id), stock: String(v.stock), name: String(v.name), unit: String(v.unit || ''), size: num(v.size), mix: num(v.mix), useUnit: String(s.useUnit || ''), packName: String(s.packName || ''), openedAt: String(v.openedAt || '') }; });
-    return { items: items, vials: vials, last: clean(last), dueDay: setting('countDay', 'จันทร์'), others: Object.keys(others).map(function (k) { return others[k]; }).sort(function (a, b) { return a.name < b.name ? -1 : 1; }), categories: uniq('category'), units: uniq('unit') };
+    return { items: items, vials: vials, base: !!setting('countBase_' + u.branch, ''), last: clean(last), dueDay: setting('countDay', 'จันทร์'), others: Object.keys(others).map(function (k) { return others[k]; }).sort(function (a, b) { return a.name < b.name ? -1 : 1; }), categories: uniq('category'), units: uniq('unit') };
   };
   // ผู้จัดการเพิ่มของที่ไม่มีในใบนับ (ยอดเริ่ม 0 · นับแล้วส่วนต่างรอบัญชีอนุมัติเหมือนเดิม)
   A.countAddItem = function (p, u) {
@@ -3577,20 +3577,45 @@ function makeCore(store) {
   function countVial(l, u) { var v = find('OpenVials', 'id', txt(l.vial)); if (!v || v.branch !== u.branch) err('ไม่พบขวดแบ่ง ' + l.vial);
     var s = stockRow(u.branch, v.stock), sys = r4(num(v.left)), cnt = r4(Math.max(0, num(l.counted))), diff = r4(cnt - sys); if (Math.abs(diff) <= num(v.size) * 0.002) diff = 0;
     return { v: v, sys: sys, cnt: diff === 0 ? sys : cnt, diff: diff, val: r2(diff * num(s ? s.cost : 0)) }; }
+  function setKV(k, v) { var f = find('Settings', 'key', k); if (f) upd('Settings', f, { value: v }); else add('Settings', { key: k, value: v }); }
+  function applyCountLine(c, l, by) {
+    if (l.vial) { var vv = find('OpenVials', 'id', String(l.vial)); if (!vv) return; var nl = r4(Math.max(0, num(vv.left) + num(l.diff)));
+      upd('OpenVials', vv, { left: nl, status: nl <= 0.00005 ? 'EMPTY' : vv.status });
+      add('StockMoves', { time: stamp(), branch: c.branch, stock: vv.stock, name: vv.name, qty: num(l.diff), type: 'นับสต้อก', ref: c.id + ' ขวดแบ่ง ' + vv.id + ' ' + (l.reason || ''), by: by, balance: nl }); return; }
+    var srow = stockRow(c.branch, l.stock); if (!srow) return; var nq = r4(num(srow.qty) + num(l.diff));
+    upd('Stock', srow, { qty: nq }); add('StockMoves', { time: stamp(), branch: c.branch, stock: srow.code, name: srow.name, qty: num(l.diff), type: 'นับสต้อก', ref: c.id + ' ' + (l.reason || ''), by: by, balance: nq });
+  }
+  // รีเซ็ตสต้อก: เปลี่ยนของแบ่งใช้เป็นนับขวด/หัว แล้วให้ทุกสาขานับตั้งต้นใหม่ (ครั้งถัดไปไม่ต้องใส่เหตุผล ยอดเข้าระบบทันที)
+  A.stockReset = function (p, u) {
+    var ls = A.stockToBottles({}, u), brs = {}; rows('Stock').forEach(function (s) { if (s.branch !== 'CENTRAL') brs[s.branch] = 1; });
+    Object.keys(brs).forEach(function (b) { setKV('countBase_' + b, stamp()); }); log(u, 'stockReset', Object.keys(brs).join(','));
+    return { converted: ls.length, branches: Object.keys(brs) };
+  };
+  PERM.stockReset = ['owner', 'admin']; WRITES.stockReset = 1;
   A.countSubmit = function (p, u) {
     var lines = p.lines || []; if (!lines.length) err('ยังไม่ได้นับ');
+    var base = !!setting('countBase_' + u.branch, '');   // นับตั้งต้นใหม่ (หลังรีเซ็ตสต้อก): ไม่ต้องใส่เหตุผล ยอดที่นับเป็นยอดเริ่มต้นทันที
     var c = add('Counts', { id: nextId('CT', 'seq_CT', 5), branch: u.branch, by: u.name, time: stamp(), lines: lines.length, diffValue: 0 }), dv = 0, out = [];
     lines.forEach(function (l) {
-      if (l.vial) { var cv = countVial(l, u); if (cv.diff !== 0 && !txt(l.reason)) err('ใส่เหตุผลของ ' + cv.v.name + ' ขวดแบ่ง ' + cv.v.id);
+      if (l.vial) { var cv = countVial(l, u); if (cv.diff !== 0 && !base && !txt(l.reason)) err('ใส่เหตุผลของ ' + cv.v.name + ' ขวดแบ่ง ' + cv.v.id);
         add('CountLines', { count: c.id, stock: cv.v.stock, vial: cv.v.id, name: cv.v.name + ' (ขวดแบ่ง ' + cv.v.id + ')', system: cv.sys, counted: cv.cnt, diff: cv.diff, value: cv.val, reason: txt(l.reason) });
         if (cv.diff !== 0) out.push({ name: cv.v.name + ' (ขวดแบ่ง ' + cv.v.id + ')', diff: cv.diff, value: cv.val }); dv += cv.val; return; }
       var s = stockRow(u.branch, l.stock); if (!s) return;
       var sys = num(s.qty), cnt = num(l.counted), diff = r2(cnt - sys), val = r2(diff * num(s.cost));
-      if (diff !== 0 && !txt(l.reason)) err('ใส่เหตุผลของ ' + s.name + ' (ต่าง ' + diff + ')');
+      if (diff !== 0 && !base && !txt(l.reason)) err('ใส่เหตุผลของ ' + s.name + ' (ต่าง ' + diff + ')');
       add('CountLines', { count: c.id, stock: s.code, name: s.name, system: sys, counted: cnt, diff: diff, value: val, reason: txt(l.reason) });
       if (diff !== 0) { out.push({ name: s.name, diff: diff, value: val }); }
       dv += val;
     });
+    if (base) {
+      var seen = {}; lines.forEach(function (l) { if (l.vial) seen[String(l.vial)] = 1; });
+      rows('OpenVials').filter(function (v) { return v.branch === u.branch && v.status === 'OPEN' && !seen[String(v.id)]; }).forEach(function (v) {   // ขวดเปิดค้างในระบบแต่ไม่ได้นับ = ไม่มีแล้ว
+        add('CountLines', { count: c.id, stock: v.stock, vial: v.id, name: v.name + ' (ขวดแบ่ง ' + v.id + ')', system: num(v.left), counted: 0, diff: -num(v.left), value: 0, reason: 'นับตั้งต้น ไม่พบขวด' }); });
+      rows('CountLines').filter(function (l) { return l.count === c.id && num(l.diff) !== 0; }).forEach(function (l) { applyCountLine(c, l, u.name + ' (นับตั้งต้น)'); });
+      setKV('countBase_' + u.branch, '');
+      upd('Counts', c, { diffValue: r2(dv), status: 'BASELINE', approvedBy: u.name, approvedAt: stamp(), note: 'นับตั้งต้นใหม่' }); log(u, 'countSubmit', c.id + ' baseline');
+      return { id: c.id, diffValue: r2(dv), diffs: out, pending: false, base: true };
+    }
     upd('Counts', c, { diffValue: r2(dv), status: out.length ? 'PENDING' : 'OK' }); log(u, 'countSubmit', c.id + ' ' + r2(dv));
     return { id: c.id, diffValue: r2(dv), diffs: out, pending: out.length > 0 };
   };
@@ -3602,12 +3627,7 @@ function makeCore(store) {
   A.countApprove = function (p, u) {
     var c = find('Counts', 'id', txt(p.id)); if (!c || c.status !== 'PENDING') err('ไม่พบผลนับที่รออนุมัติ'); if (!scopeFn('ALL', u)(c.branch)) err('ไม่มีสิทธิ์');
     var ok = p.approve !== false, note = txt(p.note, 200); if (!ok && !note) err('ใส่เหตุผลที่ไม่อนุมัติ');
-    if (ok) rows('CountLines').filter(function (l) { return l.count === c.id && num(l.diff) !== 0; }).forEach(function (l) {
-      if (l.vial) { var vv = find('OpenVials', 'id', String(l.vial)); if (!vv) return; var nl = r4(Math.max(0, num(vv.left) + num(l.diff)));
-        upd('OpenVials', vv, { left: nl, status: nl <= 0.00005 ? 'EMPTY' : vv.status });
-        add('StockMoves', { time: stamp(), branch: c.branch, stock: vv.stock, name: vv.name, qty: num(l.diff), type: 'นับสต้อก (บัญชีอนุมัติ)', ref: c.id + ' ขวดแบ่ง ' + vv.id + ' ' + (l.reason || ''), by: c.by + ' / อนุมัติ ' + u.name, balance: nl }); return; }
-      var srow = stockRow(c.branch, l.stock); if (!srow) return; var nq = r2(num(srow.qty) + num(l.diff));
-      upd('Stock', srow, { qty: nq }); add('StockMoves', { time: stamp(), branch: c.branch, stock: srow.code, name: srow.name, qty: num(l.diff), type: 'นับสต้อก (บัญชีอนุมัติ)', ref: c.id + ' ' + (l.reason || ''), by: c.by + ' / อนุมัติ ' + u.name, balance: nq }); });
+    if (ok) rows('CountLines').filter(function (l) { return l.count === c.id && num(l.diff) !== 0; }).forEach(function (l) { applyCountLine(c, l, c.by + ' / อนุมัติ ' + u.name); });
     upd('Counts', c, { status: ok ? 'APPROVED' : 'REJECTED', approvedBy: u.name, approvedAt: stamp(), note: note }); log(u, 'countApprove', c.id + (ok ? ' ok' : ' rejected'));
     return true;
   };
