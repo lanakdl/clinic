@@ -1545,7 +1545,7 @@ function makeCore(store) {
     return v;
   }
   var VPREF = {};   // ตัวเลือกขวดต่อรายการของ (ตั้งจาก supplies ก่อนเรียก issue แล้วล้าง)
-  function vpref(sup) { var o = {}; (sup || []).forEach(function (x) { if (!x || !x.stock || !x.src) return; o[x.stock] = x.src === 'new' ? { open: true, size: num(x.size), lot: txt(x.lot) } : { vial: String(x.src) }; }); return o; }
+  function vpref(sup) { var o = {}; (sup || []).forEach(function (x) { if (!x || !x.stock || !x.src) return; o[x.stock] = x.src === 'new' ? { open: true, size: num(x.size), lot: txt(x.lot) } : x.src === 'sealed' ? { sealed: true } : { vial: String(x.src) }; }); return o; }
   function issueP(sup, b, need, type, ref, u, who) { VPREF = vpref(sup); try { return issue(b, need, type, ref, u, who); } finally { VPREF = {}; } }
   function issue(b, need, type, ref, u, who) {
     var codes = Object.keys(need).filter(function (c) { return need[c] > 0; }), short = [], lots = [];
@@ -1557,6 +1557,7 @@ function makeCore(store) {
       if (splittable(s)) {
         var vs = openVialsOf(b, c).sort(function (x, y) { return String(x.openedAt) < String(y.openedAt) ? -1 : 1; }), guard = 0, pk = num(s.pack), whole = 0, pf = VPREF[c];
         // เลือกเองตอนเบิก: เปิดขวดใหม่มาแบ่ง (ใส่ cc) / ใช้จากขวดที่เปิดอยู่ขวดไหน
+        if (pf && pf.sealed) vs = [];   // เบิกปกติ = ขวดเต็มจากสต้อกหลัก ไม่ดึงจากสต้อกขวดแบ่ง
         if (pf && pf.open) { vs.unshift(openVial(s, u, who, pf.lot, pf.size)); guard = 50; }
         else if (pf && pf.vial) { var pv = vs.filter(function (x) { return x.id === pf.vial; })[0]; if (!pv) err('ขวด ' + pf.vial + ' หมดหรือหมดอายุแล้ว — เลือกขวดอื่น'); vs.splice(vs.indexOf(pv), 1); vs.unshift(pv); guard = 50; }
         // ขายเหมาขวด (ใช้ครบขวด) → หยิบขวดปิดผนึกทั้งขวด ไม่ไปกินขวดที่เปิดแบ่งค้างไว้

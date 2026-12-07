@@ -2787,7 +2787,7 @@ function makeCore(store) {
     return v;
   }
   var VPREF = {};   // ตัวเลือกขวดต่อรายการของ (ตั้งจาก supplies ก่อนเรียก issue แล้วล้าง)
-  function vpref(sup) { var o = {}; (sup || []).forEach(function (x) { if (!x || !x.stock || !x.src) return; o[x.stock] = x.src === 'new' ? { open: true, size: num(x.size), lot: txt(x.lot) } : { vial: String(x.src) }; }); return o; }
+  function vpref(sup) { var o = {}; (sup || []).forEach(function (x) { if (!x || !x.stock || !x.src) return; o[x.stock] = x.src === 'new' ? { open: true, size: num(x.size), lot: txt(x.lot) } : x.src === 'sealed' ? { sealed: true } : { vial: String(x.src) }; }); return o; }
   function issueP(sup, b, need, type, ref, u, who) { VPREF = vpref(sup); try { return issue(b, need, type, ref, u, who); } finally { VPREF = {}; } }
   function issue(b, need, type, ref, u, who) {
     var codes = Object.keys(need).filter(function (c) { return need[c] > 0; }), short = [], lots = [];
@@ -2799,6 +2799,7 @@ function makeCore(store) {
       if (splittable(s)) {
         var vs = openVialsOf(b, c).sort(function (x, y) { return String(x.openedAt) < String(y.openedAt) ? -1 : 1; }), guard = 0, pk = num(s.pack), whole = 0, pf = VPREF[c];
         // เลือกเองตอนเบิก: เปิดขวดใหม่มาแบ่ง (ใส่ cc) / ใช้จากขวดที่เปิดอยู่ขวดไหน
+        if (pf && pf.sealed) vs = [];   // เบิกปกติ = ขวดเต็มจากสต้อกหลัก ไม่ดึงจากสต้อกขวดแบ่ง
         if (pf && pf.open) { vs.unshift(openVial(s, u, who, pf.lot, pf.size)); guard = 50; }
         else if (pf && pf.vial) { var pv = vs.filter(function (x) { return x.id === pf.vial; })[0]; if (!pv) err('ขวด ' + pf.vial + ' หมดหรือหมดอายุแล้ว — เลือกขวดอื่น'); vs.splice(vs.indexOf(pv), 1); vs.unshift(pv); guard = 50; }
         // ขายเหมาขวด (ใช้ครบขวด) → หยิบขวดปิดผนึกทั้งขวด ไม่ไปกินขวดที่เปิดแบ่งค้างไว้
@@ -7348,10 +7349,25 @@ ACT.claim = function () {
     mount: function (b) { b.querySelector('#rp').onclick = function (e) { var x = e.target.closest('[data-r]'); if (!x || x.disabled) return; room = x.dataset.r; $$('#rp button', b).forEach(function (y) { y.classList.toggle('on', y === x); }); }; },
     onOk: function () { need(room, 'เลือกห้อง'); return call(d.visit.stage === 'IN_TX' ? 'moveRoom' : 'claim', { vn: d.visit.vn, room: room }, { write: true }).then(function () { toast('รับงานที่ ' + room); refresh(); }); } });
 };
+function r2c(v) { return Math.round(v * 100) / 100; }
 function supplyRows(list) {
   var st = S.stock || [];
   return list.map(function (s, i) {
     var x = st.filter(function (y) { return y.code === s.stock; })[0], src = '';
+    if (s.mode === 'vial') {   // เบิกจากสต้อกขวดแบ่ง: โชว์เฉพาะยาที่มีขวดแบ่งอยู่ · ยาที่ยังไม่มีขวดแบ่ง → เปิดขวดใหม่มาแบ่ง (ใส่ cc)
+      var spl = st.filter(function (y) { return y.split; }), hv = spl.filter(function (y) { return (y.vials || []).length; }), nv = spl.filter(function (y) { return !(y.vials || []).length; });
+      var so = '<option value="">— เลือกยาจากสต้อกขวดแบ่ง —</option>' + (hv.length ? '<optgroup label="มีขวดแบ่งอยู่">' + hv.map(function (y) { return '<option value="' + esc(y.code) + '"' + (y.code === s.stock ? ' selected' : '') + '>' + esc(y.name) + ' (ขวดแบ่งเหลือ ' + fm(y.open) + ' ' + esc(y.unit) + ')</option>'; }).join('') + '</optgroup>' : '') +
+        (nv.length ? '<optgroup label="ยังไม่มีขวดแบ่ง — เปิดขวดใหม่มาแบ่ง">' + nv.map(function (y) { return '<option value="' + esc(y.code) + '"' + (y.code === s.stock ? ' selected' : '') + '>➕ ' + esc(y.name) + ' (ขวดเต็ม ' + fm(Math.round(y.sealed / (y.pack || 1) * 100) / 100) + ' ขวด)</option>'; }).join('') + '</optgroup>' : '');
+      var vo2 = x ? (x.vials || []).map(function (v) { return '<option value="' + esc(v.id) + '"' + (s.src === v.id ? ' selected' : '') + '>ขวดแบ่ง ' + esc(v.id) + ' · เหลือ ' + fm(v.left) + '/' + fm(v.size) + ' ' + esc(x.unit) + '</option>'; }).join('') : '';
+      var vsrc = x ? '<div class="row" style="flex:1 1 100%;gap:.4rem"><select data-k="src" style="flex:1 1 220px">' + vo2 + '<option value="new"' + (s.src === 'new' ? ' selected' : '') + '>➕ เปิดขวดใหม่มาแบ่ง</option></select>' +
+        (s.src === 'new' ? '<input data-k="size" type="number" inputmode="decimal" step="any" value="' + (s.size || x.pack) + '" style="width:110px" title="ขวดที่เปิดได้กี่ ' + esc(x.unit) + '"><span class="small">' + esc(x.unit) + ' ในขวดที่เปิด</span>' : '') + '</div>' : '';
+      return '<div class="row" data-sr="' + i + '" style="flex-wrap:wrap"><span class="pill">ขวดแบ่ง</span><select data-k="stock" style="flex:1 1 200px">' + so + '</select>' +
+        '<input data-k="qty" type="number" inputmode="decimal" step="any" value="' + (s.qty || '') + '" style="width:90px" placeholder="จำนวน"><span class="small">' + esc(x ? x.unit : 'cc') + '</span><button type="button" class="btn q sm" data-del="' + i + '">✕</button>' + vsrc + '</div>';
+    }
+    if (s.mode === 'sealed' && x && x.split) {   // เบิกปกติของที่แบ่งขวดได้ = นับเป็นขวดเต็ม
+      return '<div class="row" data-sr="' + i + '" style="flex-wrap:wrap"><select data-k="stock" style="flex:1 1 200px">' + opts(st.map(function (y) { return [y.code, y.name + (y.split ? ' (ขวดเต็ม ' + fm(Math.round(y.sealed / (y.pack || 1) * 100) / 100) + ' ขวด)' : ' (เหลือ ' + fm(y.qty) + ' ' + y.unit + ')')]; }), s.stock, '— เลือกของ —') + '</select>' +
+        '<input data-k="qtyB" type="number" inputmode="decimal" step="1" min="1" value="' + (s.qty ? Math.round(s.qty / x.pack * 100) / 100 : '') + '" style="width:80px" placeholder="ขวด"><span class="small">' + esc(x.packName || 'ขวด') + ' (ขวดละ ' + fm(x.pack) + ' ' + esc(x.unit) + ')</span><button type="button" class="btn q sm" data-del="' + i + '">✕</button></div>';
+    }
     if (x && x.split) {   // ของแบ่งใช้: เลือกเองว่าใช้จากขวดไหน หรือเปิดขวดใหม่มาแบ่ง (ใส่ว่าขวดนี้ได้กี่ cc)
       var vo = (x.vials || []).map(function (v) { return '<option value="' + esc(v.id) + '"' + (s.src === v.id ? ' selected' : '') + '>ขวดที่เปิดแล้ว ' + esc(v.id) + ' · เหลือ ' + fm(v.left) + '/' + fm(v.size) + ' ' + esc(x.unit) + '</option>'; }).join('');
       src = '<div class="row" style="flex:1 1 100%;gap:.4rem"><select data-k="src" style="flex:1 1 220px"><option value="">อัตโนมัติ (ขวดที่เปิดอยู่ก่อน · ปิดผนึก ' + fm(x.sealed) + ' ' + esc(x.unit) + ')</option>' + vo +
@@ -7376,10 +7392,20 @@ function bindSupplies(box, list) {
   var w = box.querySelector('#sup');
   function draw() { w.innerHTML = supplyRows(list) || '<div class="small muted">ไม่มี</div>'; $$('select[data-k=stock]', w).forEach(function (s) { selSearch(s, '🔍 ค้นหาของ'); }); }
   draw();
-  w.onchange = function (e) { var r = e.target.closest('[data-sr]'), k = e.target.dataset.k; if (!r || !k) return; var l = list[+r.dataset.sr]; l[k] = k === 'qty' || k === 'size' ? nz(e.target.value) : e.target.value;
-    if (k === 'stock') { l.src = ''; l.size = ''; } if (k === 'stock' || k === 'src') draw(); };
+  function sx(c) { return (S.stock || []).filter(function (y) { return y.code === c; })[0]; }
+  w.onchange = function (e) { var r = e.target.closest('[data-sr]'), k = e.target.dataset.k; if (!r || !k) return; var l = list[+r.dataset.sr];
+    if (k === 'qtyB') { var xb = sx(l.stock); l.qty = r2c(nz(e.target.value) * (xb && xb.pack > 1 ? xb.pack : 1)); return; }
+    l[k] = k === 'qty' || k === 'size' ? nz(e.target.value) : e.target.value;
+    if (k === 'stock') { var x0 = sx(l.stock); l.size = '';
+      if (l.mode === 'vial') { l.src = x0 && (x0.vials || []).length ? x0.vials[0].id : 'new'; l.qty = ''; }
+      else if (x0 && x0.split) { l.mode = 'sealed'; l.src = 'sealed'; l.qty = x0.pack; }
+      else { l.mode = ''; l.src = ''; } }
+    if (k === 'stock' || k === 'src') draw(); };
   w.onclick = function (e) { var x = e.target.closest('[data-del]'); if (x) { list.splice(+x.dataset.del, 1); draw(); } };
-  box.querySelector('#addsup').onclick = function () { list.push({ stock: '', qty: 1 }); draw(); };
+  var ad = box.querySelector('#addsup'); ad.textContent = '+ เบิกปกติ';
+  if (!box.querySelector('#addsupv')) ad.insertAdjacentHTML('afterend', ' <button type="button" class="btn q sm" id="addsupv">+ เบิกจากสต้อกขวดแบ่ง</button>');
+  ad.onclick = function () { list.push({ stock: '', qty: 1, mode: 'sealed' }); draw(); };
+  box.querySelector('#addsupv').onclick = function () { list.push({ stock: '', qty: '', mode: 'vial', src: '' }); draw(); };
 }
 ACT.numb = function () {
   var d = S.v.tx, mx = d.orders.reduce(function (m, o) { var it = S.boot.items.filter(function (i) { return i.code === o.item; })[0]; return Math.max(m, it ? it.numb : 0); }, 0) || 30;
