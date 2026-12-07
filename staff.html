@@ -426,12 +426,12 @@ var SCHEMA = {
   BOM:        [['item','รหัสรายการ'],['stock','รหัสของ'],['qty','จำนวนต่อครั้ง','n']],
   FeeConfirm: [['branch','สาขา'],['date','วันที่'],['kind','ประเภท (df=แพทย์ · fee=พนักงาน)'],['status','สถานะ'],['by','ยืนยันโดย'],['at','ยืนยันเมื่อ','t'],['note','หมายเหตุ']],
   BranchFees: [['branch','สาขา'],['item','รหัสรายการ'],['name','ชื่อรายการ'],['staffFee','ค่ามือพนักงาน (บาท/ครั้ง)','n'],['prepFee','ค่ามือตอนเตรียมให้หมอ (บาท/ครั้ง)','n'],['feeNext','ค่ามือหน่วยถัดไป','n'],['feeTiers','ค่ามือตามจำนวน'],['why','ที่มา']],
-  Stock:      [['branch','สาขา (CENTRAL=คลังกลาง)'],['code','รหัสของ'],['name','ชื่อ'],['category','หมวด'],['unit','หน่วย'],['qty','คงเหลือ (หน่วยเล็กสุด)','n'],['cost','ต้นทุน/หน่วย','n'],['pack','ขนาดบรรจุ (หน่วยต่อขวด/กล่อง)','n'],['packName','ชื่อหน่วยใหญ่ (ขวด/กล่อง/ปากกา)'],['openDays','อายุหลังเปิดขวด (วัน · ว่าง=แบ่งไม่ได้)','n'],['min','จุดสั่งซื้อ','n'],['lot','Lot'],['expire','หมดอายุ']],
+  Stock:      [['branch','สาขา (CENTRAL=คลังกลาง)'],['code','รหัสของ'],['name','ชื่อ'],['category','หมวด'],['unit','หน่วย'],['qty','คงเหลือ (หน่วยเล็กสุด)','n'],['cost','ต้นทุน/หน่วย','n'],['pack','ขนาดบรรจุ (หน่วยต่อขวด/กล่อง)','n'],['packName','ชื่อหน่วยใหญ่ (ขวด/กล่อง/ปากกา)'],['useUnit','หน่วยตอนแบ่งใช้ (cc / shot · ว่าง=cc, หัว/tip=shot)'],['openDays','อายุหลังเปิดขวด (วัน · ว่าง=แบ่งไม่ได้)','n'],['min','จุดสั่งซื้อ','n'],['lot','Lot'],['expire','หมดอายุ']],
   StockMoves: [['time','เวลา','t'],['branch','สาขา'],['stock','รหัสของ'],['name','ชื่อ'],['qty','จำนวน(+/-)','n'],['type','ประเภท'],['ref','อ้างอิง'],['by','ผู้ทำรายการ'],['balance','คงเหลือหลังทำ','n']],
   Reqs:       [['id','เลขใบขอ'],['branch','สาขา'],['status','สถานะ'],['round','รอบ'],['note','หมายเหตุ'],['by','ผู้ขอ'],['created','วันที่ขอ','t'],['approvedBy','ผู้อนุมัติ'],['shippedAt','ส่งของ','t'],['receivedAt','รับของ','t']],
   ReqLines:   [['req','เลขใบขอ'],['stock','รหัสของ'],['name','ชื่อ'],['qty','ขอ','n'],['approved','อนุมัติ','n'],['received','รับจริง','n']],
   Counts:     [['id','เลขที่นับ'],['branch','สาขา'],['by','ผู้นับ'],['time','เวลา','t'],['lines','จำนวนรายการ','n'],['diffValue','ส่วนต่าง (บาท)','n'],['status','สถานะ'],['approvedBy','อนุมัติโดย (บัญชี)'],['approvedAt','อนุมัติเมื่อ','t'],['note','หมายเหตุบัญชี']],
-  CountLines: [['count','เลขที่นับ'],['stock','รหัสของ'],['name','ชื่อ'],['system','ยอดในระบบ','n'],['counted','นับได้','n'],['diff','ส่วนต่าง','n'],['value','มูลค่า','n'],['reason','เหตุผล']],
+  CountLines: [['count','เลขที่นับ'],['stock','รหัสของ'],['vial','ขวดแบ่ง'],['name','ชื่อ'],['system','ยอดในระบบ','n'],['counted','นับได้','n'],['diff','ส่วนต่าง','n'],['value','มูลค่า','n'],['reason','เหตุผล']],
   Patients:   [['hn','HN'],['name','ชื่อ-สกุล'],['idcard','เลขบัตร'],['phone','โทร'],['dob','วันเกิด'],['gender','เพศ'],['allergy','แพ้ยา'],['note','หมายเหตุ'],['created','วันที่ลงทะเบียน','t'],
                ['photo','รูปบัตร (Drive)'],['branch','สาขาที่ลงทะเบียน'],['title','คำนำหน้า'],['nickname','ชื่อเล่น'],['nameEn','ชื่ออังกฤษ'],['email','อีเมล'],['occupation','อาชีพ'],['address','ที่อยู่'],
                ['chronic','โรคประจำตัว'],['supplements','อาหารเสริม'],['silicone','ซิลิโคน/คอลลาเจน'],['smoking','สูบบุหรี่'],['blood','หมู่เลือด'],['emName','ผู้ติดต่อฉุกเฉิน'],['emPhone','เบอร์ฉุกเฉิน'],
@@ -476,7 +476,7 @@ var SCHEMA = {
   DayOffs:    [['id','เลข'],['staff','รหัสพนักงาน'],['name','ชื่อ'],['branch','สาขา'],['date','วันหยุด'],['kind','แบบ'],['status','สถานะ'],['reason','เหตุผล'],['created','ลงเมื่อ','t'],['mgrBy','ผจก.อนุมัติ'],['mgrAt','ผจก.อนุมัติเมื่อ','t'],['admBy','ผู้ดูแลระบบอนุมัติ'],['admAt','ผู้ดูแลระบบอนุมัติเมื่อ','t'],['note','หมายเหตุ'],['tFrom','ลาตั้งแต่ (เวลา)'],['tTo','ลาถึง (เวลา)'],['hours','ชั่วโมงที่ลา','n'],['photo','ใบรับรองแพทย์ (Drive)']],
   Attendance: [['id','เลข'],['staff','รหัสพนักงาน'],['name','ชื่อ'],['branch','สาขา'],['date','วันที่'],['in','เข้า'],['out','ออก'],['late','สาย (นาที)','n'],['inPhoto','เซลฟี่เข้า'],['outPhoto','เซลฟี่ออก'],['note','หมายเหตุ'],
                ['inGps','พิกัดตอนเข้า (แผนที่)'],['inDist','ห่างสาขาตอนเข้า (ม.)','n'],['inAcc','ความแม่นยำ GPS เข้า (ม.)','n'],['outGps','พิกัดตอนออก (แผนที่)'],['outDist','ห่างสาขาตอนออก (ม.)','n'],['outAcc','ความแม่นยำ GPS ออก (ม.)','n']],
-  OpenVials:  [['id','เลขขวดเปิด'],['branch','สาขา'],['stock','รหัสของ'],['name','ชื่อ'],['unit','หน่วย'],['size','ขนาด','n'],['left','คงเหลือ','n'],['lot','Lot'],['openedAt','เปิดเมื่อ','t'],['expireAt','หมดอายุหลังเปิด'],['openedBy','ผู้เปิด'],['status','สถานะ'],['closedBy','ผู้ปิด/ทิ้ง']],
+  OpenVials:  [['id','เลขขวดเปิด'],['branch','สาขา'],['stock','รหัสของ'],['name','ชื่อ'],['unit','หน่วย'],['size','ขนาด','n'],['mix','ผสม (cc)','n'],['left','คงเหลือ','n'],['lot','Lot'],['openedAt','เปิดเมื่อ','t'],['expireAt','หมดอายุหลังเปิด'],['openedBy','ผู้เปิด'],['status','สถานะ'],['closedBy','ผู้ปิด/ทิ้ง']],
   Wallet:     [['time','เวลา','t'],['hn','HN'],['name','ชื่อ'],['amount','จำนวน(+/-)','n'],['type','ประเภท'],['ref','อ้างอิง'],['by','ผู้ทำรายการ'],['balance','คงเหลือ','n'],['branch','สาขา']],
   Photos:     [['id','เลขรูป'],['hn','HN'],['vn','VN'],['time','เวลา','t'],['kind','ก่อน/หลัง'],['item','รายการ'],['file','ไฟล์ (Drive)'],['by','ผู้ถ่าย'],['pick','เลือกทำรีวิว','b']],
   Log:        [['time','เวลา','t'],['user','ผู้ใช้'],['action','การกระทำ'],['detail','รายละเอียด']]
@@ -508,6 +508,7 @@ function makeCore(store) {
   function txt(v, max) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, max || 300); }
   function pad(n, l) { n = String(n); while (n.length < l) n = '0' + n; return n; }
   function r2(n) { return Math.round(n * 100) / 100; }
+  function r4(n) { return Math.round(n * 10000) / 10000; }   // ขวดแบ่ง: 200 shot จาก 630 = 0.3175 หัว (ปัด 2 ตำแหน่งแล้วคลาด)
   function on(v) { return v === true || ['true', 'y', 'yes', '1', 'ใช่', 'ใช้'].indexOf(String(v).trim().toLowerCase()) >= 0; }
   var BDOFF = 0;   // โหมดลงย้อนหลัง: เลื่อน "วันนี้" ของคำสั่งนี้ไปวันที่เลือก (เวลาในวันยังเป็นเวลาจริง)
   function bkk(d) { return new Date((d || store.now()).getTime() + (d ? 0 : BDOFF) + 7 * 3600e3); }
@@ -1502,7 +1503,7 @@ function makeCore(store) {
     var v = visitOf(p.vn, u);
     if (['DONE', 'CANCEL', 'SALE'].indexOf(v.stage) >= 0) err('สถานะนี้ทายาชาไม่ได้');
     var mins = Math.round(num(p.minutes)) || 30, need = {}; if (u.partTime) p.supplies = [];
-    (p.supplies || []).forEach(function (x) { if (x.stock && num(x.qty) > 0) need[x.stock] = r2((need[x.stock] || 0) + num(x.qty)); });
+    (p.supplies || []).forEach(function (x) { if (x.stock && num(x.qty) > 0) need[x.stock] = r4((need[x.stock] || 0) + num(x.qty)); });
     noControlled(need, u.branch, 'ใช้ตอนทายาชา');
     issue(u.branch, need, 'ใช้ทายาชา', v.vn, u, Object.keys(need).length ? byPin(p, u) : null);
     setStage(v, 'NUMB', { numbAt: stamp(), numbMin: mins }); log(u, 'startNumb', v.vn + ' ' + mins + ' นาที'); return true;
@@ -1530,58 +1531,92 @@ function makeCore(store) {
     return { code: String(st.code), name: String(st.nick || st.name) };
   }
   /* ขวดแบ่งใช้: ของที่ตั้ง "อายุหลังเปิด" จะตัดขวดเต็มเป็นขวดเปิด แล้วคนไข้ถัดไปใช้ต่อจากขวดเดิม */
-  function splittable(s) { return s && s.branch !== 'CENTRAL' && num(s.pack) > 1 && num(s.openDays) > 0; }
+  function splittable(s) { return s && s.branch !== 'CENTRAL' && num(s.openDays) > 0; }   // ตั้ง "อายุหลังเปิด" = แบ่งขวดได้ (ขวดละ 1 ขวด เช่น Juvelook ก็แบ่งเป็น cc ได้)
+  function vpack(s) { return num(s.pack) > 0 ? num(s.pack) : 1; }
   function vialOk(v) { return v.status === 'OPEN' && num(v.left) > 0 && (!v.expireAt || String(v.expireAt) >= stamp()); }
   function openVialsOf(b, c) { return rows('OpenVials').filter(function (v) { return v.branch === b && String(v.stock) === String(c) && vialOk(v); }); }
   function openLeft(b, c) { return sum(openVialsOf(b, c), function (v) { return v.left; }); }
-  function openVial(s, u, who, lot, cc) {
-    var take = Math.min(num(s.pack), num(s.qty)); if (take <= 0) err(s.name + ' ไม่มีขวดเต็มเหลือ');
-    var size = num(cc) > 0 ? r2(num(cc)) : take; if (size > num(s.pack) * 5) err('ขวดละ ' + size + ' ' + s.unit + ' มากผิดปกติ ตรวจอีกครั้ง');   // ผสมแล้วได้กี่ cc ใส่เองได้ (ไม่ใส่ = ตามขนาดบรรจุ)
+  function openVial(s, u, who, lot, cc, mix) {
+    var take = Math.min(vpack(s), num(s.qty)); if (take <= 0) err(s.name + ' ไม่มีขวดเต็มเหลือ');
+    var size = num(cc) > 0 ? r2(num(cc)) : take; if (size > vpack(s) * 5) err('ขวดละ ' + size + ' ' + s.unit + ' มากผิดปกติ ตรวจอีกครั้ง');   // ผสมแล้วได้กี่ cc ใส่เองได้ (ไม่ใส่ = ตามขนาดบรรจุ)
     upd('Stock', s, { qty: r2(num(s.qty) - take) });
     var d = new Date(store.now().getTime() + num(s.openDays) * 864e5);
-    var v = add('OpenVials', { id: nextId('VL', 'seq_VL', 5), branch: s.branch, stock: s.code, name: s.name, unit: s.unit, size: size, left: size, lot: txt(lot) || s.lot || '', openedAt: stamp(),
+    var v = add('OpenVials', { id: nextId('VL', 'seq_VL', 5), branch: s.branch, stock: s.code, name: s.name, unit: s.unit, size: size, mix: num(mix) > 0 ? r2(num(mix)) : '', left: size, lot: txt(lot) || s.lot || '', openedAt: stamp(),
       expireAt: stamp(d), openedBy: who ? who.name + ' (' + who.code + ')' : u.name, status: 'OPEN', closedBy: '' });
     add('StockMoves', { time: stamp(), branch: s.branch, stock: s.code, name: s.name, qty: r2(size - take), type: 'เปิดขวด', ref: v.id + ' ' + size + ' ' + s.unit + (size !== take ? ' (ขวดละ ' + take + ' → ผสม/ได้จริง ' + size + ')' : ''), by: v.openedBy, balance: r2(num(s.qty) + openLeft(s.branch, s.code)) });
     return v;
   }
   var VPREF = {};   // ตัวเลือกขวดต่อรายการของ (ตั้งจาก supplies ก่อนเรียก issue แล้วล้าง)
-  function vpref(sup) { var o = {}; (sup || []).forEach(function (x) { if (!x || !x.stock || !x.src) return; o[x.stock] = x.src === 'new' ? { open: true, size: num(x.size), lot: txt(x.lot) } : x.src === 'sealed' ? { sealed: true } : { vial: String(x.src) }; }); return o; }
-  function issueP(sup, b, need, type, ref, u, who) { VPREF = vpref(sup); try { return issue(b, need, type, ref, u, who); } finally { VPREF = {}; } }
+  function vpref(sup) { var o = {}; (sup || []).forEach(function (x) { if (!x || !x.stock || !x.src) return; o[x.stock] = x.src === 'new' ? { open: true, size: num(x.size), lot: txt(x.lot), mix: num(x.mix) } : x.src === 'sealed' ? { sealed: true } : { vial: String(x.src), mix: num(x.mix) }; }); return o; }
+  // ของเดียวกันหลายแถว (เช่น ใช้ที่เหลือในขวดเดิม + เปิดขวดใหม่) → ตัดทีละแถวตามขวดที่เลือก · ที่เหลือรวมตัดตามปกติ
+  function issueP(sup, b, need, type, ref, u, who) {
+    var by = {}, rest = {}, lots = [], add = function (ls) { (ls || []).forEach(function (l) { if (lots.indexOf(l) < 0) lots.push(l); }); };
+    (sup || []).forEach(function (x) { if (x && x.stock && x.src && num(x.qty) > 0) (by[x.stock] = by[x.stock] || []).push(x); });
+    Object.keys(need).forEach(function (c) { rest[c] = need[c]; });
+    try {
+      Object.keys(by).forEach(function (c) { if (by[c].length < 2) return;
+        by[c].forEach(function (x) { var one = {}; one[c] = r4(num(x.qty)); VPREF = vpref([x]); add(issue(b, one, type, ref, u, who)); rest[c] = r4((rest[c] || 0) - num(x.qty)); });
+        if (!(rest[c] > 0.00005)) delete rest[c]; });
+      VPREF = vpref((sup || []).filter(function (x) { return !(x && by[x.stock] && by[x.stock].length > 1); }));
+      add(issue(b, rest, type, ref, u, who)); return lots;
+    } finally { VPREF = {}; }
+  }
   function issue(b, need, type, ref, u, who) {
     var codes = Object.keys(need).filter(function (c) { return need[c] > 0; }), short = [], lots = [];
     codes.forEach(function (c) { var s = stockRow(b, c); if (!s) { short.push(c + ' (ไม่มีในสต้อกสาขานี้)'); return; }
-      var pf0 = VPREF[c], avail = r2(num(s.qty) + (splittable(s) ? openLeft(b, c) + (pf0 && pf0.open && num(pf0.size) > 0 ? num(pf0.size) - Math.min(num(s.pack), num(s.qty)) : 0) : 0)); if (avail < need[c]) short.push(s.name + ' เหลือ ' + avail + ' ต้องใช้ ' + need[c]); });
+      var pf0 = VPREF[c], avail = r4(num(s.qty) + (splittable(s) ? openLeft(b, c) + (pf0 && pf0.open && num(pf0.size) > 0 ? num(pf0.size) - Math.min(vpack(s), num(s.qty)) : 0) : 0)); if (avail < need[c]) short.push(s.name + ' เหลือ ' + avail + ' ต้องใช้ ' + need[c]); });
     if (short.length) err('ของไม่พอ: ' + short.join(', '));
     codes.forEach(function (c) {
       var s = stockRow(b, c), q = need[c], used = [];
       if (splittable(s)) {
-        var vs = openVialsOf(b, c).sort(function (x, y) { return String(x.openedAt) < String(y.openedAt) ? -1 : 1; }), guard = 0, pk = num(s.pack), whole = 0, pf = VPREF[c];
+        var vs = openVialsOf(b, c).sort(function (x, y) { return String(x.openedAt) < String(y.openedAt) ? -1 : 1; }), guard = 0, pk = vpack(s), whole = 0, pf = VPREF[c], lastMix = pf && num(pf.mix) > 0 ? num(pf.mix) : 0;
         // เลือกเองตอนเบิก: เปิดขวดใหม่มาแบ่ง (ใส่ cc) / ใช้จากขวดที่เปิดอยู่ขวดไหน
         if (pf && pf.sealed) vs = [];   // เบิกปกติ = ขวดเต็มจากสต้อกหลัก ไม่ดึงจากสต้อกขวดแบ่ง
-        if (pf && pf.open) { vs.unshift(openVial(s, u, who, pf.lot, pf.size)); guard = 50; }
-        else if (pf && pf.vial) { var pv = vs.filter(function (x) { return x.id === pf.vial; })[0]; if (!pv) err('ขวด ' + pf.vial + ' หมดหรือหมดอายุแล้ว — เลือกขวดอื่น'); vs.splice(vs.indexOf(pv), 1); vs.unshift(pv); guard = 50; }
+        if (pf && pf.open) { vs.unshift(openVial(s, u, who, pf.lot, pf.size, pf.mix)); guard = 50; }
+        else if (pf && pf.vial) { var pv = vs.filter(function (x) { return x.id === pf.vial; })[0]; if (!pv) err('ขวด ' + pf.vial + ' หมดหรือหมดอายุแล้ว — เลือกขวดอื่น'); vs.splice(vs.indexOf(pv), 1); vs.unshift(pv); guard = 50; if (num(pf.mix) > 0 && !(num(pv.mix) > 0)) upd('OpenVials', pv, { mix: r2(num(pf.mix)) }); }
         // ขายเหมาขวด (ใช้ครบขวด) → หยิบขวดปิดผนึกทั้งขวด ไม่ไปกินขวดที่เปิดแบ่งค้างไว้
-        while (q >= pk - 0.0001 && num(s.qty) >= pk - 0.0001 && guard++ < 50) { upd('Stock', s, { qty: r2(num(s.qty) - pk) }); q = r2(q - pk); whole++; }
+        while (q >= pk - 0.0001 && num(s.qty) >= pk - 0.0001 && guard++ < 50) { upd('Stock', s, { qty: r2(num(s.qty) - pk) }); q = r4(q - pk); whole++; }
         if (whole) { used.push('ขวดเต็ม×' + whole); if (s.lot && lots.indexOf(s.lot) < 0) lots.push(s.lot); }
-        while (q > 0.0001 && guard++ < 100) {
-          var v = vs.shift() || openVial(s, u, who);
-          var take = r2(Math.min(num(v.left), q)), left = r2(num(v.left) - take);
-          upd('OpenVials', v, { left: left, status: left <= 0 ? 'EMPTY' : 'OPEN' }); q = r2(q - take);
+        while (q > 0.00005 && guard++ < 100) {
+          if (pf && (pf.open || pf.vial) && used.length) err(s.name + ': ขวดที่เลือกเหลือไม่พอ — ใส่ใช้เท่าที่เหลือในขวดนี้ แล้วกด "+ เบิกจากสต้อกขวดแบ่ง" อีกแถวเพื่อเปิดขวดใหม่');   // เลือกขวดเองแล้ว ห้ามระบบไปเปิด/ดึงขวดอื่นเพิ่มเอง
+          var v = vs.shift() || openVial(s, u, who, '', 0, lastMix);   // ขวดที่เปิดต่อเอง (ใช้เกินขวดเดิม) = ผสมเท่าขวดก่อนหน้า
+          if (num(v.mix) > 0) lastMix = num(v.mix);
+          var take = r4(Math.min(num(v.left), q)), left = r4(num(v.left) - take);
+          upd('OpenVials', v, { left: left, status: left <= 0.00005 ? 'EMPTY' : 'OPEN' }); q = r4(q - take);
           used.push(v.id + ':' + take); if (v.lot && lots.indexOf(v.lot) < 0) lots.push(v.lot);
         }
-      } else { upd('Stock', s, { qty: r2(num(s.qty) - q) }); if (s.lot && lots.indexOf(s.lot) < 0) lots.push(s.lot); }
+      } else { upd('Stock', s, { qty: r4(num(s.qty) - q) }); if (s.lot && lots.indexOf(s.lot) < 0) lots.push(s.lot); }
       add('StockMoves', { time: stamp(), branch: b, stock: s.code, name: s.name, qty: -need[c], type: type, ref: ref + (used.length ? ' [' + used.join(' ') + ']' : ''), by: who ? who.name + ' (' + who.code + ')' : u.name,
         balance: r2(num(s.qty) + (splittable(s) ? openLeft(b, c) : 0)) });
     });
     return lots;
   }
+  // เปลี่ยนของแบ่งใช้ (ขนาดบรรจุเป็น U/mg/cc) ให้นับเป็นขวด/หัว: สต้อก ขวดที่เปิดอยู่ สูตรต่อบริการ (BOM) ใบเบิกที่ยังไม่ปิด · ทำครั้งเดียว (ทำซ้ำไม่เปลี่ยนอะไร) · p.dry = ดูก่อน
+  A.stockToBottles = function (p, u) {
+    var codes = {}; rows('Stock').forEach(function (s) { if (num(s.openDays) > 0 && num(s.pack) > 1) codes[String(s.code)] = num(s.pack); });
+    var list = Object.keys(codes).map(function (c) { var s0 = rows('Stock').filter(function (s) { return String(s.code) === c && num(s.pack) > 1; })[0];
+      return { code: c, name: String(s0.name), from: String(s0.unit), to: String(s0.packName || 'ขวด'), pack: codes[c], rows: rows('Stock').filter(function (s) { return String(s.code) === c; }).length,
+        bom: rows('BOM').filter(function (b) { return String(b.stock) === c; }).length, vials: rows('OpenVials').filter(function (v) { return String(v.stock) === c && v.status === 'OPEN'; }).length }; });
+    if (p.dry) return list;
+    var openReq = {}; rows('Reqs').forEach(function (r) { if (['RECEIVED', 'REJECTED', 'CANCEL', 'CANCELLED'].indexOf(String(r.status)) < 0) openReq[String(r.id)] = 1; });
+    list.forEach(function (x) { var k = x.pack, c = x.code;
+      rows('Stock').filter(function (s) { return String(s.code) === c; }).forEach(function (s) { var nq = r4(num(s.qty) / k);
+        upd('Stock', s, { qty: nq, min: num(s.min) ? r4(num(s.min) / k) : s.min, cost: r2(num(s.cost) * k), unit: x.to, pack: '', packName: x.to });
+        add('StockMoves', { time: stamp(), branch: s.branch, stock: c, name: s.name, qty: 0, type: 'เปลี่ยนหน่วยเป็น' + x.to, ref: '1 ' + x.to + ' = ' + k + ' ' + x.from + ' (ยอดก่อนหน้านี้เป็น ' + x.from + ')', by: u.name, balance: nq }); });
+      rows('OpenVials').filter(function (v) { return String(v.stock) === c && v.status === 'OPEN'; }).forEach(function (v) { upd('OpenVials', v, { size: r4(num(v.size) / k), left: r4(num(v.left) / k), unit: x.to }); });
+      rows('BOM').filter(function (b) { return String(b.stock) === c; }).forEach(function (b) { upd('BOM', b, { qty: Math.round(num(b.qty) / k * 1e6) / 1e6 }); });
+      rows('ReqLines').filter(function (l) { return String(l.stock) === c && openReq[String(l.req)]; }).forEach(function (l) { var o = {}; ['qty', 'approved', 'received'].forEach(function (f) { if (l[f] !== '' && l[f] != null) o[f] = r4(num(l[f]) / k); }); upd('ReqLines', l, o); });
+    });
+    log(u, 'stockToBottles', list.map(function (x) { return x.code + ' ' + x.pack + x.from + '→' + x.to; }).join(', ')); return list;
+  };
+  PERM.stockToBottles = ['owner', 'admin']; WRITES.stockToBottles = 1;
   A.vialList = function (p, u) {
     var now = stamp();
     return rows('OpenVials').filter(function (v) { return v.branch === u.branch && v.status === 'OPEN'; }).map(function (v) { var o = clean(v); o.expired = !!v.expireAt && String(v.expireAt) < now; return o; }).reverse();
   };
   A.vialOpen = function (p, u) {
     var s = stockRow(u.branch, p.stock); if (!splittable(s)) err('รายการนี้ไม่ได้ตั้งเป็นขวดแบ่งใช้ (ใส่ "อายุหลังเปิดขวด" ในชีต Stock)');
-    var who = byPin(p, u), v = openVial(s, u, who, p.lot, p.size); log(u, 'vialOpen', v.id + ' ' + v.size + ' ' + v.unit); return clean(v);
+    var who = byPin(p, u), v = openVial(s, u, who, p.lot, p.size, p.mix); log(u, 'vialOpen', v.id + ' ' + v.size + ' ' + v.unit); return clean(v);
   };
   A.vialDiscard = function (p, u) {
     var v = find('OpenVials', 'id', p.id); if (!v || v.branch !== u.branch) err('ไม่พบขวด'); if (v.status !== 'OPEN') err('ขวดนี้ปิดไปแล้ว');
@@ -1599,13 +1634,13 @@ function makeCore(store) {
   function altBase() { var m = {}; String(setting('stockAlternates', 'S010:S015,S016,S017')).split(/\s*;\s*/).forEach(function (g) { var q = g.split(':'); if (q.length < 2) return; var b = q[0].trim(); m[b] = b; q[1].split(/\s*,\s*/).forEach(function (x) { if (x) m[x.trim()] = b; }); }); return m; }
   function controlUse(o, need, branch, p) {
     var std = {}, prior = {}, off = [], over = [], AB = altBase(), B = function (c) { return AB[c] || c; }, need0 = need; need = {};
-    Object.keys(need0).forEach(function (c) { var srow = stockRow(branch, c); if (srow && freeCat(srow)) return; need[B(c)] = r2((need[B(c)] || 0) + need0[c]); });
-    rows('BOM').forEach(function (b) { if (String(b.item) === String(o.item)) std[B(b.stock)] = r2((std[B(b.stock)] || 0) + num(b.qty) * num(o.qty)); });
-    usedOf(o).forEach(function (x) { prior[B(x.stock)] = r2((prior[B(x.stock)] || 0) + num(x.qty)); });
+    Object.keys(need0).forEach(function (c) { var srow = stockRow(branch, c); if (srow && freeCat(srow)) return; need[B(c)] = r4((need[B(c)] || 0) + need0[c]); });
+    rows('BOM').forEach(function (b) { if (String(b.item) === String(o.item)) std[B(b.stock)] = r4((std[B(b.stock)] || 0) + num(b.qty) * num(o.qty)); });
+    usedOf(o).forEach(function (x) { prior[B(x.stock)] = r4((prior[B(x.stock)] || 0) + num(x.qty)); });
     Object.keys(need).forEach(function (c) {
       var srow = stockRow(branch, c) || rows('Stock').filter(function (s) { return s.branch === branch && B(String(s.code)) === c; })[0]; if (!srow || freeCat(srow)) return;
       if (!std[c]) { off.push(srow.name); return; }
-      var tot = r2((prior[c] || 0) + need[c]); if (tot > std[c] + 0.0001) over.push({ stock: c, name: srow.name, unit: srow.unit, std: std[c], used: tot, over: r2(tot - std[c]), value: r2((tot - std[c]) * num(srow.cost)) });
+      var tot = r4((prior[c] || 0) + need[c]); if (tot > std[c] * 1.002 + 0.0001) over.push({ stock: c, name: srow.name, unit: srow.unit, std: std[c], used: tot, over: r4(tot - std[c]), value: r2((tot - std[c]) * num(srow.cost)) });
     });
     // ของที่ไม่อยู่ในสูตรของรายการที่ขาย: ค่าเริ่มต้น = เบิกได้ (บันทึกไว้ให้บัญชีดู) · Settings strictUse = ใช่ → บังคับให้ขายก่อน
     if (off.length && on(setting('strictUse', 'ไม่'))) err(off.join(', ') + ' ไม่อยู่ในรายการที่ขาย (' + o.name + ') — ให้หน้าร้าน/เซลเพิ่มรายการขายก่อน แล้วเบิกในรายการนั้น');
@@ -1642,7 +1677,7 @@ function makeCore(store) {
     if (doc) { var ds = find('Staff', 'code', doc); if (!ds || rolesOf(ds).indexOf('doctor') < 0) err('ผู้ทำที่เลือกไม่ใช่แพทย์'); }
     var team = function (a) { return (a || []).map(String).filter(function (c) { return c && find('Staff', 'code', c); }); }, scrub = team(p.scrub), circ = team(p.circ);
     var need = {}, later = !!p.stockLater || u.partTime;
-    if (!later) (p.supplies || []).forEach(function (s) { if (s.stock && num(s.qty) > 0) need[s.stock] = r2((need[s.stock] || 0) + num(s.qty)); });
+    if (!later) (p.supplies || []).forEach(function (s) { if (s.stock && num(s.qty) > 0) need[s.stock] = r4((need[s.stock] || 0) + num(s.qty)); });
     var hasBom = rows('BOM').some(function (b) { return String(b.item) === String(o.item); });
     var over = controlUse(o, need, u.branch, p);
     var who = Object.keys(need).length ? byPin(p, u) : null;
@@ -1661,14 +1696,14 @@ function makeCore(store) {
   A.recordSupplies = function (p, u) {
     var o = find('Orders', 'id', p.id); if (!o) err('ไม่พบรายการ'); visitOf(o.vn, u);
     if (!on(o.stockPending) || (o.status !== 'DONE' && !on(o.issueLater))) err('รายการนี้บันทึกของไปแล้ว');
-    var need = {}; (p.supplies || []).forEach(function (s) { if (s.stock && num(s.qty) > 0) need[s.stock] = r2((need[s.stock] || 0) + num(s.qty)); });
+    var need = {}; (p.supplies || []).forEach(function (s) { if (s.stock && num(s.qty) > 0) need[s.stock] = r4((need[s.stock] || 0) + num(s.qty)); });
     var over = controlUse(o, need, u.branch, p), who = byPin(p, u), lots = issueP(p.supplies, u.branch, need, 'ใช้ในหัตถการ', o.vn + ' ' + o.id, u, who); flagOver(over, o, u.branch, p, who);
     upd('Orders', o, { stockPending: false, lot: txt(p.lot, 120) || o.lot || lots.join(', ') });
     log(u, 'recordSupplies', o.id + ' โดย ' + who.code); return true;
   };
   // ของที่ตัดไปแล้วของรายการนี้ (สุทธิ ใช้ − คืน)
   function usedOf(o) {
-    var m = {}; rows('StockMoves').forEach(function (x) { var r = String(x.ref || ''); if (r.indexOf(o.vn + ' ' + o.id) !== 0) return; var k = x.stock; m[k] = m[k] || { stock: k, name: x.name, qty: 0 }; m[k].qty = r2(m[k].qty - num(x.qty)); });
+    var m = {}; rows('StockMoves').forEach(function (x) { var r = String(x.ref || ''); if (r.indexOf(o.vn + ' ' + o.id) !== 0) return; var k = x.stock; m[k] = m[k] || { stock: k, name: x.name, qty: 0 }; m[k].qty = r4(m[k].qty - num(x.qty)); });
     return Object.keys(m).map(function (k) { return m[k]; }).filter(function (x) { return x.qty > 0; });
   }
   // แก้ของที่ใช้ย้อนหลัง (ตกหล่น/บันทึกเกิน): ภายใน supplyFixDays วัน · ต้องใส่รหัสของคนที่ทำเคสนั้นจริง (หรือผู้จัดการ) · ต้องมีเหตุผล · เก็บประวัติ
@@ -2052,7 +2087,7 @@ function makeCore(store) {
     // สต้อกในระบบไม่พอ (ยังไม่ได้นับ/รับของเข้า) → ขายได้ก่อน รายการนั้นไปรอ "บันทึกของที่ใช้" แบบห้อง OR แล้วค่อยตัดทีหลัง
     var stockLater = [];
     os.filter(function (o) { return o.type === 'product' && !on(o.issueLater); }).forEach(function (o) {
-      var need = {}; rows('BOM').filter(function (b) { return String(b.item) === String(o.item); }).forEach(function (b) { need[b.stock] = r2((need[b.stock] || 0) + num(b.qty) * num(o.qty)); });
+      var need = {}; rows('BOM').filter(function (b) { return String(b.item) === String(o.item); }).forEach(function (b) { need[b.stock] = r4((need[b.stock] || 0) + num(b.qty) * num(o.qty)); });
       if (!Object.keys(need).length) return;
       try { issue(u.branch, need, 'จ่ายยา/ขาย', v.vn, u); }
       catch (e) { if (!/^ของไม่พอ/.test(String(e && e.message))) throw e; upd('Orders', o, { issueLater: true, stockPending: true }); stockLater.push(String(o.name) + ' (' + String(e.message).replace(/^ของไม่พอ:\s*/, '') + ')'); }
@@ -2528,7 +2563,8 @@ function makeCore(store) {
     (body.entry || []).forEach(function (en) {
       (en.messaging || []).concat(en.standby || []).forEach(function (m) {
         var msg = m.message; if (!msg && m.postback) msg = { mid: 'pb_' + m.timestamp + '_' + (m.sender && m.sender.id), text: m.postback.title || m.postback.payload };
-        if (!msg || msg.is_deleted) return;
+        if (msg && msg.is_deleted) { if (msg.mid && store.msgUnsend) store.msgUnsend(String(msg.mid)); return; }   // ลูกค้ากดยกเลิกส่ง → ลบเนื้อหาในระบบด้วย
+        if (!msg) return;
         var echo = !!msg.is_echo, uid = echo ? (m.recipient && m.recipient.id) : (m.sender && m.sender.id), page = String(en.id || (echo ? m.sender.id : m.recipient.id));
         if (!uid || String(uid) === page) return;
         if (msg.mid && store.msgHas(String(msg.mid))) return;   // ข้อความที่เราส่งเองจากแอพ (echo) หรือ Meta ส่งซ้ำ
@@ -3401,7 +3437,7 @@ function makeCore(store) {
     rows('StaffLoans').filter(function (x) { return x.receipt === rc; }).forEach(function (x) { upd('StaffLoans', x, { status: 'VOID' }); });   // ยกเลิกหักเงินเดือน
     // คืนสินค้าเข้าสต้อก
     os.filter(function (o) { return o.type === 'product' && !on(o.issueLater); }).forEach(function (o) { rows('BOM').filter(function (b) { return String(b.item) === String(o.item); }).forEach(function (b) {
-      var srow = stockRow(py.branch, b.stock); if (!srow) return; var q = r2(num(b.qty) * num(o.qty)); upd('Stock', srow, { qty: r2(num(srow.qty) + q) });
+      var srow = stockRow(py.branch, b.stock); if (!srow) return; var q = r4(num(b.qty) * num(o.qty)); upd('Stock', srow, { qty: r4(num(srow.qty) + q) });
       add('StockMoves', { time: stamp(), branch: py.branch, stock: srow.code, name: srow.name, qty: q, type: 'คืน (ยกเลิกบิล)', ref: rc, by: u.name, balance: num(srow.qty) }); }); });
     // ยา/ของที่ห้อง OR เบิกทีหลัง: ไม่คืน — รายการยังอยู่ (กลับเป็นค้างจ่าย) และของถูกใช้ไปจริง · ถ้าจะลบรายการ ต้องคืนของผ่าน "แก้ของที่ใช้" ก่อน
     // ยอดดีลแอดมิน / ลีด
@@ -3445,7 +3481,7 @@ function makeCore(store) {
       var have = {}; mine.forEach(function (s) { have[s.code] = 1; });
       rows('Stock').forEach(function (s) { if (s.branch === 'CENTRAL' && !have[s.code]) { var c = clean(s); c.branch = b; c.qty = 0; c.min = 0; c.lot = ''; c.expire = ''; c.fromCentral = true; mine.push(c); } });
     }
-    return mine.map(function (s) { var o = s.fromCentral ? s : clean(s); o.sealed = num(o.qty); o.open = splittable(s) ? openLeft(b, s.code) : 0; o.qty = r2(o.sealed + o.open); o.split = splittable(s); if (o.split) o.vials = openVialsOf(b, s.code).sort(function (x, y) { return String(x.openedAt) < String(y.openedAt) ? -1 : 1; }).map(function (v) { return { id: String(v.id), left: num(v.left), size: num(v.size), exp: String(v.expireAt || '') }; }); o.low = num(o.min) > 0 && o.qty <= num(o.min); return o; });
+    return mine.map(function (s) { var o = s.fromCentral ? s : clean(s); o.sealed = num(o.qty); o.open = splittable(s) ? openLeft(b, s.code) : 0; o.qty = r2(o.sealed + o.open); o.split = splittable(s); if (o.split) o.vials = openVialsOf(b, s.code).sort(function (x, y) { return String(x.openedAt) < String(y.openedAt) ? -1 : 1; }).map(function (v) { return { id: String(v.id), left: num(v.left), size: num(v.size), mix: num(v.mix), exp: String(v.expireAt || '') }; }); o.low = num(o.min) > 0 && o.qty <= num(o.min); return o; });
   };
   function nextRound() {
     var d = today(), day = +d.slice(8), rounds = String(setting('rounds', '15,30')).split(',').map(num).sort(function (a, b) { return a - b; });
@@ -3519,7 +3555,8 @@ function makeCore(store) {
     var here = {}, others = {}; items.forEach(function (s) { here[String(s.code)] = 1; });
     rows('Stock').forEach(function (r) { var k = String(r.code); if (!here[k] && !others[k]) others[k] = { code: k, name: String(r.name), category: String(r.category || ''), unit: String(r.unit || ''), pack: num(r.pack) > 1 ? num(r.pack) : 0, packName: String(r.packName || '') }; });
     var uniq = function (f) { var o = {}; rows('Stock').forEach(function (r) { var v = String(r[f] || '').trim(); if (v) o[v] = 1; }); return Object.keys(o).sort(); };
-    return { items: items, last: clean(last), dueDay: setting('countDay', 'จันทร์'), others: Object.keys(others).map(function (k) { return others[k]; }).sort(function (a, b) { return a.name < b.name ? -1 : 1; }), categories: uniq('category'), units: uniq('unit') };
+    var vials = rows('OpenVials').filter(function (v) { return v.branch === u.branch && v.status === 'OPEN'; }).map(function (v) { var s = stockRow(u.branch, v.stock) || {}; return { id: String(v.id), stock: String(v.stock), name: String(v.name), unit: String(v.unit || ''), size: num(v.size), mix: num(v.mix), useUnit: String(s.useUnit || ''), packName: String(s.packName || ''), openedAt: String(v.openedAt || '') }; });
+    return { items: items, vials: vials, last: clean(last), dueDay: setting('countDay', 'จันทร์'), others: Object.keys(others).map(function (k) { return others[k]; }).sort(function (a, b) { return a.name < b.name ? -1 : 1; }), categories: uniq('category'), units: uniq('unit') };
   };
   // ผู้จัดการเพิ่มของที่ไม่มีในใบนับ (ยอดเริ่ม 0 · นับแล้วส่วนต่างรอบัญชีอนุมัติเหมือนเดิม)
   A.countAddItem = function (p, u) {
@@ -3536,10 +3573,17 @@ function makeCore(store) {
     log(u, 'countAddItem', u.branch + ' ' + code + ' ' + src.name);
     return { code: code, name: String(src.name) };
   };
+  // นับขวดแบ่งที่เปิดอยู่: ผู้จัดการนับเป็น cc/shot → แปลงเป็นหน่วยสต้อกที่ฝั่งแอพแล้ว · ต่างเล็กน้อยจากการปัดเศษ (≤0.2% ของขวด) ถือว่าตรง
+  function countVial(l, u) { var v = find('OpenVials', 'id', txt(l.vial)); if (!v || v.branch !== u.branch) err('ไม่พบขวดแบ่ง ' + l.vial);
+    var s = stockRow(u.branch, v.stock), sys = r4(num(v.left)), cnt = r4(Math.max(0, num(l.counted))), diff = r4(cnt - sys); if (Math.abs(diff) <= num(v.size) * 0.002) diff = 0;
+    return { v: v, sys: sys, cnt: diff === 0 ? sys : cnt, diff: diff, val: r2(diff * num(s ? s.cost : 0)) }; }
   A.countSubmit = function (p, u) {
     var lines = p.lines || []; if (!lines.length) err('ยังไม่ได้นับ');
     var c = add('Counts', { id: nextId('CT', 'seq_CT', 5), branch: u.branch, by: u.name, time: stamp(), lines: lines.length, diffValue: 0 }), dv = 0, out = [];
     lines.forEach(function (l) {
+      if (l.vial) { var cv = countVial(l, u); if (cv.diff !== 0 && !txt(l.reason)) err('ใส่เหตุผลของ ' + cv.v.name + ' ขวดแบ่ง ' + cv.v.id);
+        add('CountLines', { count: c.id, stock: cv.v.stock, vial: cv.v.id, name: cv.v.name + ' (ขวดแบ่ง ' + cv.v.id + ')', system: cv.sys, counted: cv.cnt, diff: cv.diff, value: cv.val, reason: txt(l.reason) });
+        if (cv.diff !== 0) out.push({ name: cv.v.name + ' (ขวดแบ่ง ' + cv.v.id + ')', diff: cv.diff, value: cv.val }); dv += cv.val; return; }
       var s = stockRow(u.branch, l.stock); if (!s) return;
       var sys = num(s.qty), cnt = num(l.counted), diff = r2(cnt - sys), val = r2(diff * num(s.cost));
       if (diff !== 0 && !txt(l.reason)) err('ใส่เหตุผลของ ' + s.name + ' (ต่าง ' + diff + ')');
@@ -3559,6 +3603,9 @@ function makeCore(store) {
     var c = find('Counts', 'id', txt(p.id)); if (!c || c.status !== 'PENDING') err('ไม่พบผลนับที่รออนุมัติ'); if (!scopeFn('ALL', u)(c.branch)) err('ไม่มีสิทธิ์');
     var ok = p.approve !== false, note = txt(p.note, 200); if (!ok && !note) err('ใส่เหตุผลที่ไม่อนุมัติ');
     if (ok) rows('CountLines').filter(function (l) { return l.count === c.id && num(l.diff) !== 0; }).forEach(function (l) {
+      if (l.vial) { var vv = find('OpenVials', 'id', String(l.vial)); if (!vv) return; var nl = r4(Math.max(0, num(vv.left) + num(l.diff)));
+        upd('OpenVials', vv, { left: nl, status: nl <= 0.00005 ? 'EMPTY' : vv.status });
+        add('StockMoves', { time: stamp(), branch: c.branch, stock: vv.stock, name: vv.name, qty: num(l.diff), type: 'นับสต้อก (บัญชีอนุมัติ)', ref: c.id + ' ขวดแบ่ง ' + vv.id + ' ' + (l.reason || ''), by: c.by + ' / อนุมัติ ' + u.name, balance: nl }); return; }
       var srow = stockRow(c.branch, l.stock); if (!srow) return; var nq = r2(num(srow.qty) + num(l.diff));
       upd('Stock', srow, { qty: nq }); add('StockMoves', { time: stamp(), branch: c.branch, stock: srow.code, name: srow.name, qty: num(l.diff), type: 'นับสต้อก (บัญชีอนุมัติ)', ref: c.id + ' ' + (l.reason || ''), by: c.by + ' / อนุมัติ ' + u.name, balance: nq }); });
     upd('Counts', c, { status: ok ? 'APPROVED' : 'REJECTED', approvedBy: u.name, approvedAt: stamp(), note: note }); log(u, 'countApprove', c.id + (ok ? ' ok' : ' rejected'));
@@ -3606,7 +3653,7 @@ function makeCore(store) {
   A.roomIssue = function (p, u) {
     var room = txt(p.room); if (!room) err('เลือกห้อง');
     if (!rows('Rooms').some(function (r) { return r.branch === u.branch && r.name === room; })) err('ไม่พบห้องนี้ในสาขา');
-    var need = {}; (p.lines || []).forEach(function (l) { if (l.stock && num(l.qty) > 0) need[l.stock] = r2((need[l.stock] || 0) + num(l.qty)); });
+    var need = {}; (p.lines || []).forEach(function (l) { if (l.stock && num(l.qty) > 0) need[l.stock] = r4((need[l.stock] || 0) + num(l.qty)); });
     if (!Object.keys(need).length) err('ยังไม่ได้เลือกของ');
     noControlled(need, u.branch, 'เบิกเข้าห้อง');
     var who = byPin(p, u);
@@ -3794,7 +3841,8 @@ function makeCore(store) {
 
   // ใช้ตรวจหน้านับสต้อก (ไม่โชว์ยอดระหว่างนับ) — ส่งยอดระบบมาตอนกดสรุปเท่านั้น
   A.countPreview = function (p, u) {
-    return (p.lines || []).map(function (l) { var s = stockRow(u.branch, l.stock); var sys = s ? num(s.qty) : 0; return { stock: l.stock, name: s ? s.name : l.stock, system: sys, counted: num(l.counted), diff: r2(num(l.counted) - sys), value: r2((num(l.counted) - sys) * num(s ? s.cost : 0)) }; });
+    return (p.lines || []).map(function (l) { if (l.vial) { var cv = countVial(l, u); return { key: 'V:' + cv.v.id, stock: cv.v.stock, vial: cv.v.id, name: cv.v.name + ' · ขวดแบ่ง ' + cv.v.id, system: cv.sys, counted: cv.cnt, diff: cv.diff, value: cv.val }; }
+      var s = stockRow(u.branch, l.stock); var sys = s ? num(s.qty) : 0; return { key: l.stock, stock: l.stock, name: s ? s.name : l.stock, system: sys, counted: num(l.counted), diff: r2(num(l.counted) - sys), value: r2((num(l.counted) - sys) * num(s ? s.cost : 0)) }; });
   };
   PERM.countPreview = ['manager'];
 
@@ -3884,6 +3932,7 @@ function makeMemoryStore(seed, persistKey) {
     // แชทเพจ (โหมดทดลอง): ข้อความเก็บในตาราง __msgs · ส่งไม่ออกจริง
     msgAdd: function (o) { var a = T('__msgs'), r = {}; for (var k in o) r[k] = o[k]; r.id = a.length + 1; a.push(r); save(); return r; },
     msgList: function (chat, n) { return T('__msgs').filter(function (m) { return m.chat === chat; }).slice(-(n || 150)); },
+    msgUnsend: function (mid) { T('__msgs').forEach(function (m) { if (m.mid === mid) { m.text = '(ลูกค้ายกเลิกข้อความนี้)'; m.att = ''; m.imgs = []; m.unsent = 1; } }); save(); },
     msgHas: function (mid) { return !!mid && T('__msgs').some(function (m) { return m.mid === mid; }); },
     chatReady: function () { return true; },
     chatSend: function (c, text) { return { ok: true, mid: 'demo_' + Date.now().toString(36) }; },
