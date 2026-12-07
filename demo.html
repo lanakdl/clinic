@@ -4829,7 +4829,15 @@ function makeCore(store) {
     upd('Stock', srow, { qty: nq }); add('StockMoves', { time: stamp(), branch: c.branch, stock: srow.code, name: srow.name, qty: num(l.diff), type: 'นับสต้อก', ref: c.id + ' ' + (l.reason || ''), by: by, balance: nq });
   }
   // รีเซ็ตสต้อก: เปลี่ยนของแบ่งใช้เป็นนับขวด/หัว แล้วให้ทุกสาขานับตั้งต้นใหม่ (ครั้งถัดไปไม่ต้องใส่เหตุผล ยอดเข้าระบบทันที)
+  // ล้างผลนับที่ค้างรออนุมัติทุกสาขา (ไม่ปรับสต้อก) — ใช้ตอนจะรีเซ็ตแล้วนับใหม่ · p.dry = ดูจำนวน
+  A.countClear = function (p, u) {
+    var ps = rows('Counts').filter(function (c) { return c.status === 'PENDING'; }); if (p.dry) return { n: ps.length };
+    ps.forEach(function (c) { upd('Counts', c, { status: 'VOID', approvedBy: u.name, approvedAt: stamp(), note: 'ล้างผลนับค้าง (รีเซ็ตสต้อก)' }); });
+    log(u, 'countClear', ps.length + ' รายการ'); return { n: ps.length };
+  };
+  PERM.countClear = ['owner', 'admin']; WRITES.countClear = 1;
   A.stockReset = function (p, u) {
+    A.countClear({}, u);
     var ls = A.stockToBottles({}, u), brs = {}; rows('Stock').forEach(function (s) { if (s.branch !== 'CENTRAL') brs[s.branch] = 1; });
     Object.keys(brs).forEach(function (b) { setKV('countBase_' + b, stamp()); }); log(u, 'stockReset', Object.keys(brs).join(','));
     return { converted: ls.length, branches: Object.keys(brs) };
@@ -8337,7 +8345,7 @@ SCR.stock = function (tab) {
     S.v.sm = m;
     return '<div class="stack"><div class="note small">แก้ชื่อ/หน่วย/ขนาดบรรจุ/อายุหลังเปิด · ปรับยอดคงเหลือแต่ละสาขา · ลบรายการ — ทุกครั้งบันทึกประวัติว่าใครทำ · ยอดในตาราง = ปิดผนึก (+ ที่เปิดอยู่)</div>' +
       (function () { var n = m.items.filter(noPack).length; return n ? '<div class="note w row" style="gap:.5rem;flex-wrap:wrap"><span class="sp">มี <b>' + n + '</b> รายการที่หน่วยเป็น cc/ml แต่ยังไม่ตั้งขนาดขวด — สต๊อกจะยังโชว์เป็น cc จนกว่าจะตั้ง</span><button class="btn sm" data-a="smNoPack">ดูรายการ</button></div>' : ''; })() +
-      ((S.user.roles || []).some(function (r) { return r === 'owner' || r === 'admin'; }) ? '<div class="note w row" style="gap:.5rem;flex-wrap:wrap"><span class="sp">' + (m.items.some(function (x) { return Number(x.openDays) > 0 && Number(x.pack) > 1; }) ? 'ของแบ่งใช้ยังนับเป็น U/mg/cc อยู่ — ' : '') + 'รีเซ็ตสต้อก: เปลี่ยนเป็นนับขวด/หัว แล้วให้ผู้จัดการทุกสาขานับตั้งต้นใหม่</span><button class="btn sm p" data-a="stockReset">🔄 รีเซ็ต นับใหม่</button></div>' : '') +
+      ((S.user.roles || []).some(function (r) { return r === 'owner' || r === 'admin'; }) ? '<div class="note w row" style="gap:.5rem;flex-wrap:wrap"><span class="sp">' + (m.items.some(function (x) { return Number(x.openDays) > 0 && Number(x.pack) > 1; }) ? 'ของแบ่งใช้ยังนับเป็น U/mg/cc อยู่ — ' : '') + 'รีเซ็ตสต้อก: เปลี่ยนเป็นนับขวด/หัว แล้วให้ผู้จัดการทุกสาขานับตั้งต้นใหม่</span><button class="btn sm" data-a="countClear">🧹 ล้างผลนับที่ค้าง</button><button class="btn sm p" data-a="stockReset">🔄 รีเซ็ต นับใหม่</button></div>' : '') +
       '<input id="smq" type="search" placeholder="🔍 ค้นหาชื่อ/รหัส" autocomplete="off"><div id="sml" class="stack" style="gap:.5rem">' + smRows(m.items, '') + '</div></div>';
   });
   if (tab === 'add') body = call('stockMeta').then(function (m) {
@@ -8379,11 +8387,18 @@ SCR.stock.after = function (tab) {
       if (ex) ex.qty = num0(ex.qty) + (sx0 && sx0.split ? (sx0.pack || 1) : 1); else R.lines.push(sx0 && sx0.split ? { stock: x.dataset.s, qty: sx0.pack || 1, mode: 'sealed', src: 'sealed' } : { stock: x.dataset.s, qty: 1, mode: '' }); draw(); };
   }
 };
+ACT.countClear = function () {
+  call('countClear', { dry: true }, { spin: true }).then(function (r) {
+    if (!r.n) return toast('ไม่มีผลนับที่ค้างรออนุมัติ');
+    dialog({ title: '🧹 ล้างผลนับที่ค้าง', ok: 'ล้างเลย', danger: true, body: '<p>ผลนับที่รอบัญชีอนุมัติ <b>' + r.n + '</b> รายการ (ทุกสาขา) จะถูกยกเลิก — ยอดสต้อกไม่เปลี่ยน ประวัติยังดูได้</p>',
+      onOk: function () { return call('countClear', {}, { write: true }).then(function (x) { toast('ล้างแล้ว ' + x.n + ' รายการ'); refresh(); }); } });
+  }).catch(fail);
+};
 ACT.stockReset = function () {
   call('stockToBottles', { dry: true }, { spin: true }).then(function (ls) {
     dialog({ title: '🔄 รีเซ็ตสต้อก · นับตั้งต้นใหม่ทุกสาขา', ok: 'รีเซ็ตเลย', wide: true,
       body: (ls.length ? '<p class="small b">1) เปลี่ยนของแบ่งใช้ให้นับเป็นขวด/หัว</p><div class="tbl"><table><thead><tr><th>รายการ</th><th>จาก</th><th>เป็น</th></tr></thead><tbody>' + ls.map(function (x) { return '<tr><td>' + esc(x.name) + '</td><td>' + fm(x.pack) + ' ' + esc(x.from) + '</td><td>1 ' + esc(x.to) + '</td></tr>'; }).join('') + '</tbody></table></div>' : '<p class="small">ของแบ่งใช้นับเป็นขวด/หัวอยู่แล้ว</p>') +
-        '<p class="small b">' + (ls.length ? '2) ' : '') + 'ให้ผู้จัดการทุกสาขานับสต้อกตั้งต้นใหม่ (แท็บ “นับสต้อก”)</p><ul class="small"><li>นับขวด/หัวเต็มที่ยังไม่เปิด และขวดแบ่งที่เปิดอยู่ว่าเหลือกี่ cc/shot</li><li>ครั้งนี้ไม่ต้องใส่เหตุผล ยอดที่นับเข้าระบบทันที ไม่ต้องรอบัญชีอนุมัติ</li><li>ขวดเปิดค้างในระบบที่ไม่ได้นับ จะถูกปิดเป็นไม่มีแล้ว</li><li>นับครั้งถัดไปกลับเป็นแบบปกติ (ต่าง = ใส่เหตุผล + บัญชีอนุมัติ)</li></ul>',
+        '<p class="small b">' + (ls.length ? '2) ' : '') + 'ให้ผู้จัดการทุกสาขานับสต้อกตั้งต้นใหม่ (แท็บ “นับสต้อก”)</p><ul class="small"><li>นับขวด/หัวเต็มที่ยังไม่เปิด และขวดแบ่งที่เปิดอยู่ว่าเหลือกี่ cc/shot</li><li>ครั้งนี้ไม่ต้องใส่เหตุผล ยอดที่นับเข้าระบบทันที ไม่ต้องรอบัญชีอนุมัติ</li><li>ขวดเปิดค้างในระบบที่ไม่ได้นับ จะถูกปิดเป็นไม่มีแล้ว</li><li>ผลนับเก่าที่ค้างรออนุมัติจะถูกล้างทิ้ง</li><li>นับครั้งถัดไปกลับเป็นแบบปกติ (ต่าง = ใส่เหตุผล + บัญชีอนุมัติ)</li></ul>',
       onOk: function () { return call('stockReset', {}, { write: true }).then(function (r) { S.stock = null; toast('รีเซ็ตแล้ว · รอผู้จัดการนับตั้งต้น ' + r.branches.length + ' สาขา'); refresh(); }); } });
   }).catch(fail);
 };

@@ -3586,7 +3586,15 @@ function makeCore(store) {
     upd('Stock', srow, { qty: nq }); add('StockMoves', { time: stamp(), branch: c.branch, stock: srow.code, name: srow.name, qty: num(l.diff), type: 'นับสต้อก', ref: c.id + ' ' + (l.reason || ''), by: by, balance: nq });
   }
   // รีเซ็ตสต้อก: เปลี่ยนของแบ่งใช้เป็นนับขวด/หัว แล้วให้ทุกสาขานับตั้งต้นใหม่ (ครั้งถัดไปไม่ต้องใส่เหตุผล ยอดเข้าระบบทันที)
+  // ล้างผลนับที่ค้างรออนุมัติทุกสาขา (ไม่ปรับสต้อก) — ใช้ตอนจะรีเซ็ตแล้วนับใหม่ · p.dry = ดูจำนวน
+  A.countClear = function (p, u) {
+    var ps = rows('Counts').filter(function (c) { return c.status === 'PENDING'; }); if (p.dry) return { n: ps.length };
+    ps.forEach(function (c) { upd('Counts', c, { status: 'VOID', approvedBy: u.name, approvedAt: stamp(), note: 'ล้างผลนับค้าง (รีเซ็ตสต้อก)' }); });
+    log(u, 'countClear', ps.length + ' รายการ'); return { n: ps.length };
+  };
+  PERM.countClear = ['owner', 'admin']; WRITES.countClear = 1;
   A.stockReset = function (p, u) {
+    A.countClear({}, u);
     var ls = A.stockToBottles({}, u), brs = {}; rows('Stock').forEach(function (s) { if (s.branch !== 'CENTRAL') brs[s.branch] = 1; });
     Object.keys(brs).forEach(function (b) { setKV('countBase_' + b, stamp()); }); log(u, 'stockReset', Object.keys(brs).join(','));
     return { converted: ls.length, branches: Object.keys(brs) };
