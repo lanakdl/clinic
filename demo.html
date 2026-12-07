@@ -3072,14 +3072,39 @@ function makeCore(store) {
   A.itemFeeRef = function (p, u) {
     return rows('Items').filter(function (x) { return !(x.addedBy && !on(x.reviewed)) && on(x.active === '' ? true : x.active); }).map(function (x) {
       return { code: String(x.code), name: String(x.name), category: String(x.category || ''), type: String(x.type || ''), performer: String(x.performer || ''), sessions: x.sessions || '',
-        prices: ['DTCM', 'TCPY', 'JBCM', 'JBMS'].filter(function (b) { return !blank(x['p_' + b]); }).map(function (b) { return b + ' ' + num(x['p_' + b]); }), dfPct: x.dfPct, dfFixed: x.dfFixed, staffFee: x.staffFee, prepFee: x.prepFee }; });
+        prices: ['DTCM', 'TCPY', 'JBCM', 'JBMS'].filter(function (b) { return !blank(x['p_' + b]); }).map(function (b) { return b + ' ' + num(x['p_' + b]); }), dfPct: x.dfPct, dfFixed: x.dfFixed, staffFee: x.staffFee, prepFee: x.prepFee, scrubFee: x.scrubFee, circFee: x.circFee }; });
   };
   PERM.itemFeeRef = ['account', 'owner'];
+  // เลเซอร์ขน: หมอไม่ได้ทำ → DF 0 + ผู้ทำ = พนักงาน ทุกรายการ (ทั้งที่ตรวจแล้วและรอตรวจ) · p.dry = ดูรายการก่อน
+  var HAIR_RE = /กำจัดขน|เลเซอร์ขน|ขนทั้งตัว|ขนแขน|ขนหน้า|รักแร้|brazilian|บราซิล|hollywood|diode|หนวด|เครา|ขาบน|ขาล่าง/i, HAIR_NOT = /botox|hutox|nabota|allergan|xeomin|ขาวใส|ฉีด/i;
+  A.hairFix = function (p, u) {
+    var xs = rows('Items').filter(function (x) { var t = String(x.category || '') + ' ' + String(x.name || ''); return HAIR_RE.test(t) && !HAIR_NOT.test(String(x.name || '')) && String(x.type) !== 'ยา/สินค้า' && on(x.active === '' ? true : x.active); });
+    var ch = xs.filter(function (x) { return num(x.dfPct) !== 0 || num(x.dfFixed) !== 0 || String(x.performer) !== 'พนักงาน'; });
+    if (p.dry) return ch.map(function (x) { return { code: String(x.code), name: String(x.name), category: String(x.category || ''), performer: String(x.performer || ''), dfPct: x.dfPct, staffFee: x.staffFee }; });
+    ch.forEach(function (x) { upd('Items', x, { dfPct: 0, dfFixed: '', performer: 'พนักงาน' }); }); log(u, 'hairFix', ch.map(function (x) { return x.code; }).join(','));
+    return { n: ch.length };
+  };
+  PERM.hairFix = ['owner', 'admin']; WRITES.hairFix = 1;
+  // ปรับค่ามือ/DF ตั้งต้นหลายรายการทีเดียว (เจ้าของ) — ใช้ตอนเอาค่าที่ผู้จัดการแก้ซ้ำๆ มาตั้งเป็นค่าตั้งต้น · p.dry = ดูก่อน
+  // p.changes = [{ code, field, value, branch? }] (branch = ค่าเฉพาะสาขา → แท็บ BranchFees · ได้แค่ staffFee/prepFee) · p.settings = { mjPrepFee: 10 }
+  A.feeTune = function (p, u) {
+    var OKF = ['dfPct', 'dfFixed', 'staffFee', 'prepFee', 'scrubFee', 'circFee'], BRF = ['staffFee', 'prepFee'], out = [];
+    (p.changes || []).forEach(function (c) { var it = find('Items', 'code', txt(c.code)); if (!it) err('ไม่พบรายการ ' + c.code); var f = String(c.field); if (OKF.indexOf(f) < 0) err('แก้ช่อง ' + f + ' ไม่ได้');
+      var v = c.value === '' || c.value == null ? '' : num(c.value), br = txt(c.branch);
+      if (br) { if (BRF.indexOf(f) < 0) err(f + ' ตั้งแยกสาขาไม่ได้'); var r = rows('BranchFees').filter(function (x) { return String(x.branch) === br && String(x.item) === String(it.code); })[0];
+        out.push({ code: String(it.code), name: String(it.name), branch: br, field: f, before: r && !blank(r[f]) ? r[f] : '(ใช้ค่ากลาง ' + (blank(it[f]) ? '-' : it[f]) + ')', after: v });
+        if (!p.dry) { if (r) { var o = {}; o[f] = v; upd('BranchFees', r, o); } else { var n = { branch: br, item: String(it.code), name: String(it.name), why: 'ปรับจากที่ผู้จัดการแก้ ' + stamp().slice(0, 10) }; n[f] = v; add('BranchFees', n); } } }
+      else { out.push({ code: String(it.code), name: String(it.name), branch: '', field: f, before: blank(it[f]) ? '-' : it[f], after: v }); if (!p.dry) { var o2 = {}; o2[f] = v; upd('Items', it, o2); } } });
+    Object.keys(p.settings || {}).forEach(function (k) { if (['mjPrepFee', 'freeStaffFee'].indexOf(k) < 0) err('ตั้งค่า ' + k + ' ไม่ได้'); out.push({ code: 'Settings', name: k, branch: '', field: k, before: setting(k, ''), after: p.settings[k] }); if (!p.dry) setKV(k, String(p.settings[k])); });
+    if (!p.dry) log(u, 'feeTune', out.map(function (x) { return x.code + (x.branch ? '@' + x.branch : '') + ' ' + x.field + ' ' + x.before + '→' + x.after; }).join(' · '));
+    return out;
+  };
+  PERM.feeTune = ['owner', 'admin']; WRITES.feeTune = 1;
   A.itemReview = function (p, u) {
     var x = find('Items', 'code', txt(p.code)); if (!x || !x.addedBy) err('ไม่พบรายการ');
     var pt = { reviewed: 'ใช่' };
     if (p.disable) pt.active = false;
-    ['dfPct', 'dfFixed', 'staffFee', 'prepFee'].forEach(function (k) { if (p[k] !== undefined && p[k] !== '') pt[k] = num(p[k]); });
+    ['dfPct', 'dfFixed', 'staffFee', 'prepFee', 'scrubFee', 'circFee'].forEach(function (k) { if (p[k] !== undefined && p[k] !== '') pt[k] = num(p[k]); });
     if (p.name) pt.name = txt(p.name, 80); if (p.category) pt.category = txt(p.category, 40);
     upd('Items', x, pt); log(u, 'itemReview', x.code + (p.disable ? ' ปิด' : ' ok')); return { ok: true };
   };
@@ -8777,7 +8802,7 @@ TITLES.newItems = 'รายการขายที่หน้าร้าน�
 SCR.newItems = function () {
   return Promise.all([call('newItems'), call('itemFeeRef').catch(function () { return []; })]).then(function (rr) {
     var ls = rr[0]; S.v.ni = ls; S.v.niRef = rr[1];
-    return '<div class="stack">' + (ls.length ? '<div class="row" style="flex-wrap:wrap;gap:.5rem"><span class="sp small b">รอตรวจ ' + ls.length + ' รายการ</span><button class="btn" data-a="niCopy">📋 คัดลอกรายการ (ส่งให้ AI ตรวจ)</button><button class="btn p" data-a="niPaste">📥 วางค่าที่ตรวจแล้ว</button></div>' : '') + '<div class="note small">หน้าร้านเพิ่มแล้วขายได้ทันที · ระบบใส่ DF/ค่ามือตามรายการอื่นในหมวดเดียวกันไว้ให้ก่อน — แก้ให้ถูกแล้วกด "ตรวจแล้ว" · ไม่ควรขาย ให้กด "ปิดรายการ" (บิลเดิมไม่หาย)</div>' + (ls.length ? ls.map(function (x, i) {
+    return '<div class="stack">' + (ls.length ? '<div class="row" style="flex-wrap:wrap;gap:.5rem"><span class="sp small b">รอตรวจ ' + ls.length + ' รายการ</span><button class="btn" data-a="niCopy">📋 คัดลอกรายการ (ส่งให้ AI ตรวจ)</button><button class="btn p" data-a="niPaste">📥 วางค่าที่ตรวจแล้ว</button></div>' : '') + (has(['owner']) ? '<div class="row"><span class="sp small muted">เลเซอร์ขนหมอไม่ได้ทำ</span><button class="btn sm" data-a="hairFix">✂️ เลเซอร์ขนทั้งระบบ: DF 0 + พนักงานทำ</button></div>' : '') + '<div class="note small">หน้าร้านเพิ่มแล้วขายได้ทันที · ระบบใส่ DF/ค่ามือตามรายการอื่นในหมวดเดียวกันไว้ให้ก่อน — แก้ให้ถูกแล้วกด "ตรวจแล้ว" · ไม่ควรขาย ให้กด "ปิดรายการ" (บิลเดิมไม่หาย)</div>' + (ls.length ? ls.map(function (x, i) {
       return '<div class="card stack" data-ni="' + i + '"><div class="row"><b class="sp">' + esc(x.name) + '</b><span class="pill">' + esc(x.code) + '</span></div>' +
         '<div class="small muted">' + esc([x.category, x.type, x.performer !== '-' ? 'ทำโดย' + x.performer : 'ขายของ', x.sessions ? x.sessions + ' ครั้ง' : ''].filter(Boolean).join(' · ')) + ' · ราคา ' + esc(x.prices.join(' / ')) + '</div>' +
         '<div class="small muted">เพิ่มโดย ' + esc(x.addedBy) + ' ' + esc(x.addedAt) + ' · ขายไปแล้ว ' + x.sold + ' ครั้ง' + (x.bom.length ? ' · ใช้ ' + esc(x.bom.join(', ')) : '') + '</div>' +
@@ -8790,8 +8815,8 @@ function niVals(i) { var c = $('[data-ni="' + i + '"]'), o = {}; $$('[data-k]', 
 ACT.niOk = function (el) { var x = S.v.ni[+el.dataset.i], v = niVals(el.dataset.i); call('itemReview', { code: x.code, name: v.name, dfPct: v.dfPct, staffFee: v.staffFee, prepFee: v.prepFee }, { write: true }).then(function () { toast('บันทึกแล้ว'); refresh(); }).catch(fail); };
 // คัดลอกรายการรอตรวจ + รายการเดิมเป็นข้อความ (ส่งให้ AI/คนอื่นช่วยเติม DF/ค่ามือ)
 function niText() { var f = function (v) { return v === '' || v == null ? '-' : String(v); };
-  return '# รายการรอตรวจ (รหัส | ชื่อ | หมวด | ประเภท | ทำโดย | ครั้ง | ราคา | DF% | DF บาท | ค่ามือ | ค่ามือเตรียม | ขายแล้ว)\n' + S.v.ni.map(function (x) { return [x.code, x.name, x.category, x.type, x.performer, f(x.sessions), x.prices.join(' / '), f(x.dfPct), f(x.dfFixed), f(x.staffFee), f(x.prepFee), x.sold].join(' | '); }).join('\n') +
-    '\n\n# รายการเดิมไว้เทียบ (รหัส | ชื่อ | หมวด | ประเภท | ทำโดย | ครั้ง | ราคา | DF% | DF บาท | ค่ามือ | ค่ามือเตรียม)\n' + (S.v.niRef || []).map(function (x) { return [x.code, x.name, x.category, x.type, x.performer, f(x.sessions), x.prices.join(' / '), f(x.dfPct), f(x.dfFixed), f(x.staffFee), f(x.prepFee)].join(' | '); }).join('\n'); }
+  return '# รายการรอตรวจ (รหัส | ชื่อ | หมวด | ประเภท | ทำโดย | ครั้ง | ราคา | DF% | DF บาท | ค่ามือ | ค่ามือเตรียม | Scrub | Circ | ขายแล้ว)\n' + S.v.ni.map(function (x) { return [x.code, x.name, x.category, x.type, x.performer, f(x.sessions), x.prices.join(' / '), f(x.dfPct), f(x.dfFixed), f(x.staffFee), f(x.prepFee), f(x.scrubFee), f(x.circFee), x.sold].join(' | '); }).join('\n') +
+    '\n\n# รายการเดิมไว้เทียบ (รหัส | ชื่อ | หมวด | ประเภท | ทำโดย | ครั้ง | ราคา | DF% | DF บาท | ค่ามือ | ค่ามือเตรียม | Scrub | Circ)\n' + (S.v.niRef || []).map(function (x) { return [x.code, x.name, x.category, x.type, x.performer, f(x.sessions), x.prices.join(' / '), f(x.dfPct), f(x.dfFixed), f(x.staffFee), f(x.prepFee), f(x.scrubFee), f(x.circFee)].join(' | '); }).join('\n'); }
 ACT.niCopy = function () {
   var t = niText();
   dialog({ title: '📋 คัดลอกรายการ', ok: 'คัดลอก', noFocus: true, body: '<p class="small muted">กด "คัดลอก" แล้วไปวางในแชทกับ AI · ถ้าคัดลอกไม่ได้ ให้กดค้างในกล่องแล้วเลือกทั้งหมด</p><textarea id="nict" readonly rows="10" style="width:100%;font-size:.8rem">' + esc(t) + '</textarea>',
@@ -8800,20 +8825,28 @@ ACT.niCopy = function () {
 };
 // วางผล: แต่ละบรรทัด "รหัส | DF% | ค่ามือ | ค่ามือเตรียม | DF บาท" (ช่องว่าง/ - = ไม่แก้) → ดูก่อน แล้วบันทึกเป็นตรวจแล้วทีเดียว
 ACT.niPaste = function () {
-  dialog({ title: '📥 วางค่าที่ตรวจแล้ว', ok: 'ดูก่อนบันทึก', noFocus: true, body: '<p class="small muted">วางข้อความที่ตรวจแล้ว บรรทัดละ 1 รายการ: <b>รหัส | DF% | ค่ามือ | ค่ามือเตรียม | DF บาท</b> (ไม่แก้ใส่ -)</p><textarea id="nipt" rows="10" style="width:100%;font-size:.8rem" placeholder="เช่น&#10;IT0123 | 10 | 100 | - | -"></textarea>',
+  dialog({ title: '📥 วางค่าที่ตรวจแล้ว', ok: 'ดูก่อนบันทึก', noFocus: true, body: '<p class="small muted">วางข้อความที่ตรวจแล้ว บรรทัดละ 1 รายการ: <b>รหัส | DF% | ค่ามือ | ค่ามือเตรียม | DF บาท | Scrub | Circ</b> (ไม่แก้ใส่ - · 2 ช่องท้ายไม่ใส่ก็ได้)</p><textarea id="nipt" rows="10" style="width:100%;font-size:.8rem" placeholder="เช่น&#10;IT0123 | 10 | 100 | - | -"></textarea>',
     onOk: function (b) { var map = {}; S.v.ni.forEach(function (x) { map[String(x.code).toUpperCase()] = x; }); var rows = [], bad = [];
       b.querySelector('#nipt').value.split(/\n/).forEach(function (ln) { var c = ln.split(/\s*[|\t]\s*/).map(function (z) { return z.trim(); }); if (!c[0] || /^#/.test(c[0])) return; var x = map[c[0].toUpperCase()]; if (!x) { if (/^[A-Za-z]{1,4}\d{2,}$/.test(c[0])) bad.push(c[0]); return; }
-        var v = function (z) { return z === undefined || z === '' || z === '-' || isNaN(Number(z)) ? '' : Number(z); }; rows.push({ x: x, dfPct: v(c[1]), staffFee: v(c[2]), prepFee: v(c[3]), dfFixed: v(c[4]) }); });
+        var v = function (z) { return z === undefined || z === '' || z === '-' || isNaN(Number(z)) ? '' : Number(z); }; rows.push({ x: x, dfPct: v(c[1]), staffFee: v(c[2]), prepFee: v(c[3]), dfFixed: v(c[4]), scrubFee: v(c[5]), circFee: v(c[6]) }); });
       if (!rows.length) return Promise.reject(new Error('ไม่พบรหัสที่ตรงกับรายการรอตรวจ'));
       setTimeout(function () { niConfirm(rows, bad); }, 50); return true; } });
 };
 function niConfirm(rows, bad) {
   var f = function (a, b) { return b === '' ? esc(a === '' || a == null ? '-' : a) : (String(a) === String(b) ? esc(b) : '<s class="muted">' + esc(a === '' || a == null ? '-' : a) + '</s> <b>' + esc(b) + '</b>'); };
-  dialog({ title: 'ยืนยันบันทึก ' + rows.length + ' รายการ', ok: 'บันทึกเป็นตรวจแล้ว', wide: true, body: (bad.length ? '<div class="note w small">ไม่อยู่ในรายการรอตรวจ (ข้าม): ' + esc(bad.join(', ')) + '</div>' : '') + '<div class="tbl"><table><thead><tr><th>รายการ</th><th class="n">DF%</th><th class="n">ค่ามือ</th><th class="n">ค่ามือเตรียม</th><th class="n">DF บาท</th></tr></thead><tbody>' +
-    rows.map(function (r) { return '<tr><td>' + esc(r.x.name) + ' <span class="xs muted">' + esc(r.x.code) + '</span></td><td class="n">' + f(r.x.dfPct, r.dfPct) + '</td><td class="n">' + f(r.x.staffFee, r.staffFee) + '</td><td class="n">' + f(r.x.prepFee, r.prepFee) + '</td><td class="n">' + f(r.x.dfFixed, r.dfFixed) + '</td></tr>'; }).join('') + '</tbody></table></div>',
-    onOk: function () { var n = 0; return rows.reduce(function (pr, r) { return pr.then(function () { return call('itemReview', { code: r.x.code, dfPct: r.dfPct, staffFee: r.staffFee, prepFee: r.prepFee, dfFixed: r.dfFixed }, { write: true }).then(function () { n++; }); }); }, Promise.resolve())
+  dialog({ title: 'ยืนยันบันทึก ' + rows.length + ' รายการ', ok: 'บันทึกเป็นตรวจแล้ว', wide: true, body: (bad.length ? '<div class="note w small">ไม่อยู่ในรายการรอตรวจ (ข้าม): ' + esc(bad.join(', ')) + '</div>' : '') + '<div class="tbl"><table><thead><tr><th>รายการ</th><th class="n">DF%</th><th class="n">ค่ามือ</th><th class="n">ค่ามือเตรียม</th><th class="n">DF บาท</th><th class="n">Scrub</th><th class="n">Circ</th></tr></thead><tbody>' +
+    rows.map(function (r) { return '<tr><td>' + esc(r.x.name) + ' <span class="xs muted">' + esc(r.x.code) + '</span></td><td class="n">' + f(r.x.dfPct, r.dfPct) + '</td><td class="n">' + f(r.x.staffFee, r.staffFee) + '</td><td class="n">' + f(r.x.prepFee, r.prepFee) + '</td><td class="n">' + f(r.x.dfFixed, r.dfFixed) + '</td><td class="n">' + f(r.x.scrubFee, r.scrubFee) + '</td><td class="n">' + f(r.x.circFee, r.circFee) + '</td></tr>'; }).join('') + '</tbody></table></div>',
+    onOk: function () { var n = 0; return rows.reduce(function (pr, r) { return pr.then(function () { return call('itemReview', { code: r.x.code, dfPct: r.dfPct, staffFee: r.staffFee, prepFee: r.prepFee, dfFixed: r.dfFixed, scrubFee: r.scrubFee, circFee: r.circFee }, { write: true }).then(function () { n++; }); }); }, Promise.resolve())
       .then(function () { toast('บันทึกแล้ว ' + n + ' รายการ'); refresh(); }, function (e) { toast('บันทึกได้ ' + n + ' รายการ · ' + e.message, 1); refresh(); }); } });
 }
+ACT.hairFix = function () {
+  call('hairFix', { dry: true }, { spin: true }).then(function (ls) {
+    if (!ls.length) return toast('เลเซอร์ขนทุกรายการเป็น DF 0 + พนักงานทำอยู่แล้ว');
+    dialog({ title: 'เลเซอร์ขน: DF 0 + พนักงานทำ · ' + ls.length + ' รายการ', ok: 'แก้ทั้งหมด', wide: true, body: '<div class="tbl"><table><thead><tr><th>รายการ</th><th>หมวด</th><th>ผู้ทำ</th><th class="n">DF%</th><th class="n">ค่ามือ</th></tr></thead><tbody>' +
+      ls.map(function (x) { return '<tr><td>' + esc(x.name) + ' <span class="xs muted">' + esc(x.code) + '</span></td><td>' + esc(x.category) + '</td><td>' + esc(x.performer || '-') + ' → พนักงาน</td><td class="n">' + esc(x.dfPct === '' ? '-' : x.dfPct) + ' → 0</td><td class="n">' + esc(x.staffFee === '' ? '-' : x.staffFee) + '</td></tr>'; }).join('') + '</tbody></table></div><p class="small muted">ค่ามือพนักงานไม่เปลี่ยน · บิลที่ขายไปแล้วไม่เปลี่ยน มีผลกับเคสใหม่</p>',
+      onOk: function () { return call('hairFix', {}, { write: true }).then(function (r) { toast('แก้แล้ว ' + r.n + ' รายการ'); refresh(); }); } });
+  }).catch(fail);
+};
 ACT.niOff = function (el) { var x = S.v.ni[+el.dataset.i]; ask('ปิดรายการ ' + x.name, 'ปุ่มนี้จะหายจากหน้าขาย บิลที่ขายไปแล้วไม่เปลี่ยน', 'ปิดรายการ', true).then(function (ok) { if (ok) call('itemReview', { code: x.code, disable: true }, { write: true }).then(function () { toast('ปิดแล้ว'); refresh(); }).catch(fail); }); };
 
 /* ---------- เข้า-ออกงานพนักงาน ---------- */

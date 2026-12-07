@@ -1829,14 +1829,39 @@ function makeCore(store) {
   A.itemFeeRef = function (p, u) {
     return rows('Items').filter(function (x) { return !(x.addedBy && !on(x.reviewed)) && on(x.active === '' ? true : x.active); }).map(function (x) {
       return { code: String(x.code), name: String(x.name), category: String(x.category || ''), type: String(x.type || ''), performer: String(x.performer || ''), sessions: x.sessions || '',
-        prices: ['DTCM', 'TCPY', 'JBCM', 'JBMS'].filter(function (b) { return !blank(x['p_' + b]); }).map(function (b) { return b + ' ' + num(x['p_' + b]); }), dfPct: x.dfPct, dfFixed: x.dfFixed, staffFee: x.staffFee, prepFee: x.prepFee }; });
+        prices: ['DTCM', 'TCPY', 'JBCM', 'JBMS'].filter(function (b) { return !blank(x['p_' + b]); }).map(function (b) { return b + ' ' + num(x['p_' + b]); }), dfPct: x.dfPct, dfFixed: x.dfFixed, staffFee: x.staffFee, prepFee: x.prepFee, scrubFee: x.scrubFee, circFee: x.circFee }; });
   };
   PERM.itemFeeRef = ['account', 'owner'];
+  // เลเซอร์ขน: หมอไม่ได้ทำ → DF 0 + ผู้ทำ = พนักงาน ทุกรายการ (ทั้งที่ตรวจแล้วและรอตรวจ) · p.dry = ดูรายการก่อน
+  var HAIR_RE = /กำจัดขน|เลเซอร์ขน|ขนทั้งตัว|ขนแขน|ขนหน้า|รักแร้|brazilian|บราซิล|hollywood|diode|หนวด|เครา|ขาบน|ขาล่าง/i, HAIR_NOT = /botox|hutox|nabota|allergan|xeomin|ขาวใส|ฉีด/i;
+  A.hairFix = function (p, u) {
+    var xs = rows('Items').filter(function (x) { var t = String(x.category || '') + ' ' + String(x.name || ''); return HAIR_RE.test(t) && !HAIR_NOT.test(String(x.name || '')) && String(x.type) !== 'ยา/สินค้า' && on(x.active === '' ? true : x.active); });
+    var ch = xs.filter(function (x) { return num(x.dfPct) !== 0 || num(x.dfFixed) !== 0 || String(x.performer) !== 'พนักงาน'; });
+    if (p.dry) return ch.map(function (x) { return { code: String(x.code), name: String(x.name), category: String(x.category || ''), performer: String(x.performer || ''), dfPct: x.dfPct, staffFee: x.staffFee }; });
+    ch.forEach(function (x) { upd('Items', x, { dfPct: 0, dfFixed: '', performer: 'พนักงาน' }); }); log(u, 'hairFix', ch.map(function (x) { return x.code; }).join(','));
+    return { n: ch.length };
+  };
+  PERM.hairFix = ['owner', 'admin']; WRITES.hairFix = 1;
+  // ปรับค่ามือ/DF ตั้งต้นหลายรายการทีเดียว (เจ้าของ) — ใช้ตอนเอาค่าที่ผู้จัดการแก้ซ้ำๆ มาตั้งเป็นค่าตั้งต้น · p.dry = ดูก่อน
+  // p.changes = [{ code, field, value, branch? }] (branch = ค่าเฉพาะสาขา → แท็บ BranchFees · ได้แค่ staffFee/prepFee) · p.settings = { mjPrepFee: 10 }
+  A.feeTune = function (p, u) {
+    var OKF = ['dfPct', 'dfFixed', 'staffFee', 'prepFee', 'scrubFee', 'circFee'], BRF = ['staffFee', 'prepFee'], out = [];
+    (p.changes || []).forEach(function (c) { var it = find('Items', 'code', txt(c.code)); if (!it) err('ไม่พบรายการ ' + c.code); var f = String(c.field); if (OKF.indexOf(f) < 0) err('แก้ช่อง ' + f + ' ไม่ได้');
+      var v = c.value === '' || c.value == null ? '' : num(c.value), br = txt(c.branch);
+      if (br) { if (BRF.indexOf(f) < 0) err(f + ' ตั้งแยกสาขาไม่ได้'); var r = rows('BranchFees').filter(function (x) { return String(x.branch) === br && String(x.item) === String(it.code); })[0];
+        out.push({ code: String(it.code), name: String(it.name), branch: br, field: f, before: r && !blank(r[f]) ? r[f] : '(ใช้ค่ากลาง ' + (blank(it[f]) ? '-' : it[f]) + ')', after: v });
+        if (!p.dry) { if (r) { var o = {}; o[f] = v; upd('BranchFees', r, o); } else { var n = { branch: br, item: String(it.code), name: String(it.name), why: 'ปรับจากที่ผู้จัดการแก้ ' + stamp().slice(0, 10) }; n[f] = v; add('BranchFees', n); } } }
+      else { out.push({ code: String(it.code), name: String(it.name), branch: '', field: f, before: blank(it[f]) ? '-' : it[f], after: v }); if (!p.dry) { var o2 = {}; o2[f] = v; upd('Items', it, o2); } } });
+    Object.keys(p.settings || {}).forEach(function (k) { if (['mjPrepFee', 'freeStaffFee'].indexOf(k) < 0) err('ตั้งค่า ' + k + ' ไม่ได้'); out.push({ code: 'Settings', name: k, branch: '', field: k, before: setting(k, ''), after: p.settings[k] }); if (!p.dry) setKV(k, String(p.settings[k])); });
+    if (!p.dry) log(u, 'feeTune', out.map(function (x) { return x.code + (x.branch ? '@' + x.branch : '') + ' ' + x.field + ' ' + x.before + '→' + x.after; }).join(' · '));
+    return out;
+  };
+  PERM.feeTune = ['owner', 'admin']; WRITES.feeTune = 1;
   A.itemReview = function (p, u) {
     var x = find('Items', 'code', txt(p.code)); if (!x || !x.addedBy) err('ไม่พบรายการ');
     var pt = { reviewed: 'ใช่' };
     if (p.disable) pt.active = false;
-    ['dfPct', 'dfFixed', 'staffFee', 'prepFee'].forEach(function (k) { if (p[k] !== undefined && p[k] !== '') pt[k] = num(p[k]); });
+    ['dfPct', 'dfFixed', 'staffFee', 'prepFee', 'scrubFee', 'circFee'].forEach(function (k) { if (p[k] !== undefined && p[k] !== '') pt[k] = num(p[k]); });
     if (p.name) pt.name = txt(p.name, 80); if (p.category) pt.category = txt(p.category, 40);
     upd('Items', x, pt); log(u, 'itemReview', x.code + (p.disable ? ' ปิด' : ' ok')); return { ok: true };
   };
