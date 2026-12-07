@@ -1825,11 +1825,18 @@ function makeCore(store) {
       o.sold = sold.length; o.bom = rows('BOM').filter(function (b) { return String(b.item) === String(x.code); }).map(function (b) { var sr = rows('Stock').filter(function (s) { return String(s.code) === String(b.stock); })[0]; return (sr ? sr.name : b.stock) + ' ' + num(b.qty) + ' ' + (sr ? sr.unit : ''); });
       o.prices = ['DTCM', 'TCPY', 'JBCM', 'JBMS'].filter(function (b) { return !blank(x['p_' + b]); }).map(function (b) { return b + ' ' + num(x['p_' + b]); }); return o; });
   };
+  // ข้อมูลอ้างอิงค่ามือ/DF ของรายการเดิม (ไม่ใช่ที่หน้าร้านเพิ่มรอตรวจ) — ใช้เทียบตอนตรวจรายการใหม่
+  A.itemFeeRef = function (p, u) {
+    return rows('Items').filter(function (x) { return !(x.addedBy && !on(x.reviewed)) && on(x.active === '' ? true : x.active); }).map(function (x) {
+      return { code: String(x.code), name: String(x.name), category: String(x.category || ''), type: String(x.type || ''), performer: String(x.performer || ''), sessions: x.sessions || '',
+        prices: ['DTCM', 'TCPY', 'JBCM', 'JBMS'].filter(function (b) { return !blank(x['p_' + b]); }).map(function (b) { return b + ' ' + num(x['p_' + b]); }), dfPct: x.dfPct, dfFixed: x.dfFixed, staffFee: x.staffFee, prepFee: x.prepFee }; });
+  };
+  PERM.itemFeeRef = ['account', 'owner'];
   A.itemReview = function (p, u) {
     var x = find('Items', 'code', txt(p.code)); if (!x || !x.addedBy) err('ไม่พบรายการ');
     var pt = { reviewed: 'ใช่' };
     if (p.disable) pt.active = false;
-    ['dfPct', 'staffFee', 'prepFee'].forEach(function (k) { if (p[k] !== undefined && p[k] !== '') pt[k] = num(p[k]); });
+    ['dfPct', 'dfFixed', 'staffFee', 'prepFee'].forEach(function (k) { if (p[k] !== undefined && p[k] !== '') pt[k] = num(p[k]); });
     if (p.name) pt.name = txt(p.name, 80); if (p.category) pt.category = txt(p.category, 40);
     upd('Items', x, pt); log(u, 'itemReview', x.code + (p.disable ? ' ปิด' : ' ok')); return { ok: true };
   };

@@ -3068,11 +3068,18 @@ function makeCore(store) {
       o.sold = sold.length; o.bom = rows('BOM').filter(function (b) { return String(b.item) === String(x.code); }).map(function (b) { var sr = rows('Stock').filter(function (s) { return String(s.code) === String(b.stock); })[0]; return (sr ? sr.name : b.stock) + ' ' + num(b.qty) + ' ' + (sr ? sr.unit : ''); });
       o.prices = ['DTCM', 'TCPY', 'JBCM', 'JBMS'].filter(function (b) { return !blank(x['p_' + b]); }).map(function (b) { return b + ' ' + num(x['p_' + b]); }); return o; });
   };
+  // ข้อมูลอ้างอิงค่ามือ/DF ของรายการเดิม (ไม่ใช่ที่หน้าร้านเพิ่มรอตรวจ) — ใช้เทียบตอนตรวจรายการใหม่
+  A.itemFeeRef = function (p, u) {
+    return rows('Items').filter(function (x) { return !(x.addedBy && !on(x.reviewed)) && on(x.active === '' ? true : x.active); }).map(function (x) {
+      return { code: String(x.code), name: String(x.name), category: String(x.category || ''), type: String(x.type || ''), performer: String(x.performer || ''), sessions: x.sessions || '',
+        prices: ['DTCM', 'TCPY', 'JBCM', 'JBMS'].filter(function (b) { return !blank(x['p_' + b]); }).map(function (b) { return b + ' ' + num(x['p_' + b]); }), dfPct: x.dfPct, dfFixed: x.dfFixed, staffFee: x.staffFee, prepFee: x.prepFee }; });
+  };
+  PERM.itemFeeRef = ['account', 'owner'];
   A.itemReview = function (p, u) {
     var x = find('Items', 'code', txt(p.code)); if (!x || !x.addedBy) err('ไม่พบรายการ');
     var pt = { reviewed: 'ใช่' };
     if (p.disable) pt.active = false;
-    ['dfPct', 'staffFee', 'prepFee'].forEach(function (k) { if (p[k] !== undefined && p[k] !== '') pt[k] = num(p[k]); });
+    ['dfPct', 'dfFixed', 'staffFee', 'prepFee'].forEach(function (k) { if (p[k] !== undefined && p[k] !== '') pt[k] = num(p[k]); });
     if (p.name) pt.name = txt(p.name, 80); if (p.category) pt.category = txt(p.category, 40);
     upd('Items', x, pt); log(u, 'itemReview', x.code + (p.disable ? ' ปิด' : ' ok')); return { ok: true };
   };
@@ -8768,9 +8775,9 @@ ACT.promoEdit = function (el) {
 /* ---------- รายการที่หน้าร้านเพิ่มเอง (บัญชีตรวจ) ---------- */
 TITLES.newItems = 'รายการขายที่หน้าร้านเพิ่มเอง';
 SCR.newItems = function () {
-  return call('newItems').then(function (ls) {
-    S.v.ni = ls;
-    return '<div class="stack"><div class="note small">หน้าร้านเพิ่มแล้วขายได้ทันที · ระบบใส่ DF/ค่ามือตามรายการอื่นในหมวดเดียวกันไว้ให้ก่อน — แก้ให้ถูกแล้วกด "ตรวจแล้ว" · ไม่ควรขาย ให้กด "ปิดรายการ" (บิลเดิมไม่หาย)</div>' + (ls.length ? ls.map(function (x, i) {
+  return Promise.all([call('newItems'), call('itemFeeRef').catch(function () { return []; })]).then(function (rr) {
+    var ls = rr[0]; S.v.ni = ls; S.v.niRef = rr[1];
+    return '<div class="stack">' + (ls.length ? '<div class="row" style="flex-wrap:wrap;gap:.5rem"><span class="sp small b">รอตรวจ ' + ls.length + ' รายการ</span><button class="btn" data-a="niCopy">📋 คัดลอกรายการ (ส่งให้ AI ตรวจ)</button><button class="btn p" data-a="niPaste">📥 วางค่าที่ตรวจแล้ว</button></div>' : '') + '<div class="note small">หน้าร้านเพิ่มแล้วขายได้ทันที · ระบบใส่ DF/ค่ามือตามรายการอื่นในหมวดเดียวกันไว้ให้ก่อน — แก้ให้ถูกแล้วกด "ตรวจแล้ว" · ไม่ควรขาย ให้กด "ปิดรายการ" (บิลเดิมไม่หาย)</div>' + (ls.length ? ls.map(function (x, i) {
       return '<div class="card stack" data-ni="' + i + '"><div class="row"><b class="sp">' + esc(x.name) + '</b><span class="pill">' + esc(x.code) + '</span></div>' +
         '<div class="small muted">' + esc([x.category, x.type, x.performer !== '-' ? 'ทำโดย' + x.performer : 'ขายของ', x.sessions ? x.sessions + ' ครั้ง' : ''].filter(Boolean).join(' · ')) + ' · ราคา ' + esc(x.prices.join(' / ')) + '</div>' +
         '<div class="small muted">เพิ่มโดย ' + esc(x.addedBy) + ' ' + esc(x.addedAt) + ' · ขายไปแล้ว ' + x.sold + ' ครั้ง' + (x.bom.length ? ' · ใช้ ' + esc(x.bom.join(', ')) : '') + '</div>' +
@@ -8781,6 +8788,32 @@ SCR.newItems = function () {
 };
 function niVals(i) { var c = $('[data-ni="' + i + '"]'), o = {}; $$('[data-k]', c).forEach(function (el) { o[el.dataset.k] = el.value.trim(); }); return o; }
 ACT.niOk = function (el) { var x = S.v.ni[+el.dataset.i], v = niVals(el.dataset.i); call('itemReview', { code: x.code, name: v.name, dfPct: v.dfPct, staffFee: v.staffFee, prepFee: v.prepFee }, { write: true }).then(function () { toast('บันทึกแล้ว'); refresh(); }).catch(fail); };
+// คัดลอกรายการรอตรวจ + รายการเดิมเป็นข้อความ (ส่งให้ AI/คนอื่นช่วยเติม DF/ค่ามือ)
+function niText() { var f = function (v) { return v === '' || v == null ? '-' : String(v); };
+  return '# รายการรอตรวจ (รหัส | ชื่อ | หมวด | ประเภท | ทำโดย | ครั้ง | ราคา | DF% | DF บาท | ค่ามือ | ค่ามือเตรียม | ขายแล้ว)\n' + S.v.ni.map(function (x) { return [x.code, x.name, x.category, x.type, x.performer, f(x.sessions), x.prices.join(' / '), f(x.dfPct), f(x.dfFixed), f(x.staffFee), f(x.prepFee), x.sold].join(' | '); }).join('\n') +
+    '\n\n# รายการเดิมไว้เทียบ (รหัส | ชื่อ | หมวด | ประเภท | ทำโดย | ครั้ง | ราคา | DF% | DF บาท | ค่ามือ | ค่ามือเตรียม)\n' + (S.v.niRef || []).map(function (x) { return [x.code, x.name, x.category, x.type, x.performer, f(x.sessions), x.prices.join(' / '), f(x.dfPct), f(x.dfFixed), f(x.staffFee), f(x.prepFee)].join(' | '); }).join('\n'); }
+ACT.niCopy = function () {
+  var t = niText();
+  dialog({ title: '📋 คัดลอกรายการ', ok: 'คัดลอก', noFocus: true, body: '<p class="small muted">กด "คัดลอก" แล้วไปวางในแชทกับ AI · ถ้าคัดลอกไม่ได้ ให้กดค้างในกล่องแล้วเลือกทั้งหมด</p><textarea id="nict" readonly rows="10" style="width:100%;font-size:.8rem">' + esc(t) + '</textarea>',
+    onOk: function (b) { var ta = b.querySelector('#nict'); ta.focus(); ta.select(); try { ta.setSelectionRange(0, t.length); } catch (e) {} var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
+      return (navigator.clipboard && !ok ? navigator.clipboard.writeText(t).then(function () { ok = true; }).catch(function () {}) : Promise.resolve()).then(function () { toast(ok ? 'คัดลอกแล้ว ' + S.v.ni.length + ' รายการ' : 'คัดลอกเองจากกล่อง'); return ok ? true : false; }); } });
+};
+// วางผล: แต่ละบรรทัด "รหัส | DF% | ค่ามือ | ค่ามือเตรียม | DF บาท" (ช่องว่าง/ - = ไม่แก้) → ดูก่อน แล้วบันทึกเป็นตรวจแล้วทีเดียว
+ACT.niPaste = function () {
+  dialog({ title: '📥 วางค่าที่ตรวจแล้ว', ok: 'ดูก่อนบันทึก', noFocus: true, body: '<p class="small muted">วางข้อความที่ตรวจแล้ว บรรทัดละ 1 รายการ: <b>รหัส | DF% | ค่ามือ | ค่ามือเตรียม | DF บาท</b> (ไม่แก้ใส่ -)</p><textarea id="nipt" rows="10" style="width:100%;font-size:.8rem" placeholder="เช่น&#10;IT0123 | 10 | 100 | - | -"></textarea>',
+    onOk: function (b) { var map = {}; S.v.ni.forEach(function (x) { map[String(x.code).toUpperCase()] = x; }); var rows = [], bad = [];
+      b.querySelector('#nipt').value.split(/\n/).forEach(function (ln) { var c = ln.split(/\s*[|\t]\s*/).map(function (z) { return z.trim(); }); if (!c[0] || /^#/.test(c[0])) return; var x = map[c[0].toUpperCase()]; if (!x) { if (/^[A-Za-z]{1,4}\d{2,}$/.test(c[0])) bad.push(c[0]); return; }
+        var v = function (z) { return z === undefined || z === '' || z === '-' || isNaN(Number(z)) ? '' : Number(z); }; rows.push({ x: x, dfPct: v(c[1]), staffFee: v(c[2]), prepFee: v(c[3]), dfFixed: v(c[4]) }); });
+      if (!rows.length) return Promise.reject(new Error('ไม่พบรหัสที่ตรงกับรายการรอตรวจ'));
+      setTimeout(function () { niConfirm(rows, bad); }, 50); return true; } });
+};
+function niConfirm(rows, bad) {
+  var f = function (a, b) { return b === '' ? esc(a === '' || a == null ? '-' : a) : (String(a) === String(b) ? esc(b) : '<s class="muted">' + esc(a === '' || a == null ? '-' : a) + '</s> <b>' + esc(b) + '</b>'); };
+  dialog({ title: 'ยืนยันบันทึก ' + rows.length + ' รายการ', ok: 'บันทึกเป็นตรวจแล้ว', wide: true, body: (bad.length ? '<div class="note w small">ไม่อยู่ในรายการรอตรวจ (ข้าม): ' + esc(bad.join(', ')) + '</div>' : '') + '<div class="tbl"><table><thead><tr><th>รายการ</th><th class="n">DF%</th><th class="n">ค่ามือ</th><th class="n">ค่ามือเตรียม</th><th class="n">DF บาท</th></tr></thead><tbody>' +
+    rows.map(function (r) { return '<tr><td>' + esc(r.x.name) + ' <span class="xs muted">' + esc(r.x.code) + '</span></td><td class="n">' + f(r.x.dfPct, r.dfPct) + '</td><td class="n">' + f(r.x.staffFee, r.staffFee) + '</td><td class="n">' + f(r.x.prepFee, r.prepFee) + '</td><td class="n">' + f(r.x.dfFixed, r.dfFixed) + '</td></tr>'; }).join('') + '</tbody></table></div>',
+    onOk: function () { var n = 0; return rows.reduce(function (pr, r) { return pr.then(function () { return call('itemReview', { code: r.x.code, dfPct: r.dfPct, staffFee: r.staffFee, prepFee: r.prepFee, dfFixed: r.dfFixed }, { write: true }).then(function () { n++; }); }); }, Promise.resolve())
+      .then(function () { toast('บันทึกแล้ว ' + n + ' รายการ'); refresh(); }, function (e) { toast('บันทึกได้ ' + n + ' รายการ · ' + e.message, 1); refresh(); }); } });
+}
 ACT.niOff = function (el) { var x = S.v.ni[+el.dataset.i]; ask('ปิดรายการ ' + x.name, 'ปุ่มนี้จะหายจากหน้าขาย บิลที่ขายไปแล้วไม่เปลี่ยน', 'ปิดรายการ', true).then(function (ok) { if (ok) call('itemReview', { code: x.code, disable: true }, { write: true }).then(function () { toast('ปิดแล้ว'); refresh(); }).catch(fail); }); };
 
 /* ---------- เข้า-ออกงานพนักงาน ---------- */
