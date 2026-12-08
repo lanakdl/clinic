@@ -1846,7 +1846,7 @@ function makeCore(store) {
   // ปรับค่ามือ/DF ตั้งต้นหลายรายการทีเดียว (เจ้าของ) — ใช้ตอนเอาค่าที่ผู้จัดการแก้ซ้ำๆ มาตั้งเป็นค่าตั้งต้น · p.dry = ดูก่อน
   // p.changes = [{ code, field, value, branch? }] (branch = ค่าเฉพาะสาขา → แท็บ BranchFees · ได้แค่ staffFee/prepFee) · p.settings = { mjPrepFee: 10 }
   A.feeTune = function (p, u) {
-    var OKF = ['dfPct', 'dfFixed', 'staffFee', 'prepFee', 'scrubFee', 'circFee'], BRF = ['staffFee', 'prepFee'], out = [];
+    var OKF = ['dfPct', 'dfFixed', 'staffFee', 'prepFee', 'scrubFee', 'circFee', 'p_DTCM', 'p_TCPY', 'p_JBCM', 'p_JBMS'], BRF = ['staffFee', 'prepFee'], out = [];
     (p.changes || []).forEach(function (c) { var it = find('Items', 'code', txt(c.code)); if (!it) err('ไม่พบรายการ ' + c.code); var f = String(c.field); if (OKF.indexOf(f) < 0) err('แก้ช่อง ' + f + ' ไม่ได้');
       var v = c.value === '' || c.value == null ? '' : num(c.value), br = txt(c.branch);
       if (br) { if (BRF.indexOf(f) < 0) err(f + ' ตั้งแยกสาขาไม่ได้'); var r = rows('BranchFees').filter(function (x) { return String(x.branch) === br && String(x.item) === String(it.code); })[0];
