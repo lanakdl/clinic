@@ -3285,22 +3285,27 @@ function makeCore(store) {
       edits: rows('PayEdits').filter(function (e) { return e.receipt === py.receipt; }).map(clean) };
   };
   // แก้ช่องทาง/เลขอ้างอิง/แบ่งยอด/วันเวลา ของใบเสร็จที่คีผิดหรือคีตกหล่น · ยอดรวมต้องเท่าเดิม · เก็บประวัติทุกครั้ง
+  // ตรวจ/คำนวณการแก้ช่องทางจ่าย+เวลา (ยอดรวมต้องเท่าเดิม) — ใช้ทั้งตอนขอแก้ และตอนอนุมัติ
+  function payPlan(py, p) {
+    var old = rows('PayLines').filter(function (l) { return l.receipt === py.receipt; }), methods = {}; rows('PayMethods').forEach(function (m) { methods[m.name] = m; });
+    var keep = old.filter(function (l) { return NOEDIT(l.method) || l.method === SALDED; }), oldE = old.filter(function (l) { return !NOEDIT(l.method) && l.method !== SALDED; });
+    var nl = (p.lines || []).map(function (l) { return { method: txt(l.method, 60), amount: r2(num(l.amount)), ref: txt(l.ref, 60) }; }).filter(function (l) { return l.amount > 0; });
+    nl.forEach(function (l) { if (NOEDIT(l.method) || l.method === SALDED) err('แก้รายการวงเงิน/ค้างชำระ/หักเงินเดือนที่นี่ไม่ได้'); if (!methods[l.method]) err('ไม่รู้จักช่องทาง ' + l.method); });
+    var sOld = sum(oldE, function (l) { return l.amount; }), sNew = sum(nl, function (l) { return l.amount; });
+    if (nl.length && Math.abs(sOld - sNew) > 0.009) err('ยอดรวมช่องทางจ่ายต้องเท่าเดิม ' + sOld + ' บาท (ตอนนี้ ' + r2(sNew) + ')');
+    var t = String(p.time || '').replace('T', ' ').slice(0, 16), newT = /^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(t) ? t : String(py.time);
+    if (newT > stamp()) err('ตั้งเวลาเป็นอนาคตไม่ได้');
+    var fmtL = function (ls) { return ls.map(function (l) { return l.method + ' ' + num(l.amount) + (l.ref ? ' (' + l.ref + ')' : ''); }).join(' + '); };
+    var feeOf = function (l) { var fp = num((methods[l.method] || {}).feePct); return fp > 0 ? Math.round(l.amount * fp / (100 + fp)) : 0; };
+    if (nl.length && Math.abs(sum(nl, feeOf) - sum(oldE, function (l) { return num(l.fee); })) > 1) err('การแก้นี้ทำให้ค่าธรรมเนียมช่องทาง (เช่น ShopeePay 6%) เปลี่ยน — ให้ขอยกเลิกบิลแล้วคีใหม่');
+    return { oldE: oldE, nl: nl, newT: newT, before: fmtL(oldE), after: fmtL(nl), feeOf: feeOf, fmtL: fmtL, payChanged: fmtL(oldE) !== fmtL(nl) && nl.length > 0, timeChanged: newT !== String(py.time) };
+  }
   A.payEdit = function (p, u) {
     var py = find('Payments', 'receipt', txt(p.receipt)); if (!py) err('ไม่พบใบเสร็จ'); if (!scopeFn('ALL', u)(py.branch)) err('ไม่มีสิทธิ์');
     var why = txt(p.reason, 200); if (!why) err('ใส่เหตุผลที่แก้');
-    var old = rows('PayLines').filter(function (l) { return l.receipt === py.receipt; }), methods = {}; rows('PayMethods').forEach(function (m) { methods[m.name] = m; });
-    var keep = old.filter(function (l) { return NOEDIT(l.method); }), oldE = old.filter(function (l) { return !NOEDIT(l.method); });
-    var nl = (p.lines || []).map(function (l) { return { method: txt(l.method, 60), amount: r2(num(l.amount)), ref: txt(l.ref, 60) }; }).filter(function (l) { return l.amount > 0; });
-    nl.forEach(function (l) { if (NOEDIT(l.method)) err('แก้รายการวงเงิน/ค้างชำระที่นี่ไม่ได้'); if (!methods[l.method]) err('ไม่รู้จักช่องทาง ' + l.method); });
-    var sOld = sum(oldE, function (l) { return l.amount; }), sNew = sum(nl, function (l) { return l.amount; });
-    if (Math.abs(sOld - sNew) > 0.009) err('ยอดรวมต้องเท่าเดิม ' + sOld + ' บาท (ตอนนี้ ' + r2(sNew) + ')');
-    var t = String(p.time || '').replace('T', ' ').slice(0, 16), newT = /^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(t) ? t : String(py.time);
-    if (newT > stamp()) err('ตั้งเวลาเป็นอนาคตไม่ได้');
-    var fmt = function (ls) { return ls.map(function (l) { return l.method + ' ' + num(l.amount) + (l.ref ? ' (' + l.ref + ')' : ''); }).join(' + '); };
-    var before = fmt(oldE), after = fmt(nl), changed = [];
-    var feeOf = function (l) { var fp = num((methods[l.method] || {}).feePct); return fp > 0 ? Math.round(l.amount * fp / (100 + fp)) : 0; };
-    if (Math.abs(sum(nl, feeOf) - sum(oldE, function (l) { return num(l.fee); })) > 1) err('การแก้นี้ทำให้ค่าธรรมเนียมช่องทาง (เช่น ShopeePay 6%) เปลี่ยน — ให้ยกเลิกบิลแล้วคีใหม่');
-    if (before !== after) {
+    var pl0 = payPlan(py, p), oldE = pl0.oldE, nl = pl0.nl, newT = pl0.newT, feeOf = pl0.feeOf, fmt = pl0.fmtL, before = pl0.before, after = pl0.after, changed = [];
+    if (p.lines && !nl.length) err('ใส่ช่องทางจ่าย');
+    if (p.lines && before !== after) {
       oldE.forEach(function (l) { store.remove('PayLines', l); });
       nl.forEach(function (l) {
         add('PayLines', { receipt: py.receipt, method: l.method, amount: l.amount, fee: feeOf(l), ref: l.ref, branch: py.branch, time: newT, by: oldE[0] ? oldE[0].by : u.name }); });
@@ -3457,7 +3462,12 @@ function makeCore(store) {
   A.saleFixInfo = function (p, u) {
     var py = find('Payments', 'receipt', txt(p.receipt)); if (!py) err('ไม่พบใบเสร็จ'); if (!scopeFn('ALL', u)(py.branch) && py.branch !== u.branch) err('ไม่มีสิทธิ์');
     var st = sfState(py.receipt), pend = rows('SaleFixes').filter(function (x) { return x.receipt === py.receipt && x.status === 'PENDING'; })[0];
-    return { receipt: py.receipt, branch: py.branch, seller: st.seller, admin: st.admin, adminAmt: st.adminAmt, cash: st.cash, pending: pend ? clean(pend) : null,
+    var pls = rows('PayLines').filter(function (l) { return l.receipt === py.receipt; });
+    return { receipt: py.receipt, branch: py.branch, seller: st.seller, admin: st.admin, adminAmt: st.adminAmt, cash: st.cash, pending: pend ? clean(pend) : null, net: num(py.net), time: String(py.time || '').slice(0, 16), voided: String(py.void || ''),
+      pay: pls.filter(function (l) { return !NOEDIT(l.method) && l.method !== SALDED; }).map(function (l) { return { method: String(l.method), amount: num(l.amount), ref: String(l.ref || '') }; }),
+      payFixed: pls.filter(function (l) { return NOEDIT(l.method) || l.method === SALDED; }).map(function (l) { return { method: String(l.method), amount: num(l.amount) }; }),
+      methods: rows('PayMethods').filter(function (m) { return on(m.active === '' ? true : m.active); }).map(function (m) { return String(m.name); }),
+      items: st.os.map(function (o) { return { name: String(o.name), qty: num(o.qty), total: num(o.total) }; }), blockers: voidBlockers(py),
       admins: rows('Staff').filter(function (s) { return on(s.active) && rolesOf(s).indexOf('adminpage') >= 0; }).map(function (s) { return String(s.name); }) };
   };
   A.saleFixAsk = function (p, u) {
@@ -3469,19 +3479,31 @@ function makeCore(store) {
     var b = [], a = [];
     if (nsel !== st.seller) { b.push('ผู้ขาย ' + sfSellerTxt(st.seller)); a.push('ผู้ขาย ' + sfSellerTxt(nsel)); }
     if (nAdm !== st.admin || Math.abs(nAmt - st.adminAmt) > 0.01) { b.push('แอดมิน ' + (st.admin ? st.admin + ' ' + fmt(st.adminAmt) + ' บาท' : '-')); a.push('แอดมิน ' + (nAdm ? nAdm + ' ' + fmt(nAmt) + ' บาท' : '-')); }
+    var sellerCh = nsel !== st.seller, adminCh = a.length > (sellerCh ? 1 : 0), pp = null;
+    if (p.pay || p.time) { pp = payPlan(py, { lines: p.pay || [], time: p.time });
+      if (p.pay && p.pay.length && !pp.nl.length) err('ใส่ช่องทางจ่าย'); if (!(p.pay && p.pay.length)) pp.payChanged = false;
+      if (pp.payChanged) { b.push('จ่าย ' + pp.before); a.push('จ่าย ' + pp.after); }
+      if (pp.timeChanged) { b.push('เวลา ' + String(py.time).slice(0, 16)); a.push('เวลา ' + pp.newT); } }
     if (!a.length) err('ไม่มีอะไรเปลี่ยน');
-    var x = add('SaleFixes', { id: nextId('SF', 'seq_SF', 5), receipt: py.receipt, branch: py.branch, before: b.join(' · '), after: a.join(' · '), data: JSON.stringify({ seller: nsel, admin: nAdm, adminAmt: nAmt, sellerChanged: nsel !== st.seller, adminChanged: a.length > (nsel !== st.seller ? 1 : 0) }),
+    var x = add('SaleFixes', { id: nextId('SF', 'seq_SF', 5), receipt: py.receipt, branch: py.branch, before: b.join(' · '), after: a.join(' · '), data: JSON.stringify({ seller: nsel, admin: nAdm, adminAmt: nAmt, sellerChanged: sellerCh, adminChanged: adminCh,
+        pay: pp && pp.payChanged ? pp.nl : null, time: pp && pp.timeChanged ? pp.newT : '' }),
       reason: why, by: u.name, byCode: u.code, at: stamp(), status: 'PENDING' });
-    var br = find('Branches', 'code', py.branch) || {}, t = '📝 ขอแก้ยอดขาย ' + x.id + '\n' + (br.name || py.branch) + ' · ' + py.receipt + ' (' + fmt(st.cash) + ' บาท)\nโดย ' + u.name + '\nเดิม: ' + x.before + '\nขอแก้: ' + x.after + '\nเหตุผล: ' + why + '\n👉 อนุมัติในระบบ: ' + setting('appUrl', 'https://lanakdl.github.io/clinic/') + '#saleFix';
-    rows('Staff').filter(function (s) { return on(s.active) && s.lineId && rolesOf(s).some(function (r) { return r === 'owner' || r === 'admin'; }); }).forEach(function (s) { NOTIFY.push({ to: String(s.lineId), text: t }); });
+    sfNotify(x, py, st, u, why);
     log(u, 'saleFixAsk', x.id + ' ' + py.receipt + ' · ' + x.after + ' · ' + why); return { id: x.id };
   };
+  function sfNotify(x, py, st, u, why) {
+    var br = find('Branches', 'code', py.branch) || {}, t = '📝 ขอแก้บิล ' + x.id + '\n' + (br.name || py.branch) + ' · ' + py.receipt + ' (' + fmt(num(py.net)) + ' บาท)\nโดย ' + u.name + '\nเดิม: ' + x.before + '\nขอแก้: ' + x.after + '\nเหตุผล: ' + why + '\n👉 อนุมัติในระบบ: ' + setting('appUrl', 'https://lanakdl.github.io/clinic/') + '#saleFix';
+    rows('Staff').filter(function (s) { return on(s.active) && s.lineId && rolesOf(s).some(function (r) { return r === 'owner' || r === 'admin'; }); }).forEach(function (s) { NOTIFY.push({ to: String(s.lineId), text: t }); });
+  }
   A.saleFixList = function (p, u) { var inB = scopeFn('ALL', u); return rows('SaleFixes').filter(function (x) { return (p.all || x.status === 'PENDING') && inB(x.branch); }).map(clean).reverse().slice(0, 100); };
   A.saleFixDecide = function (p, u) {
     var x = find('SaleFixes', 'id', txt(p.id)); if (!x || x.status !== 'PENDING') err('ไม่พบคำขอที่รออนุมัติ'); var note = txt(p.note, 200);
     var py = find('Payments', 'receipt', x.receipt); if (!py || py.void === 'VOID') err('บิลนี้ยกเลิกไปแล้ว');
-    if (p.approve === false) { if (!note) err('ใส่เหตุผลที่ไม่อนุมัติ'); upd('SaleFixes', x, { status: 'REJECTED', decidedBy: u.name, decidedAt: stamp(), note: note }); }
-    else { var d = JSON.parse(x.data || '{}'), st = sfState(x.receipt);
+    var d = JSON.parse(x.data || '{}');
+    if (p.approve === false) { if (!note) err('ใส่เหตุผลที่ไม่อนุมัติ'); if (d.voidBill && py.void === 'REQUESTED') A.voidApprove({ receipt: x.receipt, approve: false, note: note, _fromFix: 1 }, u); upd('SaleFixes', x, { status: 'REJECTED', decidedBy: u.name, decidedAt: stamp(), note: note }); }
+    else if (d.voidBill) { if (py.void !== 'REQUESTED') upd('Payments', py, { void: 'REQUESTED' }); var vr = A.voidApprove({ receipt: x.receipt, approve: true, note: note || ('อนุมัติ ' + x.id), _fromFix: 1 }, u); upd('SaleFixes', x, { status: 'APPROVED', decidedBy: u.name, decidedAt: stamp(), note: note + (vr.beamRefund && vr.beamRefund.length ? ' · ต้องคืนเงินใน Beam: ' + vr.beamRefund.join(', ') : '') }); }
+    else { var st = sfState(x.receipt);
+      if (d.pay || d.time) { var pl = { receipt: x.receipt, reason: 'อนุมัติ ' + x.id + ' · ' + x.reason }; if (d.pay) pl.lines = d.pay; if (d.time) pl.time = d.time; A.payEdit(pl, u); }
       if (d.sellerChanged) applySellers(st.os, d.seller);
       if (d.adminChanged) { st.os.forEach(function (o) { if (num(o.adminShare) || o.adminBy) upd('Orders', o, { adminShare: 0, adminBy: '' }); });
         var cand = st.os.filter(function (o) { return num(o.cashNet) > 0; }), base = sum(cand, function (o) { return num(o.cashNet); }), give = Math.min(num(d.adminAmt), base), acc = 0;
@@ -3497,7 +3519,12 @@ function makeCore(store) {
     if (py.void === 'VOID') err('บิลนี้ยกเลิกไปแล้ว'); if (py.void === 'REQUESTED') err('ขอยกเลิกไปแล้ว รอบัญชีอนุมัติ');
     var why = txt(p.reason, 200); if (!why) err('ใส่เหตุผลที่ขอยกเลิก');
     var bl = voidBlockers(py); if (bl.length) err('ยกเลิกไม่ได้: ' + bl.join(' · '));
-    upd('Payments', py, { void: 'REQUESTED', voidReason: why, voidReqBy: u.name, voidReqAt: stamp() }); log(u, 'voidRequest', py.receipt + ' · ' + why); return true;
+    if (rows('SaleFixes').some(function (x) { return x.receipt === py.receipt && x.status === 'PENDING'; })) err('บิลนี้มีคำขอแก้รออนุมัติอยู่ — รอผลก่อน');
+    upd('Payments', py, { void: 'REQUESTED', voidReason: why, voidReqBy: u.name, voidReqAt: stamp() });
+    var st = sfState(py.receipt), x = add('SaleFixes', { id: nextId('SF', 'seq_SF', 5), receipt: py.receipt, branch: py.branch, before: 'บิลยอด ' + fmt(num(py.net)) + ' บาท', after: 'ยกเลิกทั้งบิล (รายการกลับไปค้างจ่าย ให้หน้าร้านคีใหม่)', data: JSON.stringify({ voidBill: true }),
+      reason: why, by: u.name, byCode: u.code, at: stamp(), status: 'PENDING' });
+    sfNotify(x, py, st, u, why);
+    log(u, 'voidRequest', py.receipt + ' · ' + why); return true;
   };
   A.voidList = function (p, u) {
     var inB = scopeFn('ALL', u);
@@ -3506,7 +3533,9 @@ function makeCore(store) {
   A.voidApprove = function (p, u) {
     var py = find('Payments', 'receipt', txt(p.receipt)); if (!py || py.void !== 'REQUESTED') err('ไม่พบคำขอยกเลิก'); if (!scopeFn('ALL', u)(py.branch)) err('ไม่มีสิทธิ์');
     var rc = py.receipt, note = txt(p.note, 200);
-    if (p.approve === false) { if (!note) err('ใส่เหตุผลที่ไม่อนุมัติ'); upd('Payments', py, { void: '', voidNote: 'ไม่อนุมัติ: ' + note + ' (' + u.name + ')' }); log(u, 'voidReject', rc); return { voided: false }; }
+    var sfx = rows('SaleFixes').filter(function (x) { return x.receipt === rc && x.status === 'PENDING'; })[0];
+    if (p.approve === false) { if (!note) err('ใส่เหตุผลที่ไม่อนุมัติ'); upd('Payments', py, { void: '', voidNote: 'ไม่อนุมัติ: ' + note + ' (' + u.name + ')' }); if (sfx && !p._fromFix) upd('SaleFixes', sfx, { status: 'REJECTED', decidedBy: u.name, decidedAt: stamp(), note: note }); log(u, 'voidReject', rc); return { voided: false }; }
+    if (sfx && !p._fromFix) upd('SaleFixes', sfx, { status: 'APPROVED', decidedBy: u.name, decidedAt: stamp(), note: note });
     var bl = voidBlockers(py); if (bl.length) err('ยกเลิกไม่ได้: ' + bl.join(' · '));
     var pt = find('Patients', 'hn', py.hn), os = rows('Orders').filter(function (o) { return o.receipt === rc; });
     // คืนวงเงิน/ค้างชำระ/ยอดเติม
