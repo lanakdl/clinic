@@ -1864,6 +1864,7 @@ function makeCore(store) {
     if (p.disable) pt.active = false;
     ['dfPct', 'dfFixed', 'staffFee', 'prepFee', 'scrubFee', 'circFee'].forEach(function (k) { if (p[k] !== undefined && p[k] !== '') pt[k] = num(p[k]); });
     if (p.name) pt.name = txt(p.name, 80); if (p.category) pt.category = txt(p.category, 40);
+    ['DTCM', 'TCPY', 'JBCM', 'JBMS'].forEach(function (b) { var v = (p.prices || {})[b]; if (v !== undefined && v !== '') pt['p_' + b] = num(v); });
     upd('Items', x, pt); log(u, 'itemReview', x.code + (p.disable ? ' ปิด' : ' ok')); return { ok: true };
   };
   PERM.itemQuickAdd = FRONTISH.concat(['sales']); PERM.newItems = ['account', 'owner']; PERM.itemReview = ['account', 'owner']; WRITES.itemQuickAdd = 1; WRITES.itemReview = 1;
