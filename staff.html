@@ -2090,8 +2090,7 @@ function makeCore(store) {
     }
     var ar = sum(lines.filter(function (l) { return l.method === AR; }), function (l) { return l.amount; });
     if (ar > 0) {
-      var mg = mgrOk(p.approvePin), arLater = !mg && !!p.arLater;   // ผู้จัดการไม่อยู่: ขายไปก่อน แล้วเจ้าของกดยืนยันใน LINE
-      if (!mg && !arLater) err('ค้างชำระต้องให้ผู้จัดการใส่รหัสอนุมัติ');
+      var mg = has(u, ['owner', 'admin']) ? { code: u.code, name: (u.nick || u.name) + ' (เจ้าของ)' } : null, arLater = !mg;   // ผ่อนกับคลินิก: หน้าร้านตั้งงวดเอง → ส่ง LINE ให้เจ้าของกดอนุมัติทุกเคส (ไม่ต้องใช้รหัสผู้จัดการ)
       if (arLater) mg = { code: 'รออนุมัติ', name: 'รออนุมัติ · ขอโดย ' + (u.nick || u.name) };
       if (ar > net) err('ยอดค้างชำระเกินยอดบิล');
       var arPlan = instPlan(p.arPlan, ar), paidNow = r2(net - ar - wal);
@@ -2209,7 +2208,7 @@ function makeCore(store) {
     return rows('Installments').filter(function (x) { return x.status !== 'PAID' && (all || x.branch === u.branch); }).map(instOut).filter(function (o) { return o.days <= ahead; }).sort(function (a, b) { return a.due < b.due ? -1 : 1; });
   };
   PERM.instList = FRONTISH.concat(['account', 'sales']);
-  // ผ่อนกับคลินิกที่ขายไปก่อน (ผู้จัดการไม่อยู่) → ส่ง LINE ให้เจ้าของ/ผู้จัดการ กดลิงก์เข้าไปยืนยัน
+  // ผ่อนกับคลินิก → ส่ง LINE ให้เจ้าของ/ผู้ดูแลระบบ กดลิงก์เข้าไปยืนยัน
   function arPendingOf(rc) { return rows('Installments').filter(function (x) { return x.receipt === rc && /^รออนุมัติ/.test(String(x.by)); }); }
   function arAsk(rc, v, ar, plan, paidNow, u) {
     var link = String(setting('staffLiffUrl', 'https://liff.line.me/2000282297-7vT5Kavo')) + '?p=ar&rc=' + encodeURIComponent(rc), br = find('Branches', 'code', u.branch);
@@ -2232,7 +2231,7 @@ function makeCore(store) {
     log(u, p.ok ? 'arApprove' : 'arReject', rc + (p.note ? ' · ' + txt(p.note, 200) : ''));
     return { ok: !!p.ok, by: mark };
   };
-  PERM.arInfo = ['owner', 'admin', 'manager']; PERM.arApprove = ['owner', 'admin', 'manager'];
+  PERM.arInfo = ['owner', 'admin']; PERM.arApprove = ['owner', 'admin'];
   A.courseToCredit = function (p, u) {
     var c = find('Courses', 'id', p.id); if (!c) err('ไม่พบคอร์ส');
     if (c.status !== 'ACTIVE') err('คอร์สนี้ไม่ได้ใช้งานอยู่'); if (on(c.buffet)) err('บุฟเฟต์แปลงเป็นวงเงินไม่ได้');

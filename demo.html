@@ -3333,8 +3333,7 @@ function makeCore(store) {
     }
     var ar = sum(lines.filter(function (l) { return l.method === AR; }), function (l) { return l.amount; });
     if (ar > 0) {
-      var mg = mgrOk(p.approvePin), arLater = !mg && !!p.arLater;   // ผู้จัดการไม่อยู่: ขายไปก่อน แล้วเจ้าของกดยืนยันใน LINE
-      if (!mg && !arLater) err('ค้างชำระต้องให้ผู้จัดการใส่รหัสอนุมัติ');
+      var mg = has(u, ['owner', 'admin']) ? { code: u.code, name: (u.nick || u.name) + ' (เจ้าของ)' } : null, arLater = !mg;   // ผ่อนกับคลินิก: หน้าร้านตั้งงวดเอง → ส่ง LINE ให้เจ้าของกดอนุมัติทุกเคส (ไม่ต้องใช้รหัสผู้จัดการ)
       if (arLater) mg = { code: 'รออนุมัติ', name: 'รออนุมัติ · ขอโดย ' + (u.nick || u.name) };
       if (ar > net) err('ยอดค้างชำระเกินยอดบิล');
       var arPlan = instPlan(p.arPlan, ar), paidNow = r2(net - ar - wal);
@@ -3452,7 +3451,7 @@ function makeCore(store) {
     return rows('Installments').filter(function (x) { return x.status !== 'PAID' && (all || x.branch === u.branch); }).map(instOut).filter(function (o) { return o.days <= ahead; }).sort(function (a, b) { return a.due < b.due ? -1 : 1; });
   };
   PERM.instList = FRONTISH.concat(['account', 'sales']);
-  // ผ่อนกับคลินิกที่ขายไปก่อน (ผู้จัดการไม่อยู่) → ส่ง LINE ให้เจ้าของ/ผู้จัดการ กดลิงก์เข้าไปยืนยัน
+  // ผ่อนกับคลินิก → ส่ง LINE ให้เจ้าของ/ผู้ดูแลระบบ กดลิงก์เข้าไปยืนยัน
   function arPendingOf(rc) { return rows('Installments').filter(function (x) { return x.receipt === rc && /^รออนุมัติ/.test(String(x.by)); }); }
   function arAsk(rc, v, ar, plan, paidNow, u) {
     var link = String(setting('staffLiffUrl', 'https://liff.line.me/2000282297-7vT5Kavo')) + '?p=ar&rc=' + encodeURIComponent(rc), br = find('Branches', 'code', u.branch);
@@ -3475,7 +3474,7 @@ function makeCore(store) {
     log(u, p.ok ? 'arApprove' : 'arReject', rc + (p.note ? ' · ' + txt(p.note, 200) : ''));
     return { ok: !!p.ok, by: mark };
   };
-  PERM.arInfo = ['owner', 'admin', 'manager']; PERM.arApprove = ['owner', 'admin', 'manager'];
+  PERM.arInfo = ['owner', 'admin']; PERM.arApprove = ['owner', 'admin'];
   A.courseToCredit = function (p, u) {
     var c = find('Courses', 'id', p.id); if (!c) err('ไม่พบคอร์ส');
     if (c.status !== 'ACTIVE') err('คอร์สนี้ไม่ได้ใช้งานอยู่'); if (on(c.buffet)) err('บุฟเฟต์แปลงเป็นวงเงินไม่ได้');
@@ -6971,7 +6970,7 @@ function payDraw() {
   var sll = P.lines.filter(function (l) { return l.method === S.boot.salded; }).reduce(function (s, l) { return s + nz(l.amount); }, 0);
   var ok = rm <= 0 && (ch <= cash) && (!sll || P.sal) && wl <= Math.max(0, P.bill.wallet) && (!arl || (P.arPin && Math.abs((P.arAmt || 0) - arl) < 0.01)) && P.lines.every(function (l) { var m = S.boot.payMethods.filter(function (x) { return x.name === l.method; })[0]; return isBeamM(l.method) || !m || !refNeeded(m) || !(nz(l.amount) > 0) || l.ref; }) && P.lines.filter(function (l) { return isBeamM(l.method); }).length <= 1 && !(arl && P.lines.some(function (l) { return isBeamM(l.method); }));
   var b = $('#pbtn'); b.disabled = !ok || (net > 0 && !P.lines.length); b.textContent = 'ยืนยันรับเงิน ' + bt(net + fee) + (fee ? ' (รวมค่าธรรมเนียม ' + bt(fee) + ')' : '') + (arl ? ' · ค้าง ' + bt(arl) : '') + (ch > 0 && ok ? ' · ทอน ' + bt(ch) : '');
-  if (arl && (!P.arPin || Math.abs((P.arAmt || 0) - arl) > 0.01)) b.textContent = P.arPin ? 'ยอดค้างเปลี่ยน — กดอนุมัติ/ตั้งงวดใหม่' : 'ค้างชำระต้องให้ผู้จัดการอนุมัติ + ตั้งงวด';
+  if (arl && (!P.arPin || Math.abs((P.arAmt || 0) - arl) > 0.01)) b.textContent = P.arPin ? 'ยอดค้างเปลี่ยน — กดตั้งงวดใหม่' : 'ค้างชำระต้องตั้งงวดผ่อนก่อน';
   if (ch > cash && rm < 0) b.textContent = 'ยอดเกิน — ทอนได้เฉพาะเงินสด';
   if (sll && P.sal && !b.disabled) b.textContent += ' · หักเงินเดือน ' + P.sal.name + ' ' + P.sal.months + ' เดือน';
   var bmL = P.lines.filter(function (l) { return isBeamM(l.method); }); P.beam = bmL.length === 1;
@@ -6986,7 +6985,7 @@ function payLines() {
   var P = S.v.pay;
   $('#pl').innerHTML = P.lines.map(function (l, i) { var m = S.boot.payMethods.filter(function (x) { return x.name === l.method; })[0] || {};
     var bm = isBeamM(l.method);
-    return '<div class="li"><div class="main stack" style="gap:.3rem"><div class="t">' + esc(l.method) + '</div>' + (bm ? '<span class="xs muted">กดยืนยันแล้วแท็บเล็ตจะเปิดหน้าจ่ายของ Beam ให้ลูกค้าเลือก บัตร · พร้อมเพย์ · โมบายแบงก์กิ้ง · วอลเล็ต · ผ่อน · จ่ายเสร็จบิลปิดเอง</span>' : m.needRef ? '<input data-rf="' + i + '" placeholder="' + (refNeeded(m) ? 'เลขอ้างอิง/4 ตัวท้ายบัตร *' : 'เลขอ้างอิง (ถ้ามี)') + '" value="' + esc(l.ref || '') + '" style="min-height:38px">' : '') + (m.feePct ? '<span class="xs muted">+ค่าธรรมเนียม ' + m.feePct + '% เก็บจากลูกค้าเพิ่ม</span>' : '') + (l.method === S.boot.ar ? (P.arPin && P.arPlan && Math.abs((P.arAmt || 0) - nz(l.amount)) < 0.01 ? '<span class="pill ' + (P.arPin === 'LATER' ? 'w">รออนุมัติทาง LINE' : 'g">อนุมัติแล้ว') + ' · ผ่อน ' + (P.arPlan.length + 1) + ' งวด (งวดแรกวันนี้) · งวด 2 ' + esc(thDate(P.arPlan[0].due)) + '</span> <button class="btn sm q" data-arok>แก้งวด</button>' : '<button class="btn sm w" data-arok>ตั้งงวดผ่อน + ผู้จัดการอนุมัติ</button>') : '') + '</div>' +
+    return '<div class="li"><div class="main stack" style="gap:.3rem"><div class="t">' + esc(l.method) + '</div>' + (bm ? '<span class="xs muted">กดยืนยันแล้วแท็บเล็ตจะเปิดหน้าจ่ายของ Beam ให้ลูกค้าเลือก บัตร · พร้อมเพย์ · โมบายแบงก์กิ้ง · วอลเล็ต · ผ่อน · จ่ายเสร็จบิลปิดเอง</span>' : m.needRef ? '<input data-rf="' + i + '" placeholder="' + (refNeeded(m) ? 'เลขอ้างอิง/4 ตัวท้ายบัตร *' : 'เลขอ้างอิง (ถ้ามี)') + '" value="' + esc(l.ref || '') + '" style="min-height:38px">' : '') + (m.feePct ? '<span class="xs muted">+ค่าธรรมเนียม ' + m.feePct + '% เก็บจากลูกค้าเพิ่ม</span>' : '') + (l.method === S.boot.ar ? (P.arPin && P.arPlan && Math.abs((P.arAmt || 0) - nz(l.amount)) < 0.01 ? '<span class="pill ' + 'w">ส่งเจ้าของอนุมัติทาง LINE' + ' · ผ่อน ' + (P.arPlan.length + 1) + ' งวด (งวดแรกวันนี้) · งวด 2 ' + esc(thDate(P.arPlan[0].due)) + '</span> <button class="btn sm q" data-arok>แก้งวด</button>' : '<button class="btn sm w" data-arok>ตั้งงวดผ่อน (เจ้าของอนุมัติทาง LINE)</button>') : '') + '</div>' +
       '<input data-am="' + i + '" type="number" inputmode="decimal" value="' + l.amount + '" style="width:120px" aria-label="จำนวนเงิน"' + (l.paid ? ' disabled' : '') + '>' + (l.paid ? '' : '<button class="btn q sm" data-x="' + i + '" aria-label="ลบ">✕</button>') + '</div>'; }).join('');
   payDraw();
 }
@@ -7023,9 +7022,8 @@ SCR.pay.after = function () {
     if (e.target.closest('[data-arok]')) { var arAmt = P.lines.filter(function (l) { return l.method === S.boot.ar; }).reduce(function (s, l) { return s + nz(l.amount); }, 0); if (!(arAmt > 0)) return toast('ใส่ยอดค้างชำระก่อน', 1);
       var first = P.lines.filter(function (l) { return l.method !== S.boot.ar && l.method !== S.boot.wallet; }).reduce(function (s, l) { return s + nz(l.amount); }, 0);
       if (!(first > 0)) return dialog({ title: 'ต้องจ่ายงวดแรกวันนี้ก่อน', ok: false, cancel: 'เข้าใจแล้ว', body: '<p>ผ่อนกับคลินิก ลูกค้าต้องจ่าย<b>งวดแรกวันนี้</b></p><ol class="small"><li>กดช่องทางที่ลูกค้าจ่ายวันนี้ (เงินสด / QR / บัตร) แล้วใส่ยอดงวดแรก</li><li>แก้ยอด “ค้างชำระ” ให้เหลือเฉพาะส่วนที่ผ่อน</li><li>กด “ตั้งงวดผ่อน” อีกครั้ง</li></ol><p class="xs muted">เช่น บิล 6,000 ผ่อน 3 งวด → เงินสด 2,000 (งวด 1) + ค้างชำระ 4,000 (งวด 2–3)</p>' });
-      return dialog({ title: 'ผ่อนกับคลินิก · ' + bt(arAmt), ok: 'อนุมัติ', wide: true, body: '<p class="small muted">ลูกค้าทำก่อนแล้วผ่อนจ่ายภายหลัง · ลงวันที่ต้องจ่ายแต่ละงวด ระบบเตือนที่หน้า “เก็บเงิน / ค้างจ่าย” เมื่อใกล้ถึงกำหนด</p>' +
-        '<label>รหัสผู้จัดการ (อนุมัติ) *<input id="mp" type="password" inputmode="numeric" autocomplete="off" placeholder="ผู้จัดการ / Owner ใส่รหัส"></label>' +
-        '<label class="chk"><input type="checkbox" id="arlater"> ผู้จัดการไม่อยู่ — ขายไปก่อน แล้วส่งให้เจ้าของกดยืนยันใน LINE</label>' +
+      return dialog({ title: 'ผ่อนกับคลินิก · ' + bt(arAmt), ok: 'ตั้งงวด', wide: true, body: '<p class="small muted">ลูกค้าทำก่อนแล้วผ่อนจ่ายภายหลัง · ลงวันที่ต้องจ่ายแต่ละงวด ระบบเตือนที่หน้า “เก็บเงิน / ค้างจ่าย” เมื่อใกล้ถึงกำหนด</p>' +
+        '<div class="note small">กดรับเงินแล้ว ระบบส่งตารางงวดไปให้<b>เจ้าของกดอนุมัติใน LINE</b> — ไม่ต้องใช้รหัสผู้จัดการ</div>' +
         '<div class="g2"><label>ผ่อนทั้งหมด (รวมงวดแรกวันนี้)<select id="arn">' + [2, 3, 4, 5, 6, 8, 10, 12].map(function (n) { return '<option value="' + (n - 1) + '"' + (n === 3 ? ' selected' : '') + '>' + n + ' งวด</option>'; }).join('') + '</select></label><label>งวดที่ 2 จ่ายวันที่<input id="ard" type="date" min="' + today() + '" value="' + addDays(today(), 30) + '"></label></div>' +
         '<div class="tbl"><table><thead><tr><th>งวด</th><th>วันที่ต้องจ่าย</th><th class="n">ยอด (บาท)</th></tr></thead><tbody><tr style="background:var(--good-soft)"><td>1</td><td><b>วันนี้</b> · จ่ายแล้วในบิลนี้</td><td class="n b">' + fm(first) + '</td></tr></tbody><tbody id="arrows"></tbody><tfoot><tr><td colspan="2" class="b">รวมที่ผ่อน (งวด 2 เป็นต้นไป)</td><td class="n b" id="arsum"></td></tr></tfoot></table></div><p class="xs muted">แก้วันที่/ยอดแต่ละงวดได้ · ยอดรวมงวด 2 ขึ้นไปต้องเท่ากับยอดค้าง ' + bt(arAmt) + '</p>',
         mount: function (bx) { var n = bx.querySelector('#arn'), d0 = bx.querySelector('#ard'), tb = bx.querySelector('#arrows');
@@ -7035,7 +7033,7 @@ SCR.pay.after = function () {
           n.onchange = build; d0.onchange = build; tb.oninput = tot; build(); },
         onOk: function (bx) { var plan = $$('[data-id]', bx).map(function (i, k) { return { due: i.value, amount: nz(bx.querySelector('[data-ia="' + k + '"]').value) }; });
           if (plan.some(function (x) { return !x.due; })) throw new Error('ใส่วันที่ทุกงวด'); var t = plan.reduce(function (s, x) { return s + x.amount; }, 0); if (Math.abs(t - arAmt) > 0.01) throw new Error('ยอดรวมทุกงวด ' + bt(t) + ' ไม่เท่ากับยอดค้าง ' + bt(arAmt));
-          P.arPin = bx.querySelector('#arlater').checked ? 'LATER' : need(bx.querySelector('#mp').value.trim(), 'ใส่รหัสผู้จัดการ หรือติ๊ก "ผู้จัดการไม่อยู่"'); P.arPlan = plan; P.arAmt = arAmt; payLines(); } }); }
+          P.arPin = 'LATER'; P.arPlan = plan; P.arAmt = arAmt; payLines(); } }); }
     var b = e.target.closest('[data-x]'); if (!b) return; if (P.lines[+b.dataset.x] && P.lines[+b.dataset.x].method === S.boot.salded) P.sal = null; P.lines.splice(+b.dataset.x, 1); payLines(); };
   var unp = P.bill.orders.filter(function (o) { return !o.receipt; });
   if (P.bill.wallet > 0 && !P.lines.length && !unp.some(function (o) { return o.type === 'wallet'; })) { var wa = Math.min(P.bill.wallet, payNet()); if (wa > 0) { P.lines.push({ method: S.boot.wallet, amount: Math.round(wa * 100) / 100, ref: '' }); toast('หักมัดจำ/วงเงินของลูกค้า ' + bt(wa) + ' ให้แล้ว — ค่าคอมคิดเฉพาะส่วนที่จ่ายเพิ่ม'); } }
