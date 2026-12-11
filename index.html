@@ -5865,6 +5865,8 @@ function go(name, arg, replace) {
   show();
 }
 // ลิงก์ ?chat = โหมดตอบแชทอย่างเดียว (แอดมินทำงานที่บ้าน) — หน้าแรกคือหน้าแชท
+// ลิงก์จาก LINE (liff.line.me/…?p=work / ?p=ar&rc=…) ที่เปิดมาเจอหน้าระบบหลัก → ส่งต่อไปแอพพนักงานใน LINE (staff.html)
+(function () { var q = location.search; if (!/staff\.html$/.test(location.pathname) && (/[?&]liff\.state=/.test(q) || /[?&]p=(ar|work|off|clock|pay|me)\b/.test(q))) location.replace(location.pathname.replace(/[^/]*$/, '') + 'staff.html' + q + location.hash); })();
 var CHAT_ONLY = /(^|[?&#])chat\b/.test(location.search + '&' + location.hash.slice(1));
 function chatLink() { return location.origin + location.pathname.replace(/[^/]*$/, '') + 'index.html?chat'; }
 function back() { S.cur = S.stack.pop() || { name: CHAT_ONLY ? 'chat' : 'home' }; show(); }
