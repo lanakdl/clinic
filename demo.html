@@ -1996,6 +1996,7 @@ function makeCore(store) {
     var photo = ''; if (kind === 'ลาป่วย') { if (!p.photo) err('ลาป่วยต้องแนบรูปใบรับรองแพทย์'); photo = store.savePhoto('SICK_' + u.code + '_' + ds[0], p.photo); }
     var out = ds.map(function (d) { return offOut(add('DayOffs', { id: nextId('OF', 'seq_OF', 6), staff: u.code, name: String(st.nick || st.name || u.name), branch: String(st.branch || u.branch), date: d, kind: kind, status: 'PENDING', reason: reason,
       created: stamp(), mgrBy: mgrSelf ? '— (ผู้จัดการขอเอง)' : '', mgrAt: '', admBy: '', admAt: '', note: '', tFrom: tFrom, tTo: tTo, hours: hours || '', photo: photo })); });
+    offAsk(kind, st, u, ds, reason, hours ? tFrom + '–' + tTo + ' (' + hours + ' ชม.)' : '');
     log(u, 'leaveBook', kind + ' ' + ds.join(' ') + (hours ? ' ' + hours + 'ชม.' : '')); return { saved: out, leave: leaveInfo(u.code) };
   };
   A.leavePhoto = function (p, u) { var x = find('DayOffs', 'id', txt(p.id)); if (!x || !x.photo) err('ไม่มีรูป'); if (String(x.staff) !== u.code && !roleIn(u, ['manager', 'admin', 'owner', 'account'])) err('ไม่มีสิทธิ์'); log(u, 'viewSickCert', x.id); return store.getPhoto(x.photo); };
@@ -2078,6 +2079,7 @@ function makeCore(store) {
       out.push(offOut(add('DayOffs', { id: nextId('OF', 'seq_OF', 6), staff: u.code, name: String(st.nick || st.name || u.name), branch: String(st.branch || u.branch), date: d, kind: 'พักร้อน', status: 'PENDING',
         reason: (reason || 'ขอใช้พักร้อน') + (cl.length ? ' · (ตรงกับ ' + cl.join(', ') + ')' : ''), created: stamp(), mgrBy: mgrSelf ? '— (ผู้จัดการขอเอง)' : '', mgrAt: '', admBy: '', admAt: '', note: '' }))); });
     Object.keys(byY).forEach(function (y) { vacSync(u.code, y); });
+    offAsk('พักร้อน', find('Staff', 'code', u.code) || {}, u, ds, txt(p.reason, 200), '');
     log(u, 'vacBook', ds.join(' ')); return { saved: out, vac: vacInfo(u.code, t.slice(0, 4)) };
   };
   PERM.vacBook = ALL; WRITES.vacBook = 1;
@@ -2105,8 +2107,10 @@ function makeCore(store) {
       out.push(offOut(add('DayOffs', { id: nextId('OF', 'seq_OF', 6), staff: u.code, name: String(st.nick || st.name || u.name), branch: String(st.branch || u.branch), date: x.date, kind: req ? 'คำขอ' : 'ลงเอง', status: req ? 'PENDING' : 'OK',
         reason: req ? reason + ' · (' + x.why.join(', ') + ')' : '', created: stamp(), mgrBy: req && mgrSelf ? '— (ผู้จัดการขอเอง)' : '', mgrAt: '', admBy: '', admAt: '', note: '' })));
     });
+    if (need.length) offAsk('วันหยุด (นอกเงื่อนไข)', st, u, need.map(function (x) { return x.date; }), reason, '· ' + uniqWhy(need));
     log(u, 'offBook', ds.join(' ') + (need.length ? ' (ขอ ' + need.length + ')' : '')); return { saved: out, need: [] };
   };
+  function uniqWhy(need) { var w = []; need.forEach(function (x) { x.why.forEach(function (y) { if (w.indexOf(y) < 0) w.push(y); }); }); return w.join(', '); }
   function thD(d) { return +d.slice(8, 10) + '/' + +d.slice(5, 7); }
   A.offCancel = function (p, u) {
     var x = find('DayOffs', 'id', txt(p.id)); if (!x || String(x.staff) !== u.code) err('ไม่พบวันหยุดของคุณ');
@@ -4737,6 +4741,34 @@ function makeCore(store) {
     var br = find('Branches', 'code', py.branch) || {}, t = '📝 ขอแก้บิล ' + x.id + '\n' + (br.name || py.branch) + ' · ' + py.receipt + ' (' + fmt(num(py.net)) + ' บาท)\nโดย ' + u.name + '\nเดิม: ' + x.before + '\nขอแก้: ' + x.after + '\nเหตุผล: ' + why + '\n👉 อนุมัติในระบบ: ' + setting('appUrl', 'https://lanakdl.github.io/clinic/') + '#saleFix';
     rows('Staff').filter(function (s) { return on(s.active) && s.lineId && rolesOf(s).some(function (r) { return r === 'owner' || r === 'admin'; }); }).forEach(function (s) { NOTIFY.push({ to: String(s.lineId), text: t }); });
   }
+  // ---- แจ้งผู้ดูแลทุกคน (owner + ผู้ดูแลระบบ) ทาง LINE: คำขอที่ต้องกดอนุมัติ + สรุปงานค้างทุกเช้า ----
+  function adminRecips() { return rows('Staff').filter(function (s) { return on(s.active) && s.lineId && rolesOf(s).some(function (r) { return r === 'owner' || r === 'admin'; }); }); }
+  function adminNotify(t) { adminRecips().forEach(function (s) { NOTIFY.push({ to: String(s.lineId), text: t }); }); }
+  function liffLink(q) { return String(setting('staffLiffUrl', 'https://liff.line.me/2000282297-7vT5Kavo')) + q; }
+  function appLink() { return String(setting('appUrl', 'https://lanakdl.github.io/clinic/')); }
+  function brName(c) { var b = find('Branches', 'code', c); return b ? String(b.name) : String(c || ''); }
+  function offAsk(kind, st, u, dates, reason, extra) {
+    adminNotify('🗓 ขอ' + kind + ' · ' + String(st.nick || st.name || u.name) + ' (' + brName(st.branch || u.branch) + ')\n' + dates.map(thD).join(', ') + (extra ? ' ' + extra : '') + (reason ? '\nเหตุผล: ' + reason : '') + '\n👉 กดอนุมัติใน LINE (เมนู งานของฉัน): ' + liffLink('?p=work'));
+  }
+  function pendingDigest() {
+    var L = [], uniq = function (a) { return a.filter(function (x, i) { return a.indexOf(x) === i; }); };
+    var offs = rows('DayOffs').filter(function (x) { return x.status === 'PENDING'; }), ots = rows('OTs').filter(function (x) { return x.status === 'PENDING'; });
+    if (offs.length || ots.length) {
+      if (offs.length) L.push('🗓 วันหยุด/ลา ' + offs.length + ' รายการ · ' + uniq(offs.map(function (x) { return String(x.name); })).slice(0, 6).join(', '));
+      if (ots.length) L.push('⏰ OT ' + ots.length + ' รายการ · ' + uniq(ots.map(function (x) { return String(x.name); })).slice(0, 6).join(', '));
+      L.push('   👉 กดใน LINE: ' + liffLink('?p=work'));
+    }
+    var ars = uniq(rows('Installments').filter(function (x) { return /^รออนุมัติ/.test(String(x.by)); }).map(function (x) { return String(x.receipt); }));
+    if (ars.length) { L.push('🟡 ผ่อนกับคลินิก ' + ars.length + ' บิล'); ars.slice(0, 5).forEach(function (rc) { L.push('   ' + rc + ' 👉 ' + liffLink('?p=ar&rc=' + encodeURIComponent(rc))); }); }
+    var web = [], cts = rows('Counts').filter(function (c) { return c.status === 'PENDING'; }), sfs = rows('SaleFixes').filter(function (x) { return x.status === 'PENDING'; }), rqs = rows('Reqs').filter(function (r) { return r.status === 'PENDING'; });
+    if (sfs.length) web.push('📝 ขอแก้/ยกเลิกบิล ' + sfs.length + ' รายการ');
+    if (cts.length) web.push('📦 ผลนับสต้อกไม่ตรง ' + cts.length + ' รอบ · ' + uniq(cts.map(function (c) { return String(c.branch); })).join(', ') + ' · ส่วนต่างรวม ' + fmt(sum(cts, function (c) { return num(c.diffValue); })) + ' บาท');
+    if (rqs.length) web.push('🚚 ใบเบิกของรอคลังกลางส่ง ' + rqs.length + ' ใบ · ' + uniq(rqs.map(function (r) { return String(r.branch); })).join(', '));
+    if (web.length) L = L.concat(web).concat(['   👉 อนุมัติในระบบ: ' + appLink()]);
+    if (!L.length) return [];
+    var t = '📋 งานค้างรออนุมัติ · ' + thD(today()) + '\n\n' + L.join('\n');
+    return adminRecips().map(function (s) { return { to: String(s.lineId), text: t }; });
+  }
   A.saleFixList = function (p, u) { var inB = scopeFn('ALL', u); return rows('SaleFixes').filter(function (x) { return (p.all || x.status === 'PENDING') && inB(x.branch); }).map(clean).reverse().slice(0, 100); };
   A.saleFixDecide = function (p, u) {
     var x = find('SaleFixes', 'id', txt(p.id)); if (!x || x.status !== 'PENDING') err('ไม่พบคำขอที่รออนุมัติ'); var note = txt(p.note, 200);
@@ -4975,6 +5007,7 @@ function makeCore(store) {
       return { id: c.id, diffValue: r2(dv), diffs: out, pending: false, base: true };
     }
     upd('Counts', c, { diffValue: r2(dv), status: out.length ? 'PENDING' : 'OK' }); log(u, 'countSubmit', c.id + ' ' + r2(dv));
+    if (out.length) adminNotify('📦 ผลนับสต้อกไม่ตรง · ' + brName(u.branch) + ' ' + c.id + '\nนับโดย ' + u.name + '\n' + out.slice(0, 10).map(function (x) { return '• ' + x.name + ' ' + (x.diff > 0 ? '+' : '') + x.diff + (x.value ? ' (' + fmt(x.value) + ' บาท)' : ''); }).join('\n') + (out.length > 10 ? '\n…อีก ' + (out.length - 10) + ' รายการ' : '') + '\nส่วนต่างรวม ' + fmt(r2(dv)) + ' บาท\n👉 อนุมัติในระบบ (เมนู อนุมัติผลนับสต้อก): ' + appLink());
     return { id: c.id, diffValue: r2(dv), diffs: out, pending: out.length > 0 };
   };
   // ผลนับที่ไม่ตรง: สต้อกยังไม่ถูกปรับจนกว่าบัญชีจะอนุมัติ (กันพนักงานปรับยอดเอง)
@@ -5224,7 +5257,7 @@ function makeCore(store) {
   };
   PERM.countPreview = ['manager'];
 
-  return { saleDigestMsgs: saleDigestMsgs, saleSince: saleSince, takeNotify: takeNotify, saleDailyMsgs: saleDailyMsgs, api: api, login: login, branches: branchesPublic, schema: SCHEMA, version: CORE_VERSION, parseIdCard: parseIdCard, idValid: idValid, _A: A, lineLogin: lineLogin, lineBind: lineBind, receiptPreview: function (rc) { return receiptHtml(receiptData(rc)); }, beamHook: beamHook, chatHook: chatHook, adsExport: adsExport, countRemind: countRemind, offAutoFill: offAutoFill };
+  return { saleDigestMsgs: saleDigestMsgs, saleSince: saleSince, takeNotify: takeNotify, saleDailyMsgs: saleDailyMsgs, api: api, login: login, branches: branchesPublic, schema: SCHEMA, version: CORE_VERSION, parseIdCard: parseIdCard, idValid: idValid, _A: A, lineLogin: lineLogin, lineBind: lineBind, receiptPreview: function (rc) { return receiptHtml(receiptData(rc)); }, beamHook: beamHook, chatHook: chatHook, adsExport: adsExport, countRemind: countRemind, offAutoFill: offAutoFill, pendingDigest: pendingDigest };
 }
 
 /* ---------- อ่านบัตรประชาชน (ข้อความจาก OCR) ---------- */
