@@ -3478,7 +3478,13 @@ function makeCore(store) {
     log(u, p.ok ? 'arApprove' : 'arReject', rc + (p.note ? ' · ' + txt(p.note, 200) : ''));
     return { ok: !!p.ok, by: mark };
   };
-  PERM.arInfo = ['owner', 'admin']; PERM.arApprove = ['owner', 'admin'];
+  // รายการบิลผ่อนที่รออนุมัติทั้งหมด (หน้าแรก + แท็บงานของฉันใน LINE)
+  A.arPendingList = function (p, u) {
+    var rcs = []; rows('Installments').forEach(function (x) { if (/^รออนุมัติ/.test(String(x.by)) && rcs.indexOf(String(x.receipt)) < 0) rcs.push(String(x.receipt)); });
+    return rcs.map(function (rc) { var c = saleCard(rc) || {}, ps = arPendingOf(rc).map(instOut).sort(function (a, b) { return num(a.no) - num(b.no); });
+      return { receipt: rc, branch: c.branchName || '', hn: c.hn || '', name: c.name || '', items: (c.items || []).map(function (i) { return i.name; }).slice(0, 4), net: c.net || 0, cash: c.cash || 0, ar: c.ar || 0, by: c.by || '', inst: ps.map(function (x) { return { no: x.no, of: x.of, due: x.due, amount: x.amount }; }) }; });
+  };
+  PERM.arInfo = ['owner', 'admin']; PERM.arApprove = ['owner', 'admin']; PERM.arPendingList = ['owner', 'admin'];
   A.courseToCredit = function (p, u) {
     var c = find('Courses', 'id', p.id); if (!c) err('ไม่พบคอร์ส');
     if (c.status !== 'ACTIVE') err('คอร์สนี้ไม่ได้ใช้งานอยู่'); if (on(c.buffet)) err('บุฟเฟต์แปลงเป็นวงเงินไม่ได้');
@@ -5243,6 +5249,7 @@ function makeCore(store) {
       voidsPending: has(u, ['account']) ? rows('Payments').filter(function (x) { return x.void === 'REQUESTED'; }).length : 0,
       usageNew: has(u, ['account']) ? rows('UsageFlags').filter(function (f) { return f.status === 'NEW'; }).length : 0,
       saleFixes: has(u, ['owner', 'admin']) ? rows('SaleFixes').filter(function (x) { return x.status === 'PENDING'; }).length : 0,
+      arPending: has(u, ['owner', 'admin']) ? rows('Installments').filter(function (x) { return /^รออนุมัติ/.test(String(x.by)); }).map(function (x) { return String(x.receipt); }).filter(function (r, i, a) { return a.indexOf(r) === i; }).length : 0,
       newItems: has(u, ['account', 'owner']) ? rows('Items').filter(function (x) { return x.addedBy && !on(x.reviewed) && on(x.active === '' ? true : x.active); }).length : 0,
       countsPending: has(u, ['account']) ? rows('Counts').filter(function (c) { return c.status === 'PENDING'; }).length : 0,
       vialsExpired: rows('OpenVials').filter(function (v) { return v.branch === u.branch && v.status === 'OPEN' && v.expireAt && String(v.expireAt) < stamp(); }).length,
@@ -6012,6 +6019,7 @@ SCR.home.after = function () {
     var al = [];
     if (stk && has(['manager']) && s.countDue) al.push('<div class="note w row"><span class="sp">ถึงรอบนับสต้อกประจำสัปดาห์แล้ว</span><button class="btn sm w" data-go="stock" data-arg="count">นับสต้อก</button></div>');
     var stk = S.user.stock;
+    if (s.arPending) al.push('<div class="note w row"><span class="sp">🟡 ผ่อนกับคลินิก รออนุมัติ ' + s.arPending + ' บิล</span><button class="btn sm p" data-a="arPend">ตรวจ/อนุมัติ</button></div>');
     if (s.saleFixes) al.push('<div class="note w row"><span class="sp">📝 คำขอแก้บิล ' + s.saleFixes + ' รายการ รออนุมัติ</span><button class="btn sm p" data-go="saleFixes">ตรวจ</button></div>');
     if (s.newItems) al.push('<div class="note row"><span class="sp">หน้าร้านเพิ่มรายการขายใหม่ ' + s.newItems + ' รายการ — ตรวจ DF/ค่ามือ</span><button class="btn sm" data-go="newItems">ตรวจ</button></div>');
     if (s.voidsPending) al.push('<div class="note w row"><span class="sp">หน้าร้านขอยกเลิกบิล ' + s.voidsPending + ' ใบ</span><button class="btn sm w" data-go="voids">ตรวจ/อนุมัติ</button></div>');
@@ -6039,6 +6047,28 @@ function settingsDlg() {
 }
 
 /* ---------- ตัวจัดการคลิก ---------- */
+
+// ---- ผ่อนกับคลินิกรออนุมัติ: การ์ดต่อบิล + ปุ่มอนุมัติ/ไม่อนุมัติ (ใช้ทั้งหน้าแรกและ LINE) ----
+function arPendCards(list) {
+  return list.map(function (x) {
+    return '<div class="card flat stack" style="gap:.25rem" data-arc="' + esc(x.receipt) + '"><div><b>' + esc(x.branch) + '</b> · <span class="small">' + esc(x.receipt) + '</span></div>' +
+      '<div class="small">' + esc(x.hn + ' ' + x.name) + '</div>' + (x.items.length ? '<div class="xs muted">' + esc(x.items.join(', ')) + '</div>' : '') +
+      '<div class="small">รวม ' + bt(x.net) + ' · จ่ายวันนี้ ' + bt(x.cash) + ' · ค้าง <b>' + bt(x.ar) + '</b></div>' +
+      '<div class="xs muted">' + x.inst.map(function (i) { return 'งวด ' + i.no + '/' + i.of + ' ' + esc(thDate(i.due)) + ' · ' + fm(i.amount); }).join('<br>') + (x.by ? '<br>รับเงินโดย ' + esc(x.by) : '') + '</div>' +
+      '<div class="row" style="gap:.4rem;justify-content:flex-end;flex-wrap:wrap"><button class="btn sm d" data-arn="' + esc(x.receipt) + '">ไม่อนุมัติ</button><button class="btn sm g" data-ary="' + esc(x.receipt) + '">อนุมัติ</button></div></div>';
+  }).join('') || '<div class="empty">ไม่มีบิลผ่อนรออนุมัติ</div>';
+}
+function arPendClick(e) {
+  var b = e.target.closest && e.target.closest('[data-ary],[data-arn]'); if (!b || b.disabled) return false;
+  var rc = b.dataset.ary || b.dataset.arn, ok = b.dataset.ary ? 1 : 0;
+  if (!ok && b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'แตะอีกครั้ง = ไม่อนุมัติ'; return true; }
+  b.disabled = true;
+  call('arApprove', { receipt: rc, ok: ok }, { write: true }).then(function () {
+    var c = b.closest('[data-arc]'); if (c) c.innerHTML = '<div class="small"><b>' + esc(rc) + '</b> · ' + (ok ? '✅ อนุมัติแล้ว' : '❌ ไม่อนุมัติ — ให้หน้าร้านตามเก็บเงิน') + '</div>';
+    toast(ok ? 'อนุมัติแล้ว' : 'บันทึกว่าไม่อนุมัติแล้ว');
+  }).catch(function (e2) { b.disabled = false; fail(e2); });
+  return true;
+}
 var ACT = {
   theme: function (el) { var d = document.documentElement.getAttribute('data-theme') === 'dark'; themeSet(d ? 'light' : 'dark'); el.textContent = d ? '🌙' : '☀️'; },
   logout: function () { ask('ออกจากระบบ?', 'แท็บเล็ตจะกลับไปหน้าใส่รหัส', 'ออกจากระบบ').then(function (ok) { if (ok) logout(); }); },
@@ -9309,6 +9339,11 @@ ACT.feeFix = function (el) {
 };
 
 /* ---------- Owner: จัดการรายการของ ---------- */
+ACT.arPend = function () {
+  call('arPendingList', {}, { spin: true }).then(function (list) {
+    dialog({ title: 'ผ่อนกับคลินิก รออนุมัติ ' + list.length + ' บิล', wide: true, ok: false, cancel: 'ปิด', body: arPendCards(list), mount: function (box) { box.addEventListener('click', arPendClick); } }).then(refresh);
+  }).catch(fail);
+};
 ACT.smNoPack = function () { var q = $('#smq'); if (!q) return; q.value = 'ยังไม่ตั้งขวด'; $('#sml').innerHTML = smRows(S.v.sm.items, q.value); q.focus(); };
 function smRows(items, q) {
   q = String(q || '').toLowerCase().replace(/\s+/g, '');
