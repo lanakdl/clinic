@@ -1660,11 +1660,11 @@ var SCHEMA = {
                ['shiftIn','เวลาเข้างาน'],['shiftOut','เวลาออกงาน'],['dayOff','วันหยุดประจำ'],['commPct','ค่าคอม %','n'],['salary','เงินเดือน (บาท/เดือน)','n'],['hourly','ค่าชั่วโมง (บาท/ชม. · แพทย์ว่าง=700)','n'],['sso','ประกันสังคม (บาท/เดือน)','n'],['vacDays','พักร้อน (วัน/ปี)','n'],['partTime','แพทย์ Part-time (ไม่ยุ่งสต้อก)','b'],['active','ใช้งาน','b'],['sign','ลายเซ็น (Drive)'],
                ['lineId','LINE (ผูกแล้ว — ลบเพื่อผูกใหม่)'],['lineName','ชื่อ LINE'],['lineAt','ผูก LINE เมื่อ','t'],['chatBrands','ดูแชทแบรนด์ (เลิกใช้)'],['chatPages','ตอบแชทเพจ (ตั้งในแอพ)']],
   Items:      [['code','รหัสรายการ'],['name','ชื่อรายการ'],['category','หมวด'],['type','ประเภท'],['performer','ผู้ทำ'],
-               ['p_DTCM','ราคา Dr.tan เชียงใหม่'],['p_TCPY','ราคา Tan พัทยา'],['p_JBCM','ราคา Jungbin เชียงใหม่'],['p_JBMS','ราคา Jungbin แม่สอด'],
+               ['p_DTCM','ราคา Dr.tan เชียงใหม่'],['p_TCPY','ราคา Tan พัทยา'],['p_JBCM','ราคา Jungbin เชียงใหม่'],['p_JBMS','ราคา Jungbin แม่สอด'],['p_TCST','ราคา Tan สุทธิสาร'],
                ['dfPct','DF แพทย์ %','n'],['dfFixed','DF แพทย์ บาท/ครั้ง (แทน %)','n'],['staffFee','ค่ามือพนักงาน (บาท/ครั้ง)','n'],['prepFee','ค่ามือตอนเตรียมให้หมอ (บาท/ครั้ง)','n'],['scrubFee','ค่ามือ Scrub (บาท/เคส)','n'],['circFee','ค่ามือ Circulating (บาท/เคส)','n'],['sessions','จำนวนครั้ง (คอร์ส)','n'],['validDays','อายุคอร์ส (วัน)','n'],
                ['minutes','ใช้เวลา (นาที)','n'],['numb','ทายาชา (นาที)','n'],['roomType','ห้องที่ใช้'],['noConsult','ไม่ต้องพบแพทย์ก่อน (ลูกค้าใหม่คุยเซลแล้วทำเลย)'],['unit','หน่วยขาย (แบ่งขาย เช่น U, mg, cc)'],['presets','ปุ่มจำนวนลัด (เช่น 10,20,50)'],['note','หมายเหตุ'],['active','ใช้งาน','b'],['addedBy','เพิ่มจากหน้าร้านโดย'],['addedAt','เพิ่มเมื่อ','t'],['reviewed','บัญชีตรวจแล้ว'],['feeNext','ค่ามือหน่วยถัดไป (เช่น Filler cc ที่ 2 ขึ้นไป)','n'],['feeGroup','กลุ่มเคสผ่าตัด (หลัก+ออฟชั่น)'],['tierAt','ขั้นราคาเคส (รวมออฟชั่น)','n'],['scrubHi','Scrub เมื่อเกินขั้น','n'],['circHi','Circ เมื่อเกินขั้น','n'],['dfHiAt','DF ขั้นสูงเมื่อจำนวนถึง','n'],['dfHi','DF ขั้นสูง %','n'],['feeTiers','ค่ามือตามจำนวน (เช่น 1:30,3:60)'],['staffPrice','ราคาพนักงาน','n'],['staffFree','สวัสดิการฟรีได้ (ใช่/ไม่)']],
   CourseItems:[['course','รหัสคอร์ส'],['courseName','ชื่อคอร์ส'],['item','รหัสรายการที่ใช้ได้'],['itemName','ชื่อรายการ'],['sessions','จำนวนครั้ง','n']],
-  Promos:     [['code','รหัสโปร'],['name','ชื่อโปร'],['p_DTCM','ราคา Dr.tan เชียงใหม่'],['p_TCPY','ราคา Tan พัทยา'],['p_JBCM','ราคา Jungbin เชียงใหม่'],['p_JBMS','ราคา Jungbin แม่สอด'],
+  Promos:     [['code','รหัสโปร'],['name','ชื่อโปร'],['p_DTCM','ราคา Dr.tan เชียงใหม่'],['p_TCPY','ราคา Tan พัทยา'],['p_JBCM','ราคา Jungbin เชียงใหม่'],['p_JBMS','ราคา Jungbin แม่สอด'],['p_TCST','ราคา Tan สุทธิสาร'],
                ['start','วันเริ่ม'],['end','วันหมด'],['part','รายการในชุด'],['item','รหัสรายการ'],['qty','จำนวน','n'],['fullPrice','ราคาเต็ม','n'],['free','ของแถม'],['choice','ตัวเลือก'],['buffetDF','บุฟเฟต์ DF บาท/ครั้ง','n']],
   BOM:        [['item','รหัสรายการ'],['stock','รหัสของ'],['qty','จำนวนต่อครั้ง','n']],
   SaleFixes:  [['id','เลขคำขอ'],['receipt','ใบเสร็จ'],['branch','สาขา'],['before','ก่อนแก้'],['after','ขอแก้เป็น'],['data','ข้อมูล (JSON)'],['reason','เหตุผล'],['by','ผู้ขอ'],['byCode','รหัสผู้ขอ'],['at','ขอเมื่อ','t'],['status','สถานะ'],['decidedBy','ผู้อนุมัติ'],['decidedAt','อนุมัติเมื่อ','t'],['note','หมายเหตุ']],
@@ -1776,6 +1776,7 @@ function makeCore(store) {
   function log(u, a, d) { try { add('Log', { time: stamp(), user: (u.branch || '') + ' ' + u.code + ' ' + u.name, action: a, detail: String(d || '').slice(0, 460) + (BDOFF ? ' [ลงย้อนหลัง · ทำจริง ' + stamp(store.now()) + ']' : '') }); } catch (e) {} }
   function roleOf(v) { var k = String(v || '').replace(/\s+/g, ' ').trim(); return ROLE_MAP[k.toLowerCase()] || ROLE_MAP[k] || ''; }
   function rolesOf(st) { var a = [roleOf(st.role), roleOf(st.role2)].filter(String); return a; }
+  function brCodes() { var a = ['DTCM', 'TCPY', 'JBCM', 'JBMS', 'TCST']; rows('Branches').forEach(function (b) { var c = String(b.code); if (c && c !== 'CENTRAL' && a.indexOf(c) < 0) a.push(c); }); return a; }
   function canBranch(st, b) { var s = String(st.branches || '').trim(); if (!s || s === 'ทุกสาขา' || s.toUpperCase() === 'ALL') return true; return s.split(/[\s,]+/).indexOf(b) >= 0 || String(st.branch) === b; }
   function has(u, list) { if (u.roles.indexOf('admin') >= 0 || u.roles.indexOf('owner') >= 0) return true; for (var i = 0; i < u.roles.length; i++) if (list.indexOf(u.roles[i]) >= 0) return true; return false; }
   function priceAt(it, b) { var v = it['p_' + b]; return blank(v) ? null : num(v); }
@@ -3071,13 +3072,13 @@ function makeCore(store) {
     return rows('Items').filter(function (x) { return x.addedBy && !on(x.reviewed) && on(x.active === '' ? true : x.active); }).map(function (x) {
       var o = clean(x), sold = rows('Orders').filter(function (r) { return String(r.item) === String(x.code); });
       o.sold = sold.length; o.bom = rows('BOM').filter(function (b) { return String(b.item) === String(x.code); }).map(function (b) { var sr = rows('Stock').filter(function (s) { return String(s.code) === String(b.stock); })[0]; return (sr ? sr.name : b.stock) + ' ' + num(b.qty) + ' ' + (sr ? sr.unit : ''); });
-      o.prices = ['DTCM', 'TCPY', 'JBCM', 'JBMS'].filter(function (b) { return !blank(x['p_' + b]); }).map(function (b) { return b + ' ' + num(x['p_' + b]); }); return o; });
+      o.prices = brCodes().filter(function (b) { return !blank(x['p_' + b]); }).map(function (b) { return b + ' ' + num(x['p_' + b]); }); return o; });
   };
   // ข้อมูลอ้างอิงค่ามือ/DF ของรายการเดิม (ไม่ใช่ที่หน้าร้านเพิ่มรอตรวจ) — ใช้เทียบตอนตรวจรายการใหม่
   A.itemFeeRef = function (p, u) {
     return rows('Items').filter(function (x) { return !(x.addedBy && !on(x.reviewed)) && on(x.active === '' ? true : x.active); }).map(function (x) {
       return { code: String(x.code), name: String(x.name), category: String(x.category || ''), type: String(x.type || ''), performer: String(x.performer || ''), sessions: x.sessions || '',
-        prices: ['DTCM', 'TCPY', 'JBCM', 'JBMS'].filter(function (b) { return !blank(x['p_' + b]); }).map(function (b) { return b + ' ' + num(x['p_' + b]); }), dfPct: x.dfPct, dfFixed: x.dfFixed, staffFee: x.staffFee, prepFee: x.prepFee, scrubFee: x.scrubFee, circFee: x.circFee }; });
+        prices: brCodes().filter(function (b) { return !blank(x['p_' + b]); }).map(function (b) { return b + ' ' + num(x['p_' + b]); }), dfPct: x.dfPct, dfFixed: x.dfFixed, staffFee: x.staffFee, prepFee: x.prepFee, scrubFee: x.scrubFee, circFee: x.circFee }; });
   };
   PERM.itemFeeRef = ['account', 'owner'];
   // เลเซอร์ขน: หมอไม่ได้ทำ → DF 0 + ผู้ทำ = พนักงาน ทุกรายการ (ทั้งที่ตรวจแล้วและรอตรวจ) · p.dry = ดูรายการก่อน
@@ -3093,7 +3094,7 @@ function makeCore(store) {
   // ปรับค่ามือ/DF ตั้งต้นหลายรายการทีเดียว (เจ้าของ) — ใช้ตอนเอาค่าที่ผู้จัดการแก้ซ้ำๆ มาตั้งเป็นค่าตั้งต้น · p.dry = ดูก่อน
   // p.changes = [{ code, field, value, branch? }] (branch = ค่าเฉพาะสาขา → แท็บ BranchFees · ได้แค่ staffFee/prepFee) · p.settings = { mjPrepFee: 10 }
   A.feeTune = function (p, u) {
-    var OKF = ['dfPct', 'dfFixed', 'staffFee', 'prepFee', 'scrubFee', 'circFee', 'p_DTCM', 'p_TCPY', 'p_JBCM', 'p_JBMS'], BRF = ['staffFee', 'prepFee'], out = [];
+    var OKF = ['dfPct', 'dfFixed', 'staffFee', 'prepFee', 'scrubFee', 'circFee'].concat(brCodes().map(function (b) { return 'p_' + b; })), BRF = ['staffFee', 'prepFee'], out = [];
     (p.changes || []).forEach(function (c) { var it = find('Items', 'code', txt(c.code)); if (!it) err('ไม่พบรายการ ' + c.code); var f = String(c.field); if (OKF.indexOf(f) < 0) err('แก้ช่อง ' + f + ' ไม่ได้');
       var v = c.value === '' || c.value == null ? '' : num(c.value), br = txt(c.branch);
       if (br) { if (BRF.indexOf(f) < 0) err(f + ' ตั้งแยกสาขาไม่ได้'); var r = rows('BranchFees').filter(function (x) { return String(x.branch) === br && String(x.item) === String(it.code); })[0];
@@ -3111,7 +3112,7 @@ function makeCore(store) {
     if (p.disable) pt.active = false;
     ['dfPct', 'dfFixed', 'staffFee', 'prepFee', 'scrubFee', 'circFee'].forEach(function (k) { if (p[k] !== undefined && p[k] !== '') pt[k] = num(p[k]); });
     if (p.name) pt.name = txt(p.name, 80); if (p.category) pt.category = txt(p.category, 40);
-    ['DTCM', 'TCPY', 'JBCM', 'JBMS'].forEach(function (b) { var v = (p.prices || {})[b]; if (v !== undefined && v !== '') pt['p_' + b] = num(v); });
+    brCodes().forEach(function (b) { var v = (p.prices || {})[b]; if (v !== undefined && v !== '') pt['p_' + b] = num(v); });
     upd('Items', x, pt); log(u, 'itemReview', x.code + (p.disable ? ' ปิด' : ' ok')); return { ok: true };
   };
   PERM.itemQuickAdd = FRONTISH.concat(['sales']); PERM.newItems = ['account', 'owner']; PERM.itemReview = ['account', 'owner']; WRITES.itemQuickAdd = 1; WRITES.itemReview = 1;
@@ -4050,7 +4051,7 @@ function makeCore(store) {
   };
 
   /* ---------- ชีตให้ทีมยิงแอด (หน้าตาเหมือนชีตเดิมของทีม) — gas.js เขียนลงไฟล์แยกต่อกลุ่มสาขา ---------- */
-  function pageOf(b) { return b === 'TCPY' ? 'PTY' : /^JB/.test(String(b)) ? 'JB' : 'CNX'; }
+  function pageOf(b) { return /^TC/.test(String(b)) ? 'PTY' : /^JB/.test(String(b)) ? 'JB' : 'CNX'; }
   function adsExport(code, from) {
     from = from || addDays(today(), -400);
     var inB = function () { return true; }, pts = {}, brs = {}, dep = {}, ords = {}, vs = {};
@@ -4988,6 +4989,48 @@ function makeCore(store) {
     return { converted: ls.length, branches: Object.keys(brs) };
   };
   PERM.stockReset = ['owner', 'admin']; WRITES.stockReset = 1;
+  // เปิดสาขาใหม่โดยคัดลอกจากสาขาต้นแบบ (ราคา/ค่ามือแยกสาขา/ห้อง/ช่องทางชำระ) + ย้ายสต้อกจากสาขาที่ปิด แล้วปิดสาขานั้น · ทำซ้ำได้ (ข้ามของที่มีแล้ว)
+  A.branchOpen = function (p, u) {
+    var code = String(p.code || '').trim().toUpperCase(), from = String(p.from || '').trim(), close = String(p.close || '').trim(), dry = !!p.dry;
+    if (!/^[A-Z]{3,6}$/.test(code)) err('รหัสสาขาใช้ตัวอังกฤษ 3–6 ตัว');
+    var src = find('Branches', 'code', from); if (!src) err('ไม่พบสาขาต้นแบบ ' + from);
+    var out = { branch: '', prices: 0, promos: 0, fees: 0, rooms: 0, pays: 0, stock: 0, vials: 0, closed: '' };
+    var nb = find('Branches', 'code', code);
+    if (!nb) { out.branch = 'สร้างใหม่'; if (!dry) { var o = {}; Object.keys(src).forEach(function (k) { if (k !== '_id' && k !== '_row') o[k] = src[k]; });
+      o.code = code; o.name = txt(p.name, 80) || code; o.active = true; o.hnPrefix = txt(p.hnPrefix, 4) || code.slice(0, 2); o.hnNext = num(p.hnNext) || 1; o.lat = ''; o.lng = ''; o.address = txt(p.address, 300) || ''; o.phone = txt(p.phone, 40) || ''; nb = add('Branches', o); } }
+    else out.branch = 'มีอยู่แล้ว';
+    rows('Items').forEach(function (it) { if (!blank(it['p_' + from]) && blank(it['p_' + code])) { out.prices++; if (!dry) { var pt = {}; pt['p_' + code] = it['p_' + from]; upd('Items', it, pt); } } });
+    rows('Promos').forEach(function (it) { if (!blank(it['p_' + from]) && blank(it['p_' + code])) { out.promos++; if (!dry) { var pt = {}; pt['p_' + code] = it['p_' + from]; upd('Promos', it, pt); } } });
+    rows('BranchFees').filter(function (x) { return String(x.branch) === from; }).forEach(function (x) {
+      if (rows('BranchFees').some(function (y) { return String(y.branch) === code && String(y.item) === String(x.item); })) return; out.fees++;
+      if (!dry) { var o = {}; Object.keys(x).forEach(function (k) { if (k !== '_id' && k !== '_row') o[k] = x[k]; }); o.branch = code; add('BranchFees', o); } });
+    if (!rows('Rooms').some(function (r) { return String(r.branch) === code; })) rows('Rooms').filter(function (r) { return String(r.branch) === from; }).forEach(function (r) {
+      out.rooms++; if (!dry) { var o = {}; Object.keys(r).forEach(function (k) { if (k !== '_id' && k !== '_row') o[k] = r[k]; }); o.branch = code; add('Rooms', o); } });
+    rows('PayMethods').forEach(function (m) { var l = String(m.branches || '').trim(); if (!l) return; var a = l.split(/[\s,]+/); if (a.indexOf(from) >= 0 && a.indexOf(code) < 0) { out.pays++; if (!dry) upd('PayMethods', m, { branches: a.concat([code]).join(' ') }); } });
+    if (close) {
+      var cb = find('Branches', 'code', close); if (!cb) err('ไม่พบสาขาที่จะปิด ' + close);
+      rows('Stock').filter(function (s) { return s.branch === close && num(s.qty) !== 0; }).forEach(function (s) {
+        out.stock++; if (dry) return; var q = num(s.qty), t = stockRow(code, s.code);
+        if (!t) { var o = {}; Object.keys(s).forEach(function (k) { if (k !== '_id' && k !== '_row') o[k] = s[k]; }); o.branch = code; o.qty = 0; t = add('Stock', o); }
+        upd('Stock', t, { qty: r4(num(t.qty) + q) }); upd('Stock', s, { qty: 0 });
+        add('StockMoves', { time: stamp(), branch: close, stock: s.code, name: s.name, qty: -q, type: 'ย้ายสาขา (ปิดสาขา)', ref: '→ ' + code, by: u.name, balance: 0 });
+        add('StockMoves', { time: stamp(), branch: code, stock: s.code, name: s.name, qty: q, type: 'ย้ายสาขา (ปิดสาขา)', ref: close + ' →', by: u.name, balance: num(t.qty) }); });
+      rows('OpenVials').filter(function (v) { return v.branch === close && v.status === 'OPEN'; }).forEach(function (v) { out.vials++; if (!dry) upd('OpenVials', v, { branch: code }); });
+      out.closed = on(cb.active) ? close : close + ' (ปิดอยู่แล้ว)'; if (!dry && on(cb.active)) upd('Branches', cb, { active: false });
+    }
+    if (!dry) log(u, 'branchOpen', code + ' จาก ' + from + (close ? ' · ปิด ' + close : '') + ' · ' + JSON.stringify(out));
+    return out;
+  };
+  PERM.branchOpen = ['owner']; WRITES.branchOpen = 1;
+  // ล้างแถวสาขาที่เพี้ยน (รหัสไม่ใช่ตัวอังกฤษ 3–6 ตัว / ซ้ำ — เก็บแถวที่ข้อมูลครบสุด)
+  A.branchClean = function (p, u) {
+    var seen = {}, out = [], full = function (r) { return Object.keys(r).filter(function (k) { return !blank(r[k]); }).length; };
+    rows('Branches').slice().sort(function (x, y) { return full(y) - full(x); }).forEach(function (r) { var c = String(r.code || '');
+      if (!/^([A-Z]{3,6}|CENTRAL)$/.test(c) || seen[c]) { out.push(c || '(ว่าง)'); if (!p.dry) store.remove('Branches', r); } else seen[c] = 1; });
+    if (!p.dry && out.length) log(u, 'branchClean', out.join(', ')); return out;
+  };
+  PERM.branchClean = ['owner']; WRITES.branchClean = 1;
+
   A.countSubmit = function (p, u) {
     var lines = p.lines || []; if (!lines.length) err('ยังไม่ได้นับ');
     var base = !!setting('countBase_' + u.branch, '');   // นับตั้งต้นใหม่ (หลังรีเซ็ตสต้อก): ไม่ต้องใส่เหตุผล ยอดที่นับเป็นยอดเริ่มต้นทันที
@@ -5202,7 +5245,7 @@ function makeCore(store) {
       if (!r.code || /^ตัวอย่าง/.test(String(r.code))) return;
       var x = m[r.code] = m[r.code] || { code: String(r.code), name: '', prices: {}, start: '', end: '', parts: [] };
       if (r.name) x.name = String(r.name);
-      ['DTCM', 'TCPY', 'JBCM', 'JBMS'].forEach(function (b) { if (!blank(r['p_' + b])) x.prices[b] = num(r['p_' + b]); });
+      brCodes().forEach(function (b) { if (!blank(r['p_' + b])) x.prices[b] = num(r['p_' + b]); });
       if (r.start) x.start = normDate(r.start); if (r.end) x.end = normDate(r.end);
       x.parts.push({ part: String(r.part || ''), item: String(r.item || ''), qty: num(r.qty) || 1, fullPrice: num(r.fullPrice), free: on(r.free), choice: String(r.choice || ''), buffetDF: num(r.buffetDF) });
     });
@@ -5212,7 +5255,7 @@ function makeCore(store) {
   A.promoSave = function (p, u) {
     var name = txt(p.name, 120); if (!name) err('ใส่ชื่อโปร');
     var parts = (p.parts || []).filter(function (x) { return x && txt(x.part || x.item); }); if (!parts.length) err('ใส่รายการในชุดอย่างน้อย 1 อย่าง');
-    var pr = p.prices || {}; if (!['DTCM', 'TCPY', 'JBCM', 'JBMS'].some(function (b) { return num(pr[b]) > 0; })) err('ใส่ราคาอย่างน้อย 1 สาขา');
+    var pr = p.prices || {}; if (!brCodes().some(function (b) { return num(pr[b]) > 0; })) err('ใส่ราคาอย่างน้อย 1 สาขา');
     if (!isDate(p.start) || !isDate(p.end) || p.end < p.start) err('ใส่วันเริ่ม–หมดให้ถูกต้อง');
     parts.forEach(function (x) { if (x.item && !itemByCode(x.item)) err('ไม่พบรหัสรายการ ' + x.item); });
     parts.forEach(function (x) { if (!x.item && !x.free) err('เลือกรายการขายให้ "' + txt(x.part) + '" — ถ้าไม่เลือก วันลูกค้ามาใช้ ห้องจะเบิกยา/ฟิลเลอร์ให้ไม่ได้ (ของแถมที่ไม่ใช่หัตถการ ติ๊ก "ของแถม" แล้วพิมพ์เองได้)'); });
@@ -5220,7 +5263,7 @@ function makeCore(store) {
     rows('Promos').filter(function (r) { return String(r.code) === code; }).slice().forEach(function (r) { store.remove('Promos', r); });
     parts.forEach(function (x, i) {
       var it = x.item ? itemByCode(x.item) : null;
-      add('Promos', { code: code, name: i ? '' : name, p_DTCM: i || !num(pr.DTCM) ? '' : num(pr.DTCM), p_TCPY: i || !num(pr.TCPY) ? '' : num(pr.TCPY), p_JBCM: i || !num(pr.JBCM) ? '' : num(pr.JBCM), p_JBMS: i || !num(pr.JBMS) ? '' : num(pr.JBMS),
+      add('Promos', { code: code, name: i ? '' : name, p_DTCM: i || !num(pr.DTCM) ? '' : num(pr.DTCM), p_TCPY: i || !num(pr.TCPY) ? '' : num(pr.TCPY), p_JBCM: i || !num(pr.JBCM) ? '' : num(pr.JBCM), p_JBMS: i || !num(pr.JBMS) ? '' : num(pr.JBMS), p_TCST: i || !num(pr.TCST) ? '' : num(pr.TCST),
         start: i ? '' : p.start, end: i ? '' : p.end, part: txt(x.part, 120) || (it && it.name) || '', item: it ? it.code : '', qty: num(x.qty) || 1, fullPrice: num(x.fullPrice) || (it ? num(priceAt(it, u.branch)) : 0),
         free: x.free ? 'ใช่' : '', choice: txt(x.choice, 120), buffetDF: num(x.buffetDF) || '' });
     });
@@ -8054,7 +8097,7 @@ function leadOpts() { var it = S.boot.items.filter(function (i) { return i.type 
   var pr = S.boot.promos.map(function (p) { var q = (p.parts || []).map(function (x) { return bookable(x.item); }).filter(String)[0]; return { name: p.name, price: p.price, item: q || '' }; });
   return pr.concat(it); }
 function leadItem(name) { var o = leadOpts().filter(function (x) { return x.name === name; })[0]; return o || null; }
-function leadPage(b) { return b === 'TCPY' ? 'PTY' : /^JB/.test(String(b)) ? 'JB' : 'CNX'; }
+function leadPage(b) { return /^TC/.test(String(b)) ? 'PTY' : /^JB/.test(String(b)) ? 'JB' : 'CNX'; }
 SCR.lead.after = function () {
   var L = S.v.lap = { time: '', item: '' }, f = $('#lf'), fi = f.querySelector('[name=interest]'), fv = f.querySelector('[name=value]');
   f.querySelector('[name=branch]').addEventListener('change', function (e) { f.querySelector('[name=page]').value = leadPage(e.target.value); });
@@ -8942,7 +8985,7 @@ ACT.gpick = function (el) { call('galleryPick', { id: el.dataset.id, pick: el.da
 
 /* ---------- จัดการโปร ---------- */
 TITLES.promos = 'จัดการโปร';
-var BRS = [['DTCM', 'Dr.tan CM'], ['TCPY', 'พัทยา'], ['JBCM', 'Jungbin CM'], ['JBMS', 'แม่สอด']];
+var BRS = [['DTCM', 'Dr.tan CM'], ['TCPY', 'พัทยา'], ['TCST', 'สุทธิสาร'], ['JBCM', 'Jungbin CM'], ['JBMS', 'แม่สอด']];
 SCR.promos = function () {
   return call('promoList').then(function (ps) {
     S.v.promos = ps;
