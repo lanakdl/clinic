@@ -6821,6 +6821,35 @@ var JANUS = (function () {
     { n: '1', name: 'Polarized', av: 45, iso: 72 },
     { n: '3', name: 'UV', av: 37, iso: 88 }
   ], ANGLES = ['ตรง', 'ซ้าย', 'ขวา'], TV = 104;
+  try { var _cal = JSON.parse(localStorage.getItem('janusCal') || 'null'); if (_cal) LIGHTS.forEach(function (L) { if (_cal[L.n]) { L.av = _cal[L.n].av; L.iso = _cal[L.n].iso; } }); } catch (e) {}
+  // ปรับแสงอัตโนมัติ: ยิงไฟใส่ตู้ว่าง วัดความสว่างกลางภาพ แล้วคำนวณว่าหน้าคนจะสว่างเท่าไร (ค่า k = หน้าคน/ตู้ว่าง วัดจากการทดสอบจริง แบบเชิงเส้น)
+  var CAL = { '2': { k: 4.5 }, '1': { k: 4.5 }, '3': { k: 0.08 } }, FACE = 130, AVS = [32, 35, 37, 40, 43, 45, 48, 51, 53, 56], ISOS = [69, 72, 80, 88, 96, 104];
+  function lin(v) { return Math.pow(Math.max(v, 1) / 255, 2.2); }
+  function meter(blob) { return new Promise(function (res, rej) { var u = URL.createObjectURL(blob), im = new Image(); im.onload = function () { var c = document.createElement('canvas'); c.width = 60; c.height = 80; var g = c.getContext('2d'); g.drawImage(im, 0, 0, 60, 80); var px = g.getImageData(15, 24, 30, 40).data, t = 0; for (var i = 0; i < px.length; i += 4) t += .2126 * px[i] + .7152 * px[i + 1] + .0722 * px[i + 2]; URL.revokeObjectURL(u); res(t / (px.length / 4)); }; im.onerror = function () { URL.revokeObjectURL(u); rej(new Error('อ่านรูปไม่ได้')); }; im.src = u; }); }
+  function ev(L) { return (L.iso - 69) / 8 - (L.av - 32) / 8; } // ยิ่งมาก = ยิ่งสว่าง (หน่วย stop)
+  function pick(stops) { // เลือกรูรับแสงแคบสุด ISO ต่ำสุดที่ให้ค่าแสงตามต้องการ
+    var best = null; ISOS.forEach(function (iso) { AVS.forEach(function (av) { var e = (iso - 69) / 8 - (av - 32) / 8, d = Math.abs(e - stops), sc = d * 10 + (iso - 69) / 8; if (!best || sc < best.sc) best = { av: av, iso: iso, sc: sc }; }); }); return best;
+  }
+  async function calibrate(say) {
+    await setP(0xd008, 7); var out = {}, rep = [];
+    try {
+      await cmd('C', 'ok', 2000);
+      for (var i = 0; i < LIGHTS.length; i++) {
+        var L = LIGHTS[i], cur = { av: L.av, iso: L.iso };
+        for (var it = 0; it < 3; it++) {
+          if (say) say('ปรับแสง ' + L.name + ' รอบ ' + (it + 1) + '…');
+          var v = await meter(await shot({ n: L.n, av: cur.av, iso: cur.iso })), face = lin(v) * CAL[L.n].k, need = Math.log2(lin(FACE) / Math.max(face, 1e-5));
+          if (v > 245 && need > -1) need = -2; // ตู้ว่างสว่างจนล้น วัดไม่ได้ ลดก่อน
+          var nx = pick(ev(cur) + need);
+          if (Math.abs(need) < .4 || (nx.av === cur.av && nx.iso === cur.iso)) break;
+          cur = { av: nx.av, iso: nx.iso };
+        }
+        L.av = cur.av; L.iso = cur.iso; out[L.n] = cur; rep.push(L.name + ' ' + Math.round(v));
+      }
+    } finally { try { await cmd('E', 'ok', 2000); } catch (e) {} await setP(0xd008, 0); }
+    try { localStorage.setItem('janusCal', JSON.stringify(out)); } catch (e) {}
+    return rep;
+  }
   var dev = null, port = null, rd = null, rxBuf = '', tid = 1, ready = false, evP = null;
   function nextEv() { if (!evP) evP = dev.transferIn(3, 64).then(function (r) { evP = null; return r; }, function () { evP = null; return null; }); return evP; }
   function sl(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
@@ -6885,7 +6914,7 @@ var JANUS = (function () {
   }
   async function angle() { var out = []; await cmd('C', 'ok', 2000); try { for (var i = 0; i < LIGHTS.length; i++) out.push({ light: LIGHTS[i].name, blob: await shot(LIGHTS[i]) }); } finally { try { await cmd('E', 'ok', 2000); } catch (e) {} } return out; }
   function toData(blob, max) { return new Promise(function (res, rej) { var u = URL.createObjectURL(blob), im = new Image(); im.onload = function () { var s = Math.min(1, max / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * s); c.height = Math.round(im.height * s); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); res(c.toDataURL('image/jpeg', .9)); }; im.onerror = function () { URL.revokeObjectURL(u); rej(new Error('อ่านรูปไม่ได้')); }; im.src = u; }); }
-  return { _i: { cmd: cmd, light: light, shot: shot }, has: has, start: start, stop: stop, angle: angle, toData: toData, ANGLES: ANGLES, LIGHTS: LIGHTS, ready: function () { return ready; } };
+  return { _i: { cmd: cmd, light: light, shot: shot }, calibrate: calibrate, has: has, start: start, stop: stop, angle: angle, toData: toData, ANGLES: ANGLES, LIGHTS: LIGHTS, ready: function () { return ready; } };
 })();
 ACT.janus = function () {
   var p = S.v.pt.patient, o = S.v.pt.open;
@@ -6894,12 +6923,12 @@ ACT.janus = function () {
   var ai = 0, shots = {}, busy = false, saved = 0;
   function grid() { return JANUS.ANGLES.map(function (a) { var s = shots[a]; return '<div><b>' + a + (s && s.up ? ' ✅' : '') + '</b><div class="row" style="gap:4px">' + JANUS.LIGHTS.map(function (L, i) { var x = s && s.list[i]; return '<figure style="flex:1;margin:0">' + (x ? '<img style="width:100%;border-radius:6px" src="' + x.url + '">' : '<div class="empty" style="aspect-ratio:3/4;display:grid;place-items:center">—</div>') + '<figcaption class="xs">' + L.name + '</figcaption></figure>'; }).join('') + '</div></div>'; }).join(''); }
   dialog({ title: '📷 ถ่าย Janus · ' + p.hn, wide: true, ok: false, cancel: 'เสร็จ / ปิด', noFocus: true,
-    body: '<div class="note" id="jst">กำลังเชื่อมต่อเครื่อง…</div><div class="row"><button class="btn p lg" id="jgo" disabled>ถ่ายมุมตรง</button><button class="btn q" id="jre" hidden>ถ่ายมุมนี้ใหม่</button></div><div id="jg" class="stack">' + grid() + '</div>' +
+    body: '<div class="note" id="jst">กำลังเชื่อมต่อเครื่อง…</div><div class="row"><button class="btn p lg" id="jgo" disabled>ถ่ายมุมตรง</button><button class="btn q" id="jre" hidden>ถ่ายมุมนี้ใหม่</button><button class="btn q sm" id="jcal" disabled>ปรับแสงอัตโนมัติ (ตู้ว่าง)</button></div><div id="jg" class="stack">' + grid() + '</div>' +
       '<p class="xs muted">ถ่ายครั้งละ 1 มุม ระบบยิงไฟ ปกติ → Polarized → UV ให้เอง แล้วอัปโหลดเข้าแฟ้มคนไข้ทันที</p>',
     mount: function (b) {
       var st = b.querySelector('#jst'), go = b.querySelector('#jgo'), re = b.querySelector('#jre');
       function say(t) { st.textContent = t; }
-      function paint() { b.querySelector('#jg').innerHTML = grid(); var a = JANUS.ANGLES[ai]; go.textContent = a ? 'ถ่ายมุม' + a : 'ครบ 3 มุมแล้ว'; go.disabled = busy || !a || !JANUS.ready(); re.hidden = busy || !Object.keys(shots).length; }
+      function paint() { b.querySelector('#jg').innerHTML = grid(); var a = JANUS.ANGLES[ai]; go.textContent = a ? 'ถ่ายมุม' + a : 'ครบ 3 มุมแล้ว'; go.disabled = busy || !a || !JANUS.ready(); re.hidden = busy || !Object.keys(shots).length; var c = b.querySelector('#jcal'); if (c) c.disabled = busy || !JANUS.ready(); }
       function connect(gesture) { say('กำลังเชื่อมต่อเครื่อง…'); return JANUS.start(gesture).then(function () { say('พร้อม — ให้คนไข้วางคางตำแหน่ง' + JANUS.ANGLES[ai] + ' แล้วกดถ่าย'); paint(); }).catch(function (e) { say('⚠️ ' + e.message + ' — กดปุ่มเพื่อเชื่อมต่อ'); go.textContent = 'เชื่อมต่อเครื่อง Janus'; go.disabled = false; go.dataset.conn = '1'; }); }
       async function take(a) {
         busy = true; paint(); say('กำลังถ่ายมุม' + a + '… ให้คนไข้นิ่งๆ หลับตา');
@@ -6914,6 +6943,8 @@ ACT.janus = function () {
         busy = false; paint();
       }
       go.onclick = function () { if (go.dataset.conn) { delete go.dataset.conn; return connect(true); } var a = JANUS.ANGLES[ai]; if (a && !busy) take(a); };
+      var cal = b.querySelector('#jcal');
+      cal.onclick = async function () { if (busy || !JANUS.ready()) return; if (!cal.dataset.arm) { cal.dataset.arm = 1; cal.textContent = 'ตู้ว่างแล้ว? แตะอีกครั้งเพื่อเริ่ม'; say('ให้คนไข้ออกจากเครื่องก่อน ตู้ต้องว่าง แล้วแตะปุ่มปรับแสงอีกครั้ง (ใช้เวลาประมาณ 1 นาที)'); return; } delete cal.dataset.arm; cal.textContent = 'ปรับแสงอัตโนมัติ (ตู้ว่าง)'; busy = true; paint(); try { var r = await JANUS.calibrate(say); say('ปรับแสงเสร็จ ✓ (' + r.join(' · ') + ') — จำค่าไว้ในเครื่องนี้แล้ว'); } catch (er) { say('⚠️ ' + (er.message || er)); } busy = false; paint(); };
       re.onclick = function () { var done = JANUS.ANGLES.filter(function (a) { return shots[a]; }), a = done[done.length - 1]; if (a && !busy) take(a); };
       connect(false);
     } }).then(function () { JANUS.stop(); if (saved) toast('บันทึกรูป Janus ' + saved + ' รูป'); });
