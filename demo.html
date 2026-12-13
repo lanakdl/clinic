@@ -1871,7 +1871,7 @@ function makeCore(store) {
     leadCreate: 1, clock: 1, feeConfirm: 1, feeReopen: 1, feeEdit: 1, reqCreate: 1, reqApprove: 1, reqReceive: 1, centralReceive: 1, countSubmit: 1, countAddItem: 1 };
 
   /* ---------- LINE OA (พนักงานเช็คอิน/ดูค่ามือของตัวเอง ผ่าน LIFF) ---------- */
-  var LINE_ACTIONS = ['leaveBook', 'leavePhoto', 'lineQueue', 'lineVisits', 'photoAdd', 'saleFeed', 'lineMe', 'clock', 'myDay', 'myEarnings', 'lineUnbind', 'offInfo', 'offBook', 'vacBook', 'offCancel', 'offPending', 'offDecide', 'offCalendar', 'myTasks', 'otInfo', 'otRequest', 'otCancel', 'otPending', 'otDecide', 'otPhoto', 'countSheet', 'countPreview', 'countSubmit', 'countAddItem'], LINE_ONLY = ['clock', 'myEarnings'];
+  var LINE_ACTIONS = ['leaveBook', 'leavePhoto', 'lineQueue', 'lineVisits', 'photoAdd', 'upPrep', 'saleFeed', 'lineMe', 'clock', 'myDay', 'myEarnings', 'lineUnbind', 'offInfo', 'offBook', 'vacBook', 'offCancel', 'offPending', 'offDecide', 'offCalendar', 'myTasks', 'otInfo', 'otRequest', 'otCancel', 'otPending', 'otDecide', 'otPhoto', 'countSheet', 'countPreview', 'countSubmit', 'countAddItem'], LINE_ONLY = ['clock', 'myEarnings'];
   function lineUser(st, prof) {
     var br = find('Branches', 'code', String(st.branch)) || rows('Branches')[0] || {}, roles = rolesOf(st);
     return { code: String(st.code), name: String(st.nick || st.name), fullName: String(st.name), roles: roles, branch: String(br.code || ''), branchName: String(br.name || ''), brand: String(br.brand || ''),
@@ -5080,11 +5080,19 @@ function makeCore(store) {
     var f = store.savePhoto(o.vn + '_' + o.id + '_consent', p.patientSign) + (p.witnessSign ? ' ' + store.savePhoto(o.vn + '_' + o.id + '_witness', p.witnessSign) : '');
     upd('Orders', o, { consent: stamp() + ' ' + u.name + ' ' + f }); log(u, 'signConsent', o.id); return true;
   };
+  // อัปรูปแบบเร็ว: ขอตั๋วก่อน แล้วส่งรูปทุกใบพร้อมกันไปที่ /up (Worker ส่งเข้า Drive เอง ไม่ต่อคิว) แล้วค่อยผูกเข้าแฟ้มด้วย photoAdd({ ups })
+  A.upPrep = function (p, u) {
+    var v = visitOf(p.vn, u.line ? null : u), n = Math.max(1, Math.min(12, Math.round(num(p.n) || 1))), out = [];
+    if (u.line) { var stf = find('Staff', 'code', u.code); if (!stf || !canBranch(stf, v.branch)) err('คนไข้นี้อยู่สาขาอื่น'); if (v.date !== today()) err('ถ่ายรูปผ่าน LINE ได้เฉพาะคนไข้ในคิววันนี้'); }
+    for (var i = 0; i < n; i++) { var tk = String(store.uuid()).replace(/-/g, ''); store.cachePut('up:' + tk, JSON.stringify({ code: u.code, name: v.hn + '_' + v.vn + '_' + tk.slice(0, 6) }), 3600); out.push(tk); }
+    return out;
+  };
+  function upFile(tk, u) { var r = null; try { r = JSON.parse(store.cacheGet('up:' + txt(tk, 40)) || 'null'); } catch (e) {} if (!r || r.code !== u.code || !r.file) err('อัปโหลดรูปไม่ครบ ลองกดอัปโหลดใหม่'); store.cachePut('up:' + tk, '', 1); return r.file; }
   A.photoAdd = function (p, u) {
-    var v = visitOf(p.vn, u.line ? null : u), imgs = (p.imgs || []).slice(0, 12); if (!imgs.length) err('ยังไม่ได้เลือกรูป');
+    var v = visitOf(p.vn, u.line ? null : u), ups = (p.ups || []).slice(0, 12), imgs = ups.length ? ups : (p.imgs || []).slice(0, 12); if (!imgs.length) err('ยังไม่ได้เลือกรูป');
     if (u.line) { var stf = find('Staff', 'code', u.code); if (!stf || !canBranch(stf, v.branch)) err('คนไข้นี้อยู่สาขาอื่น'); if (v.date !== today()) err('ถ่ายรูปผ่าน LINE ได้เฉพาะคนไข้ในคิววันนี้'); }
     var KIND = { before: 'ก่อน', after: 'หลัง', or: 'ระหว่างผ่าตัด (OR)', doc: 'เอกสาร/ใบ OPD', janus: 'Janus' };
-    imgs.forEach(function (im, i) { add('Photos', { id: nextId('PH', 'seq_PH', 7), hn: v.hn, vn: v.vn, time: stamp(), kind: KIND[p.kind] || 'ก่อน', item: txt((p.items && p.items[i]) || p.item, 120), file: store.savePhoto(v.hn + '_' + v.vn + '_' + i, im), by: u.name, pick: false }); });
+    imgs.forEach(function (im, i) { add('Photos', { id: nextId('PH', 'seq_PH', 7), hn: v.hn, vn: v.vn, time: stamp(), kind: KIND[p.kind] || 'ก่อน', item: txt((p.items && p.items[i]) || p.item, 120), file: ups.length ? upFile(im, u) : store.savePhoto(v.hn + '_' + v.vn + '_' + i, im), by: u.name, pick: false }); });
     log(u, 'photoAdd', v.vn + ' ' + imgs.length + (u.line ? ' (LINE)' : '')); return imgs.length;
   };
   // รายชื่อคนไข้ในคิววันนี้ (สาขาที่พนักงานคนนี้ทำงาน) สำหรับถ่ายรูปผ่าน LINE — แสดงแค่ HN + ชื่อย่อ
@@ -5116,7 +5124,7 @@ function makeCore(store) {
     log(u, 'photoDel', ids.join(',')); return n;
   };
   A.galleryPick = function (p, u) { var x = find('Photos', 'id', p.id); if (!x) err('ไม่พบรูป'); upd('Photos', x, { pick: !!p.pick }); return true; };
-  PERM.signConsent = CLIN.concat(FRONTISH); PERM.photoAdd = CLIN.concat(FRONTISH); PERM.photoList = CLIN.concat(FRONTISH); PERM.photoDel = CLIN.concat(FRONTISH); PERM.gallery = ['marketing']; PERM.galleryPick = ['marketing'];
+  PERM.signConsent = CLIN.concat(FRONTISH); PERM.photoAdd = CLIN.concat(FRONTISH); PERM.photoList = CLIN.concat(FRONTISH); PERM.photoDel = CLIN.concat(FRONTISH); PERM.upPrep = CLIN.concat(FRONTISH); PERM.gallery = ['marketing']; PERM.galleryPick = ['marketing'];
   WRITES.signConsent = 1; WRITES.photoAdd = 1; WRITES.photoDel = 1; WRITES.galleryPick = 1;
 
   /* ---------- ของสิ้นเปลือง: เบิกเข้าห้อง (ไม่ผูกกับเคส) ---------- */
@@ -5846,6 +5854,20 @@ function call0(action, p, opt) {
     if (!r.ok) { if (r.error === 'BDEXP') { S.bd = null; renderTop(); toast('โหมดลงย้อนหลังหมดเวลา — กลับเป็นวันนี้แล้ว เปิดใหม่ถ้ายังลงไม่เสร็จ', 1); throw new Error('BUSY'); } if (r.error === 'AUTH') { toast('หมดเวลาเข้าระบบ กรุณาเข้าใหม่', 1); logout(true); } throw new Error(r.error || 'ผิดพลาด'); }
     return r.data;
   });
+}
+// อัปรูปแบบเร็ว: ส่งทุกรูปพร้อมกัน (ทีละ 4) ไปที่ /up แล้วผูกเข้าแฟ้มด้วย photoAdd({ ups }) — โหมดเดโมหรือส่งไม่ได้ จะใช้วิธีเดิม (ส่งรูปไปกับ photoAdd)
+function addPhotos(p, msg) {
+  var imgs = p.imgs || [], n = imgs.length;
+  function old() { return call('photoAdd', p, { write: true, msg: msg || ('กำลังอัปโหลด ' + n + ' รูป…') }); }
+  if (DEMO || !API_URL || !n || S.busy) return old();
+  showBusy('กำลังอัปโหลด 0/' + n + ' รูป…');
+  return call0('upPrep', { vn: p.vn, n: n }).then(function (tks) {
+    if (!tks || tks.length !== n) throw new Error('fallback');
+    var i = 0, done = 0, base = String(API_URL).replace(/\/+$/, '');
+    function one(k) { return fetch(base + '/up', { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ tk: tks[k], img: imgs[k] }) }).then(function (r) { return r.json(); }).then(function (r) { if (!r.ok) throw new Error(r.error || 'อัปโหลดไม่สำเร็จ'); done++; showBusy('กำลังอัปโหลด ' + done + '/' + n + ' รูป…'); }); }
+    function lane() { if (i >= n) return Promise.resolve(); var k = i++; return one(k).catch(function () { return one(k); }).then(lane); }
+    return Promise.all([lane(), lane(), lane(), lane()]).then(function () { hideBusy(); var q = {}; for (var x in p) if (x !== 'imgs') q[x] = p[x]; q.ups = tks; return call('photoAdd', q, { write: true, msg: 'กำลังบันทึกเข้าแฟ้ม…' }); });
+  }).catch(function (e) { hideBusy(); if (e && (e.message === 'AUTH' || e.message === 'BUSY')) throw e; return old(); });   // ทางเร็วพัง → ใช้วิธีเดิม
 }
 function fail(e) { if (e && e.message && e.message !== 'BUSY' && e.message !== 'AUTH') toast(e.message, 1); }
 function toast(m, isErr) { var d = document.createElement('div'); if (isErr) d.className = 'e'; d.textContent = m; $('#toast').appendChild(d); setTimeout(function () { d.remove(); }, isErr ? 5200 : 2800); }
@@ -6822,11 +6844,11 @@ function legacyDlg() {
 function phZoom(src, cap) { // ดูรูปเต็มจอ (1 รูป หรือ 2 รูปซูมพร้อมกัน): หมุนล้อ/หนีบนิ้วเพื่อซูม ลากเพื่อเลื่อน แตะสองครั้งซูมเข้า-ออก
   var items = typeof src === 'string' ? [{ src: src, cap: cap }] : src, two = items.length > 1;
   var d = document.createElement('div'), s = 1, x = 0, y = 0, pts = {}, last = null, pinch = null, tap = 0, pane = null;
-  var vert = two && innerHeight > innerWidth; // จอตั้ง: วางบน-ล่าง
-  d.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.96);overflow:hidden;touch-action:none;user-select:none;display:flex;flex-direction:' + (vert ? 'column' : 'row') + ';gap:4px';
-  d.innerHTML = items.map(function (it) { return '<div class="zp" style="position:relative;flex:1;overflow:hidden"><img src="' + esc(it.src) + '" draggable="false" style="position:absolute;left:0;top:0;width:100%;height:100%;object-fit:contain;transform-origin:0 0"><div style="position:absolute;left:0;right:0;bottom:0;padding:8px;color:#fff;font-size:15px;font-weight:600;text-align:center;background:linear-gradient(transparent,rgba(0,0,0,.75));pointer-events:none">' + esc(it.cap || '') + '</div></div>'; }).join('') +
+  var n = items.length, vert = innerHeight > innerWidth, cols = !two ? 1 : vert ? (n > 2 ? 2 : 1) : n; // จอตั้ง: 2 รูปวางบน-ล่าง, 3–4 รูปเป็นตาราง 2 คอลัมน์
+  d.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.96);overflow:hidden;touch-action:none;user-select:none;display:grid;gap:4px;grid-template-columns:repeat(' + cols + ',1fr);grid-auto-rows:1fr';
+  d.innerHTML = items.map(function (it) { return '<div class="zp" style="position:relative;overflow:hidden;min-height:0"><img src="' + esc(it.src) + '" draggable="false" style="position:absolute;left:0;top:0;width:100%;height:100%;object-fit:contain;transform-origin:0 0"><div style="position:absolute;left:0;right:0;bottom:0;padding:8px;color:#fff;font-size:15px;font-weight:600;text-align:center;background:linear-gradient(transparent,rgba(0,0,0,.75));pointer-events:none">' + esc(it.cap || '') + '</div></div>'; }).join('') +
     '<div style="position:absolute;top:10px;right:10px;display:flex;gap:8px;z-index:2"><button type="button" data-zz="in" class="btn sm">＋</button><button type="button" data-zz="out" class="btn sm">－</button><button type="button" data-zz="x" class="btn sm">✕ ปิด</button></div>' +
-    '<div style="position:absolute;top:12px;left:12px;color:#fff;opacity:.75;font-size:13px;pointer-events:none;z-index:2">' + (two ? 'ซูม/เลื่อนรูปไหนก็ได้ อีกรูปจะตามไปจุดเดียวกัน · ' : '') + 'หมุนล้อเมาส์ / หนีบนิ้วเพื่อซูม · ลากเพื่อเลื่อน · แตะสองครั้งซูมเข้า-ออก</div>';
+    '<div style="position:absolute;top:12px;left:12px;color:#fff;opacity:.75;font-size:13px;pointer-events:none;z-index:2">' + (two ? 'ซูม/เลื่อนรูปไหนก็ได้ รูปอื่นจะตามไปจุดเดียวกัน · ' : '') + 'หมุนล้อเมาส์ / หนีบนิ้วเพื่อซูม · ลากเพื่อเลื่อน · แตะสองครั้งซูมเข้า-ออก</div>';
   var ims = Array.prototype.slice.call(d.querySelectorAll('.zp img'));
   function apply() { ims.forEach(function (im) { im.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + s + ')'; im.style.cursor = s > 1 ? 'grab' : 'zoom-in'; }); }
   function loc(cx, cy) { var p = pane || d.querySelector('.zp'), r = p.getBoundingClientRect(); return { x: cx - r.left, y: cy - r.top }; }
@@ -6872,12 +6894,12 @@ ACT.photos = function () {
     dialog({ title: 'รูปคนไข้ · ' + p.hn, wide: true, ok: o ? 'อัปโหลดรูป' : false, cancel: 'ปิด', noFocus: true,
       body: (o ? '<div class="row"><div class="chips" id="kd"><button type="button" class="on" data-v="before">ก่อนทำ</button><button type="button" data-v="after">หลังทำ</button></div>' +
         '<label class="btn" style="flex-direction:row">' + ic('cam', 18) + ' ถ่าย/เลือกรูป<input type="file" accept="image/*" capture="environment" multiple id="pf" hidden></label>' + (hasJ ? '<button type="button" class="btn" id="jbtn">📷 ถ่าย Janus</button>' : '') + '<span class="small muted" id="pc"></span></div>' : '<div class="note small">ถ่ายรูปได้เมื่อคนไข้อยู่ในคิววันนี้</div>') +
-        (days.length > 1 ? '<div class="row"><button type="button" class="btn q sm" id="cmpb">⇆ เทียบ 2 วัน</button></div><div id="cmp" class="stack" hidden><div class="row"><select id="ca">' + days.map(function (x, i) { return '<option value="' + x.date + '"' + (i === 1 ? ' selected' : '') + '>' + esc(dayLabel(x)) + '</option>'; }).join('') + '</select><span>⇆</span><select id="cb">' + days.map(function (x, i) { return '<option value="' + x.date + '"' + (i === 0 ? ' selected' : '') + '>' + esc(dayLabel(x)) + '</option>'; }).join('') + '</select></div><div class="chips" id="cl">' + ['ทั้งหมด'].concat(PH_LIGHTS).map(function (L, i) { return '<button type="button" data-l="' + L + '"' + (i ? '' : ' class="on"') + '>' + L + '</button>'; }).join('') + '</div><div id="cv"></div></div>' : '') +
+        (days.some(function (x) { return x.janus; }) ? '<div class="row"><button type="button" class="btn q sm" id="cmpb">⇆ เทียบรูป</button></div><div id="cmp" class="stack" hidden><div class="chips" id="cm"><button type="button" class="on" data-m="day">เทียบวัน</button><button type="button" data-m="light">เทียบแสง</button></div><div class="chips" id="cang">' + PH_ANGLES.map(function (a, i) { return '<button type="button" data-a="' + a + '"' + (i ? '' : ' class="on"') + '>' + a + '</button>'; }).join('') + '</div><div id="cx" class="stack"></div><div id="cv"></div></div>' : '') +
         '<div id="dl" class="stack">' + (days.length ? days.map(function (x, i) { return '<details data-d="' + x.date + '"' + (i ? '' : ' open') + '><summary><b>' + esc(dayLabel(x)) + '</b></summary><div class="dd">กำลังโหลด…</div></details>'; }).join('') : '<div class="empty">ยังไม่มีรูป</div>') + '</div>' +
         '<p class="xs muted">แตะรูปเพื่อดูเต็มจอ · รูปเก็บใน Google Drive ส่วนตัวของคลินิก ดูได้ผ่านแอพเท่านั้น และบันทึกว่าใครเปิดดู</p>',
       mount: function (b) {
         b.addEventListener('click', function (e) {
-          var pi = e.target.closest('[data-pi]'); if (pi && pairs && pairs[+pi.dataset.pi]) return phZoom(pairs[+pi.dataset.pi]);
+          var zs = e.target.closest('[data-zs]'); if (zs && zset.length) return phZoom(zset);
           var im = e.target.closest('img[data-z]'); if (im) return phZoom(im.src, im.dataset.z);
           var db = e.target.closest('[data-del]'); if (!db) return;
           if (!db.dataset.arm) { db.dataset.arm = db.textContent; db.textContent = 'แตะอีกครั้งเพื่อยืนยันลบ'; db.classList.add('d'); setTimeout(function () { if (db.dataset.arm) { db.textContent = db.dataset.arm; delete db.dataset.arm; db.classList.remove('d'); } }, 4000); return; }
@@ -6885,32 +6907,45 @@ ACT.photos = function () {
         });
         function openDay(det) { var dd = det.querySelector('.dd'); if (dd.dataset.ok) return; dd.dataset.ok = 1; day(det.dataset.d).then(function (l) { dd.innerHTML = phDay(l, true); }).catch(function (e) { dd.textContent = e.message; delete dd.dataset.ok; }); }
         $$('#dl details', b).forEach(function (det) { det.addEventListener('toggle', function () { if (det.open) openDay(det); }); if (det.open) openDay(det); });
-        var cb = b.querySelector('#cmpb');
+        var cb = b.querySelector('#cmpb'), zset = [];
         if (cb) {
-          var light = 'ทั้งหมด', pairs = [];
+          var jd = days.filter(function (x) { return x.janus; }).map(function (x) { return x.date; }), mode = 'day', ang = 'ตรง', light = 'ปกติ', sel = jd.slice(0, 2).reverse(), one = jd[0];
+          var chip = function (attr, v, on, t) { return '<button type="button" data-' + attr + '="' + v + '"' + (on ? ' class="on"' : '') + '>' + t + '</button>'; };
+          var ctrl = function () {
+            b.querySelector('#cx').innerHTML = mode === 'day'
+              ? '<div class="chips" id="cl">' + PH_LIGHTS.map(function (L) { return chip('l', L, L === light, L); }).join('') + '</div><div class="xs muted">เลือกวันที่จะเทียบ (สูงสุด 4 วัน)</div><div class="chips" id="cd">' + jd.map(function (d) { return chip('d', d, sel.indexOf(d) >= 0, thDate(d)); }).join('') + '</div>'
+              : '<div class="xs muted">เลือกวัน</div><div class="chips" id="cd1">' + jd.map(function (d) { return chip('d1', d, d === one, thDate(d)); }).join('') + '</div>';
+          };
+          var find1 = function (list, L) { return list.filter(function (y) { var j = phJanus(y); return j && j.angle === ang && j.light === L; })[0]; };
           var draw = function () {
-            var A = b.querySelector('#ca').value, B = b.querySelector('#cb').value, cv = b.querySelector('#cv'); cv.innerHTML = '<div class="muted small">กำลังโหลด…</div>';
-            Promise.all([day(A), day(B)]).then(function (r) {
-              var rowsH = '', keys = [];
-              PH_ANGLES.forEach(function (a) { PH_LIGHTS.forEach(function (L) { if (light !== 'ทั้งหมด' && L !== light) return; var x = r[0].filter(function (y) { var j = phJanus(y); return j && j.angle === a && j.light === L; })[0], z = r[1].filter(function (y) { var j = phJanus(y); return j && j.angle === a && j.light === L; })[0]; if (x || z) keys.push([a + ' · ' + L, x, z]); }); });
-              pairs = keys.map(function (k) { return [k[1], k[2]].filter(Boolean).map(function (x) { return { src: x.src, cap: thDate(x.time) + ' · ' + k[0] }; }); });
-              rowsH = keys.map(function (k, ki) { return '<tr><td colspan="2" class="xs"><b>' + k[0] + '</b>' + (k[1] && k[2] ? ' <button type="button" class="btn q sm" data-pi="' + ki + '">🔍 ซูมเทียบ</button>' : '') + '</td></tr><tr>' + [k[1], k[2]].map(function (x) { return '<td style="width:50%;vertical-align:top">' + (x ? '<img src="' + esc(x.src) + '" data-pi="' + ki + '" style="width:100%;border-radius:6px;cursor:zoom-in">' : '<div class="empty xs">ไม่มี</div>') + '</td>'; }).join('') + '</tr>'; }).join('');
-              var oa = r[0].filter(function (x) { return !phJanus(x); }), ob = r[1].filter(function (x) { return !phJanus(x); });
-              if (light === 'ทั้งหมด' && (oa.length || ob.length)) rowsH += '<tr><td colspan="2" class="xs"><b>รูปอื่นๆ</b></td></tr><tr>' + [oa, ob].map(function (l) { return '<td style="width:50%;vertical-align:top"><div class="stack">' + (l.length ? l.map(function (x) { return phFig(x); }).join('') : '<div class="empty xs">ไม่มี</div>') + '</div></td>'; }).join('') + '</tr>';
-              cv.innerHTML = '<table style="width:100%;border-collapse:separate;border-spacing:4px;table-layout:fixed"><tr><th class="small">' + thDate(A) + '</th><th class="small">' + thDate(B) + '</th></tr>' + (rowsH || '<tr><td colspan="2" class="empty">ไม่มีรูปให้เทียบ</td></tr>') + '</table>';
+            var cv = b.querySelector('#cv'), ds = mode === 'day' ? sel.slice().sort() : [one]; if (!ds.length || !ds[0]) { cv.innerHTML = '<div class="empty">เลือกวันก่อน</div>'; zset = []; return; }
+            cv.innerHTML = '<div class="muted small">กำลังโหลด…</div>';
+            Promise.all(ds.map(day)).then(function (r) {
+              var items = mode === 'day' ? ds.map(function (d, i) { var x = find1(r[i], light); return x && { src: x.src, cap: thDate(d) + ' · ' + ang + ' · ' + light }; })
+                                         : PH_LIGHTS.map(function (L) { var x = find1(r[0], L); return x && { src: x.src, cap: thDate(one) + ' · ' + ang + ' · ' + L }; });
+              zset = items.filter(Boolean);
+              cv.innerHTML = '<div class="row" style="gap:6px;align-items:flex-start">' + items.map(function (x, i) { var lab = mode === 'day' ? thDate(ds[i]) : PH_LIGHTS[i]; return '<figure style="flex:1;margin:0;min-width:0">' + (x ? '<img src="' + esc(x.src) + '" data-zs="1" style="width:100%;border-radius:8px;cursor:zoom-in">' : '<div class="empty xs" style="aspect-ratio:3/4;display:grid;place-items:center">ไม่มีรูป</div>') + '<figcaption class="small" style="text-align:center"><b>' + esc(lab) + '</b></figcaption></figure>'; }).join('') + '</div>' +
+                (zset.length > 1 ? '<button type="button" class="btn p" data-zs="1">🔍 ซูมเทียบ ' + zset.length + ' รูปพร้อมกัน</button>' : '');
             }).catch(function (e) { cv.textContent = e.message; });
           };
-          cb.onclick = function () { var c = b.querySelector('#cmp'), dl = b.querySelector('#dl'), on = c.hidden; c.hidden = !on; dl.hidden = on; cb.textContent = on ? '☰ ดูตามวัน' : '⇆ เทียบ 2 วัน'; if (on) draw(); };
-          b.querySelector('#ca').onchange = draw; b.querySelector('#cb').onchange = draw;
-          b.querySelector('#cl').onclick = function (e) { var x = e.target.closest('[data-l]'); if (!x) return; light = x.dataset.l; $$('#cl button', b).forEach(function (y) { y.classList.toggle('on', y === x); }); draw(); };
+          cb.onclick = function () { var c = b.querySelector('#cmp'), dl = b.querySelector('#dl'), on = c.hidden; c.hidden = !on; dl.hidden = on; cb.textContent = on ? '☰ ดูตามวัน' : '⇆ เทียบรูป'; if (on) { ctrl(); draw(); } };
+          b.querySelector('#cmp').addEventListener('click', function (e) {
+            var t = e.target.closest('button'); if (!t) return;
+            if (t.dataset.m) { mode = t.dataset.m; $$('#cm button', b).forEach(function (y) { y.classList.toggle('on', y === t); }); ctrl(); draw(); }
+            else if (t.dataset.a) { ang = t.dataset.a; $$('#cang button', b).forEach(function (y) { y.classList.toggle('on', y === t); }); draw(); }
+            else if (t.dataset.l) { light = t.dataset.l; ctrl(); draw(); }
+            else if (t.dataset.d) { var d = t.dataset.d, k = sel.indexOf(d); if (k >= 0) sel.splice(k, 1); else { if (sel.length >= 4) return toast('เทียบได้สูงสุด 4 วัน'); sel.push(d); } ctrl(); draw(); }
+            else if (t.dataset.d1) { one = t.dataset.d1; ctrl(); draw(); }
+          });
         }
         var f = b.querySelector('#pf'); if (!f) return; var jb = b.querySelector('#jbtn'); if (jb) jb.onclick = function () { b.close(null); ACT.janus(); };
         b.querySelector('#kd').onclick = function (e) { var x = e.target.closest('[data-v]'); if (!x) return; kind = x.dataset.v; $$('#kd button', b).forEach(function (y) { y.classList.toggle('on', y === x); }); };
         f.onchange = function () { Promise.all(Array.prototype.slice.call(f.files, 0, 12).map(function (x) { return readImg(x, 1280, .78); })).then(function (a) { imgs = a; b.querySelector('#pc').textContent = 'เลือกแล้ว ' + a.length + ' รูป'; }); };
       },
-      onOk: function () { need(imgs.length, 'ยังไม่ได้เลือกรูป'); return call('photoAdd', { vn: o.vn, imgs: imgs, kind: kind }, { write: true, msg: 'กำลังอัปโหลดรูป…' }).then(function (n) { toast('อัปโหลดแล้ว ' + n + ' รูป'); }); } });
+      onOk: function () { need(imgs.length, 'ยังไม่ได้เลือกรูป'); return addPhotos({ vn: o.vn, imgs: imgs, kind: kind }).then(function (n) { toast('อัปโหลดแล้ว ' + n + ' รูป'); }); } });
   }).catch(fail);
 };
+
 
 /* ---------- ขาย (POS) ---------- */
 TITLES.pos = 'ขาย / ซื้อคอร์ส';
