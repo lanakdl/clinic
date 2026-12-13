@@ -6936,40 +6936,85 @@ ACT.janus = function () {
   var p = S.v.pt.patient, o = S.v.pt.open;
   if (!o) return toast('ถ่ายได้เมื่อคนไข้อยู่ในคิววันนี้');
   if (!JANUS.has()) return dialog({ title: 'ถ่าย Janus', body: '<p>ใช้ได้เฉพาะ Chrome บนคอมเครื่อง Janus</p>', ok: false, cancel: 'ปิด' });
-  var ai = 0, shots = {}, busy = false, saved = 0;
-  function grid() { return JANUS.ANGLES.map(function (a) { var s = shots[a]; return '<div><b>' + a + (s && s.up ? ' ✅' : '') + '</b><div class="row" style="gap:4px">' + JANUS.LIGHTS.map(function (L, i) { var x = s && s.list[i]; return '<figure style="flex:1;margin:0">' + (x ? '<img style="width:100%;border-radius:6px" src="' + x.url + '">' : '<div class="empty" style="aspect-ratio:3/4;display:grid;place-items:center">—</div>') + '<figcaption class="xs">' + L.name + '</figcaption></figure>'; }).join('') + '</div></div>'; }).join(''); }
-  dialog({ title: '📷 ถ่าย Janus · ' + p.hn, wide: true, ok: false, cancel: 'เสร็จ / ปิด', noFocus: true,
-    body: '<div class="note" id="jst" style="white-space:pre-line">กำลังเชื่อมต่อเครื่อง…</div><div class="row"><button class="btn p lg" id="jgo" disabled>ถ่ายมุมตรง</button><button class="btn q" id="jre" hidden>ถ่ายมุมนี้ใหม่</button><button class="btn q sm" id="jcal" disabled>ปรับแสงอัตโนมัติ</button></div><div id="jg" class="stack">' + grid() + '</div>' +
-      '<p class="xs muted">ถ่ายครั้งละ 1 มุม ระบบยิงไฟ ปกติ → Polarized → UV ให้เอง แล้วอัปโหลดเข้าแฟ้มคนไข้ทันที</p>',
+  var shots = {}, busy = false, saved = 0, upd = false; // รูปเก็บไว้ในเครื่องก่อน กด "บันทึก" ถึงจะอัปเข้าแฟ้ม (ไม่กด = ทดสอบ ไม่เก็บ)
+  function nextA() { return JANUS.ANGLES.filter(function (a) { return !shots[a]; })[0]; }
+  function nShots() { return Object.keys(shots).length * JANUS.LIGHTS.length; }
+  function grid() { return JANUS.ANGLES.map(function (a) { var s = shots[a]; return '<div><div class="row"><b>' + a + (s ? ' ✓' : '') + '</b>' + (s ? '<button type="button" class="btn q sm" data-ra="' + a + '">ถ่ายมุมนี้ใหม่</button>' : '') + '</div><div class="row" style="gap:4px">' + JANUS.LIGHTS.map(function (L, i) { var x = s && s.list[i]; return '<figure style="flex:1;margin:0">' + (x ? '<img style="width:100%;border-radius:6px;cursor:zoom-in" data-z="' + esc('Janus ' + a + ' · ' + L.name) + '" src="' + x.url + '">' : '<div class="empty" style="aspect-ratio:3/4;display:grid;place-items:center">—</div>') + '<figcaption class="xs">' + L.name + '</figcaption></figure>'; }).join('') + '</div></div>'; }).join(''); }
+  dialog({ title: '📷 ถ่าย Janus · ' + p.hn, wide: true, ok: false, cancel: 'ปิด', noFocus: true,
+    body: '<div class="note" id="jst" style="white-space:pre-line">กำลังเชื่อมต่อเครื่อง…</div><div class="row"><button class="btn p lg" id="jgo" disabled>ถ่ายมุมตรง</button><button class="btn p" id="jsv" hidden>💾 บันทึกเข้าแฟ้ม</button><button class="btn q sm" id="jcal" disabled>ปรับแสงอัตโนมัติ</button></div><div id="jg" class="stack">' + grid() + '</div>' +
+      '<p class="xs muted">ถ่ายครั้งละ 1 มุม ระบบยิงไฟ ปกติ → Polarized → UV ให้เอง · ถ่ายครบแล้วกด "บันทึกเข้าแฟ้ม" ทีเดียว · ถ้าปิดโดยไม่กดบันทึก รูปจะไม่ถูกเก็บ (ใช้ทดสอบได้) · แตะรูปเพื่อซูม</p>',
     mount: function (b) {
-      var st = b.querySelector('#jst'), go = b.querySelector('#jgo'), re = b.querySelector('#jre');
+      var st = b.querySelector('#jst'), go = b.querySelector('#jgo'), sv = b.querySelector('#jsv'), cal = b.querySelector('#jcal');
       function say(t) { st.textContent = t; }
-      function paint() { b.querySelector('#jg').innerHTML = grid(); var a = JANUS.ANGLES[ai]; go.textContent = a ? 'ถ่ายมุม' + a : 'ครบ 3 มุมแล้ว'; go.disabled = busy || !a || !JANUS.ready(); re.hidden = busy || !Object.keys(shots).length; var c = b.querySelector('#jcal'); if (c) c.disabled = busy || !JANUS.ready(); }
-      function connect(gesture) { say('กำลังเชื่อมต่อเครื่อง…'); return JANUS.start(gesture).then(function () { var cs = JANUS.calStatus(); say((cs ? '⚠️ ' + cs + '\n' : '') + 'พร้อม — ให้คนไข้วางคางตำแหน่ง' + JANUS.ANGLES[ai] + ' แล้วกดถ่าย'); paint(); }).catch(function (e) { say('⚠️ ' + e.message + ' — กดปุ่มเพื่อเชื่อมต่อ'); go.textContent = 'เชื่อมต่อเครื่อง Janus'; go.disabled = false; go.dataset.conn = '1'; }); }
+      function paint() {
+        b.querySelector('#jg').innerHTML = grid(); var a = nextA(), n = nShots();
+        if (!go.dataset.conn) { go.textContent = a ? 'ถ่ายมุม' + a : 'ครบ 3 มุมแล้ว'; go.disabled = busy || !a || !JANUS.ready(); }
+        sv.hidden = !n || upd; sv.disabled = busy; sv.textContent = '💾 บันทึก ' + n + ' รูปเข้าแฟ้ม'; cal.disabled = busy || !JANUS.ready();
+        $$('[data-ra]', b).forEach(function (x) { x.disabled = busy || !JANUS.ready(); });
+      }
+      function connect(gesture) { say('กำลังเชื่อมต่อเครื่อง…'); return JANUS.start(gesture).then(function () { delete go.dataset.conn; var cs = JANUS.calStatus(); say((cs ? '⚠️ ' + cs + '\n' : '') + 'พร้อม — ให้คนไข้วางคางตำแหน่ง' + nextA() + ' แล้วกดถ่าย'); paint(); }).catch(function (e) { say('⚠️ ' + e.message + ' — กดปุ่มเพื่อเชื่อมต่อ'); go.textContent = 'เชื่อมต่อเครื่อง Janus'; go.disabled = false; go.dataset.conn = '1'; }); }
       async function take(a) {
         busy = true; paint(); say('กำลังถ่ายมุม' + a + '… ให้คนไข้นิ่งๆ หลับตา');
         try {
-          var list = await JANUS.angle(); list.forEach(function (x) { x.url = URL.createObjectURL(x.blob); }); shots[a] = { list: list }; paint();
-          say('กำลังอัปโหลดมุม' + a + '…');
-          var imgs = await Promise.all(list.map(function (x) { return JANUS.toData(x.blob, 2400); }));
-          await call('photoAdd', { vn: o.vn, imgs: imgs, kind: 'janus', items: list.map(function (x) { return 'Janus ' + a + ' · ' + x.light; }) }, { write: true, msg: 'กำลังอัปโหลดรูป Janus…' });
-          shots[a].up = true; saved += imgs.length; ai = Math.max(ai, JANUS.ANGLES.indexOf(a) + 1);
-          var ck = { now: [], drift: [] }; try { ck = await JANUS.check(list); } catch (e2) {}
-          say((ck.now.length ? '⚠️ ' + ck.now.join(', ') + ' — ลองกด "ถ่ายมุมนี้ใหม่" ถ้ายังเป็นอีก ให้กดปรับแสงอัตโนมัติ\n' : '') + (ck.drift.length ? '⚠️ แสงเปลี่ยนไปจากตอนปรับ (' + ck.drift.join(', ') + ') หลอดอาจเสื่อม — ควรกด "ปรับแสงอัตโนมัติ" ใหม่\n' : '') + (JANUS.ANGLES[ai] ? 'บันทึกแล้ว ✓ ย้ายคางไปตำแหน่ง' + JANUS.ANGLES[ai] + ' แล้วกดถ่าย' : 'ครบ 3 มุม บันทึกแล้ว ' + saved + ' รูป ✓'));
+          var list = await JANUS.angle(); list.forEach(function (x) { x.url = URL.createObjectURL(x.blob); });
+          if (shots[a]) shots[a].list.forEach(function (x) { URL.revokeObjectURL(x.url); });
+          shots[a] = { list: list }; upd = false; paint();
+          var ck = { now: [], drift: [] }; try { ck = await JANUS.check(list); } catch (e2) {} paint();
+          var nx = nextA();
+          say((ck.now.length ? '⚠️ ' + ck.now.join(', ') + ' — กด "ถ่ายมุมนี้ใหม่" ถ้ายังเป็นอีก ให้กดปรับแสงอัตโนมัติ\n' : '') + (ck.drift.length ? '⚠️ แสงเปลี่ยนไปจากตอนปรับ (' + ck.drift.join(', ') + ') หลอดอาจเสื่อม — ควรกด "ปรับแสงอัตโนมัติ" ใหม่\n' : '') +
+            (nx ? 'ถ่ายมุม' + a + 'แล้ว ✓ ย้ายคางไปตำแหน่ง' + nx + ' แล้วกดถ่าย' : 'ครบ 3 มุมแล้ว ✓ ตรวจรูป แล้วกด "บันทึกเข้าแฟ้ม"'));
         } catch (e) { say('⚠️ ' + (e.message || e)); }
         busy = false; paint();
       }
-      go.onclick = function () { if (go.dataset.conn) { delete go.dataset.conn; return connect(true); } var a = JANUS.ANGLES[ai]; if (a && !busy) take(a); };
-      var cal = b.querySelector('#jcal');
+      async function save() {
+        busy = true; paint(); var as = JANUS.ANGLES.filter(function (a) { return shots[a]; }), done = 0, tot = nShots();
+        try {
+          for (var i = 0; i < as.length; i++) {
+            var a = as[i], list = shots[a].list; say('กำลังอัปโหลด ' + done + '/' + tot + ' รูป…');
+            var imgs = await Promise.all(list.map(function (x) { return JANUS.toData(x.blob, 2000); }));
+            await call('photoAdd', { vn: o.vn, imgs: imgs, kind: 'janus', items: list.map(function (x) { return 'Janus ' + a + ' · ' + x.light; }) }, { write: true, msg: 'กำลังอัปโหลดรูป Janus ' + (done + imgs.length) + '/' + tot + '…' });
+            done += imgs.length;
+          }
+          saved += done; upd = true; say('บันทึกเข้าแฟ้มแล้ว ' + done + ' รูป ✓');
+        } catch (e) { say('⚠️ อัปโหลดไม่สำเร็จ (' + done + '/' + tot + ') ' + (e.message || e) + ' — กดบันทึกอีกครั้ง'); }
+        busy = false; paint();
+      }
+      b.addEventListener('click', function (e) {
+        var im = e.target.closest('img[data-z]'); if (im) return phZoom(im.src, im.dataset.z);
+        var ra = e.target.closest('[data-ra]'); if (ra && !busy && JANUS.ready()) take(ra.dataset.ra);
+      });
+      go.onclick = function () { if (go.dataset.conn) return connect(true); var a = nextA(); if (a && !busy) take(a); };
+      sv.onclick = function () { if (!busy) save(); };
       cal.onclick = async function () { if (busy || !JANUS.ready()) return; if (!cal.dataset.arm) { cal.dataset.arm = 1; cal.textContent = 'วางหน้าแล้ว? แตะอีกครั้งเพื่อเริ่ม'; say('ให้พนักงานวางคางตรงกลาง หลับตา แล้วแตะปุ่มปรับแสงอีกครั้ง (ไฟจะแฟลชราว 6–9 ครั้ง ประมาณ 40 วินาที)'); return; } delete cal.dataset.arm; cal.textContent = 'ปรับแสงอัตโนมัติ'; busy = true; paint(); try { var r = await JANUS.calibrate(say); say('ปรับแสงเสร็จ ✓ (' + r.join(' · ') + ') — จำค่าไว้ในเครื่องนี้แล้ว'); } catch (er) { say('⚠️ ' + (er.message || er)); } busy = false; paint(); };
-      re.onclick = function () { var done = JANUS.ANGLES.filter(function (a) { return shots[a]; }), a = done[done.length - 1]; if (a && !busy) take(a); };
       connect(false);
-    } }).then(function () { JANUS.stop(); if (saved) toast('บันทึกรูป Janus ' + saved + ' รูป'); });
+    } }).then(function () { JANUS.stop(); if (saved) toast('บันทึกรูป Janus ' + saved + ' รูป'); else if (Object.keys(shots).length) toast('ปิดแล้ว — ไม่ได้บันทึกรูป (ทดสอบ)'); Object.keys(shots).forEach(function (a) { shots[a].list.forEach(function (x) { URL.revokeObjectURL(x.url); }); }); });
 };
-function phZoom(src, cap) {
-  var d = document.createElement('div'); d.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:8px;cursor:zoom-out';
-  d.innerHTML = '<img src="' + esc(src) + '" style="max-width:100%;max-height:calc(100% - 40px);object-fit:contain"><div style="color:#fff;margin-top:8px;font-size:15px">' + esc(cap || '') + ' · แตะเพื่อปิด</div>';
-  d.onclick = function () { d.remove(); }; document.body.appendChild(d);
+function phZoom(src, cap) { // ดูรูปเต็มจอ: หมุนล้อ/หนีบนิ้วเพื่อซูม ลากเพื่อเลื่อน แตะสองครั้งซูมเข้า-ออก
+  var d = document.createElement('div'), s = 1, x = 0, y = 0, pts = {}, last = null, pinch = null, tap = 0;
+  d.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.94);overflow:hidden;touch-action:none;user-select:none';
+  d.innerHTML = '<img src="' + esc(src) + '" draggable="false" style="position:absolute;left:0;top:0;width:100%;height:100%;object-fit:contain;transform-origin:0 0;cursor:grab">' +
+    '<div style="position:absolute;left:0;right:0;bottom:0;padding:10px;color:#fff;font-size:15px;text-align:center;background:linear-gradient(transparent,rgba(0,0,0,.7));pointer-events:none">' + esc(cap || '') + '<br><span style="opacity:.75;font-size:13px">หมุนล้อเมาส์ / หนีบนิ้วเพื่อซูม · ลากเพื่อเลื่อน · แตะสองครั้งเพื่อซูมเข้า-ออก</span></div>' +
+    '<div style="position:absolute;top:10px;right:10px;display:flex;gap:8px"><button type="button" data-zz="in" class="btn sm">＋</button><button type="button" data-zz="out" class="btn sm">－</button><button type="button" data-zz="x" class="btn sm">✕ ปิด</button></div>';
+  var im = d.firstChild;
+  function apply() { im.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + s + ')'; im.style.cursor = s > 1 ? 'grab' : 'zoom-in'; }
+  function zoomAt(nz, cx, cy) { nz = Math.max(1, Math.min(8, nz)); x = cx - (cx - x) * nz / s; y = cy - (cy - y) * nz / s; s = nz; if (s === 1) { x = 0; y = 0; } apply(); }
+  function close() { document.removeEventListener('keydown', key); d.remove(); }
+  function key(e) { if (e.key === 'Escape') close(); }
+  d.addEventListener('wheel', function (e) { e.preventDefault(); zoomAt(s * (e.deltaY < 0 ? 1.25 : 0.8), e.clientX, e.clientY); }, { passive: false });
+  d.addEventListener('pointerdown', function (e) {
+    if (e.target.closest('[data-zz]')) return; d.setPointerCapture(e.pointerId); pts[e.pointerId] = { x: e.clientX, y: e.clientY };
+    var ids = Object.keys(pts); if (ids.length === 2) { var a = pts[ids[0]], c = pts[ids[1]]; pinch = { dist: Math.hypot(a.x - c.x, a.y - c.y), s: s }; last = null; } else { last = { x: e.clientX, y: e.clientY }; }
+    var now = Date.now(); if (ids.length === 1 && now - tap < 300) { zoomAt(s > 1.5 ? 1 : 3, e.clientX, e.clientY); tap = 0; } else tap = now;
+  });
+  d.addEventListener('pointermove', function (e) {
+    if (!pts[e.pointerId]) return; pts[e.pointerId] = { x: e.clientX, y: e.clientY }; var ids = Object.keys(pts);
+    if (ids.length === 2 && pinch) { var a = pts[ids[0]], c = pts[ids[1]], dist = Math.hypot(a.x - c.x, a.y - c.y); zoomAt(pinch.s * dist / pinch.dist, (a.x + c.x) / 2, (a.y + c.y) / 2); }
+    else if (last && s > 1) { x += e.clientX - last.x; y += e.clientY - last.y; last = { x: e.clientX, y: e.clientY }; apply(); }
+  });
+  function up(e) { delete pts[e.pointerId]; if (Object.keys(pts).length < 2) pinch = null; last = null; }
+  d.addEventListener('pointerup', up); d.addEventListener('pointercancel', up);
+  d.addEventListener('click', function (e) { var b = e.target.closest('[data-zz]'); if (!b) return; var cx = innerWidth / 2, cy = innerHeight / 2; if (b.dataset.zz === 'x') close(); else zoomAt(s * (b.dataset.zz === 'in' ? 1.5 : 1 / 1.5), cx, cy); });
+  document.addEventListener('keydown', key); document.body.appendChild(d); apply();
 }
 var PH_LIGHTS = ['ปกติ', 'Polarized', 'UV'], PH_ANGLES = ['ตรง', 'ซ้าย', 'ขวา'];
 function phJanus(x) { var m = /^Janus (\S+) · (.+)$/.exec(String(x.item || '')); return x.kind === 'Janus' && m ? { angle: m[1], light: m[2] } : null; }

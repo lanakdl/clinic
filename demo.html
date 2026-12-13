@@ -6812,10 +6812,32 @@ function legacyDlg() {
     mount: function (b) { selSearch(b.querySelector('#it')); var f = b.querySelector('#lp'); f.onchange = function () { readImg(f.files[0]).then(function (d) { img = d; var i = b.querySelector('#lpi'); i.src = d; i.hidden = false; }); }; },
     onOk: function (b) { return call('addLegacyCourse', { hn: S.v.pt.patient.hn, item: need(b.querySelector('#it').value, 'เลือกบริการ'), itemName: (b.querySelector('#it').selectedOptions[0] || {}).text || '', left: b.querySelector('#lf').value, prior: b.querySelector('#pr').value, perVal: b.querySelector('#pv').value, expire: b.querySelector('#ex').value, approvePin: b.querySelector('#mp').value, img: img }, { write: true }).then(function () { toast('เพิ่มคอร์สแล้ว'); refresh(); }); } });
 }
-function phZoom(src, cap) {
-  var d = document.createElement('div'); d.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:8px;cursor:zoom-out';
-  d.innerHTML = '<img src="' + esc(src) + '" style="max-width:100%;max-height:calc(100% - 40px);object-fit:contain"><div style="color:#fff;margin-top:8px;font-size:15px">' + esc(cap || '') + ' · แตะเพื่อปิด</div>';
-  d.onclick = function () { d.remove(); }; document.body.appendChild(d);
+function phZoom(src, cap) { // ดูรูปเต็มจอ: หมุนล้อ/หนีบนิ้วเพื่อซูม ลากเพื่อเลื่อน แตะสองครั้งซูมเข้า-ออก
+  var d = document.createElement('div'), s = 1, x = 0, y = 0, pts = {}, last = null, pinch = null, tap = 0;
+  d.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.94);overflow:hidden;touch-action:none;user-select:none';
+  d.innerHTML = '<img src="' + esc(src) + '" draggable="false" style="position:absolute;left:0;top:0;width:100%;height:100%;object-fit:contain;transform-origin:0 0;cursor:grab">' +
+    '<div style="position:absolute;left:0;right:0;bottom:0;padding:10px;color:#fff;font-size:15px;text-align:center;background:linear-gradient(transparent,rgba(0,0,0,.7));pointer-events:none">' + esc(cap || '') + '<br><span style="opacity:.75;font-size:13px">หมุนล้อเมาส์ / หนีบนิ้วเพื่อซูม · ลากเพื่อเลื่อน · แตะสองครั้งเพื่อซูมเข้า-ออก</span></div>' +
+    '<div style="position:absolute;top:10px;right:10px;display:flex;gap:8px"><button type="button" data-zz="in" class="btn sm">＋</button><button type="button" data-zz="out" class="btn sm">－</button><button type="button" data-zz="x" class="btn sm">✕ ปิด</button></div>';
+  var im = d.firstChild;
+  function apply() { im.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + s + ')'; im.style.cursor = s > 1 ? 'grab' : 'zoom-in'; }
+  function zoomAt(nz, cx, cy) { nz = Math.max(1, Math.min(8, nz)); x = cx - (cx - x) * nz / s; y = cy - (cy - y) * nz / s; s = nz; if (s === 1) { x = 0; y = 0; } apply(); }
+  function close() { document.removeEventListener('keydown', key); d.remove(); }
+  function key(e) { if (e.key === 'Escape') close(); }
+  d.addEventListener('wheel', function (e) { e.preventDefault(); zoomAt(s * (e.deltaY < 0 ? 1.25 : 0.8), e.clientX, e.clientY); }, { passive: false });
+  d.addEventListener('pointerdown', function (e) {
+    if (e.target.closest('[data-zz]')) return; d.setPointerCapture(e.pointerId); pts[e.pointerId] = { x: e.clientX, y: e.clientY };
+    var ids = Object.keys(pts); if (ids.length === 2) { var a = pts[ids[0]], c = pts[ids[1]]; pinch = { dist: Math.hypot(a.x - c.x, a.y - c.y), s: s }; last = null; } else { last = { x: e.clientX, y: e.clientY }; }
+    var now = Date.now(); if (ids.length === 1 && now - tap < 300) { zoomAt(s > 1.5 ? 1 : 3, e.clientX, e.clientY); tap = 0; } else tap = now;
+  });
+  d.addEventListener('pointermove', function (e) {
+    if (!pts[e.pointerId]) return; pts[e.pointerId] = { x: e.clientX, y: e.clientY }; var ids = Object.keys(pts);
+    if (ids.length === 2 && pinch) { var a = pts[ids[0]], c = pts[ids[1]], dist = Math.hypot(a.x - c.x, a.y - c.y); zoomAt(pinch.s * dist / pinch.dist, (a.x + c.x) / 2, (a.y + c.y) / 2); }
+    else if (last && s > 1) { x += e.clientX - last.x; y += e.clientY - last.y; last = { x: e.clientX, y: e.clientY }; apply(); }
+  });
+  function up(e) { delete pts[e.pointerId]; if (Object.keys(pts).length < 2) pinch = null; last = null; }
+  d.addEventListener('pointerup', up); d.addEventListener('pointercancel', up);
+  d.addEventListener('click', function (e) { var b = e.target.closest('[data-zz]'); if (!b) return; var cx = innerWidth / 2, cy = innerHeight / 2; if (b.dataset.zz === 'x') close(); else zoomAt(s * (b.dataset.zz === 'in' ? 1.5 : 1 / 1.5), cx, cy); });
+  document.addEventListener('keydown', key); document.body.appendChild(d); apply();
 }
 var PH_LIGHTS = ['ปกติ', 'Polarized', 'UV'], PH_ANGLES = ['ตรง', 'ซ้าย', 'ขวา'];
 function phJanus(x) { var m = /^Janus (\S+) · (.+)$/.exec(String(x.item || '')); return x.kind === 'Janus' && m ? { angle: m[1], light: m[2] } : null; }
