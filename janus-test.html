@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ทดสอบเครื่อง Janus</title>
+<style>
+body{font:16px/1.5 system-ui,sans-serif;margin:0;padding:16px;background:#f3f6f5;color:#14201f}
+h1{font-size:1.3rem;margin:.2rem 0 1rem}
+button{font:inherit;padding:.7rem 1.1rem;border-radius:10px;border:0;background:#0e5757;color:#fff;margin:.25rem .3rem .25rem 0;cursor:pointer}
+button.s{background:#dcecea;color:#0e5757}
+pre{background:#fff;border:1px solid #dbe5e3;border-radius:10px;padding:.8rem;white-space:pre-wrap;word-break:break-all;font-size:13px;max-height:55vh;overflow:auto}
+.card{background:#fff;border:1px solid #dbe5e3;border-radius:12px;padding:1rem;margin-bottom:1rem}
+small{color:#4f6260}
+</style></head><body>
+<h1>🔧 ทดสอบเครื่อง Janus (สำหรับต่อเข้าแอพคลินิก)</h1>
+<div class="card">
+  <b>1) ดูอุปกรณ์ USB ทั้งหมด</b><br><small>กดแล้วจะมีหน้าต่างรายชื่ออุปกรณ์ขึ้นมา — เลือกทีละตัวที่น่าจะเป็น Janus/กล้อง แล้วกด "เชื่อมต่อ" (กดซ้ำได้หลายรอบ)</small><br>
+  <button id="usb">เลือกอุปกรณ์ USB</button><button class="s" id="usbList">แสดงที่เลือกไว้แล้ว</button>
+</div>
+<div class="card">
+  <b>2) พอร์ตสื่อสาร (คุมไฟ)</b><br><small>เลือกพอร์ต CP210x / Silicon Labs แล้วกดเชื่อมต่อ</small><br>
+  <button id="ser">เลือกพอร์ต COM</button><button class="s" id="serList">แสดงพอร์ตที่เลือกไว้</button><button class="s" id="serOpen">เปิดพอร์ต + ฟังข้อมูล 5 วิ</button>
+</div>
+<div class="card">
+  <b>3) กล้องแบบเว็บแคม (ถ้ามี)</b><br>
+  <button id="cam">ดูกล้องที่เครื่องเห็น</button>
+</div>
+<pre id="out">ยังไม่มีข้อมูล</pre>
+<script>
+var out = document.getElementById('out'), log = function (s) { out.textContent = (out.textContent === 'ยังไม่มีข้อมูล' ? '' : out.textContent + '\n') + s; };
+var hx = function (n) { return '0x' + ('0000' + (n || 0).toString(16)).slice(-4); };
+function usbInfo(d) {
+  var s = 'USB ' + hx(d.vendorId) + ':' + hx(d.productId) + ' | ' + (d.manufacturerName || '-') + ' | ' + (d.productName || '-') + ' | serial ' + (d.serialNumber || '-') + ' | class ' + d.deviceClass + '/' + d.deviceSubclass + '/' + d.deviceProtocol;
+  (d.configurations || []).forEach(function (c) { c.interfaces.forEach(function (i) { var a = i.alternate || (i.alternates || [])[0]; if (a) s += '\n   iface ' + i.interfaceNumber + ' class ' + a.interfaceClass + '/' + a.interfaceSubclass + '/' + a.interfaceProtocol + ' ep ' + a.endpoints.map(function (e) { return e.direction + e.endpointNumber + ':' + e.type; }).join(','); }); });
+  return s;
+}
+document.getElementById('usb').onclick = async function () {
+  if (!navigator.usb) return log('เบราว์เซอร์นี้ไม่รองรับ WebUSB (ต้องใช้ Chrome)');
+  try { var d = await navigator.usb.requestDevice({ filters: [] }); log(usbInfo(d)); try { await d.open(); log('   เปิดได้ ✓'); await d.close(); } catch (e) { log('   เปิดไม่ได้: ' + e.message); } } catch (e) { log('ยกเลิก/ผิดพลาด: ' + e.message); }
+};
+document.getElementById('usbList').onclick = async function () { if (!navigator.usb) return log('ไม่รองรับ WebUSB'); var a = await navigator.usb.getDevices(); log('— USB ที่อนุญาตแล้ว ' + a.length + ' ตัว —'); a.forEach(function (d) { log(usbInfo(d)); }); };
+document.getElementById('ser').onclick = async function () {
+  if (!navigator.serial) return log('เบราว์เซอร์นี้ไม่รองรับ Web Serial');
+  try { var p = await navigator.serial.requestPort(); var i = p.getInfo(); log('COM ' + hx(i.usbVendorId) + ':' + hx(i.usbProductId)); } catch (e) { log('ยกเลิก/ผิดพลาด: ' + e.message); }
+};
+document.getElementById('serList').onclick = async function () { if (!navigator.serial) return log('ไม่รองรับ Web Serial'); var a = await navigator.serial.getPorts(); log('— COM ที่อนุญาตแล้ว ' + a.length + ' พอร์ต —'); a.forEach(function (p) { var i = p.getInfo(); log('COM ' + hx(i.usbVendorId) + ':' + hx(i.usbProductId)); }); };
+document.getElementById('serOpen').onclick = async function () {
+  var a = navigator.serial ? await navigator.serial.getPorts() : []; if (!a.length) return log('ยังไม่ได้เลือกพอร์ต (กดข้อ 2 ก่อน)');
+  var p = a[0]; for (var b of [9600, 115200, 19200, 38400, 57600]) {
+    try { await p.open({ baudRate: b }); log('เปิดพอร์ตที่ ' + b + ' ✓ ฟัง 5 วิ…'); var r = p.readable.getReader(), got = [], t = setTimeout(function () { r.cancel(); }, 5000);
+      try { while (true) { var x = await r.read(); if (x.done) break; got.push.apply(got, Array.from(x.value)); } } catch (e) {} clearTimeout(t); r.releaseLock(); await p.close();
+      log('ได้ ' + got.length + ' ไบต์: ' + got.slice(0, 64).map(function (v) { return ('0' + v.toString(16)).slice(-2); }).join(' ')); return;
+    } catch (e) { log('เปิดที่ ' + b + ' ไม่ได้: ' + e.message); try { await p.close(); } catch (e2) {} }
+  }
+};
+document.getElementById('cam').onclick = async function () {
+  try { var s = await navigator.mediaDevices.getUserMedia({ video: true }); s.getTracks().forEach(function (t) { t.stop(); }); } catch (e) { log('ขอใช้กล้องไม่ได้: ' + e.message); }
+  var ds = await navigator.mediaDevices.enumerateDevices(); var v = ds.filter(function (d) { return d.kind === 'videoinput'; }); log('— กล้องวิดีโอ ' + v.length + ' ตัว —'); v.forEach(function (d) { log('CAM ' + (d.label || '(ไม่มีชื่อ)')); });
+};
+</script></body></html>
