@@ -3855,8 +3855,11 @@ function makeCore(store) {
   PERM.lineVisits = CLIN.concat(FRONTISH);
   A.photoList = function (p, u) {
     var pt = find('Patients', 'hn', p.hn); if (!pt) err('ไม่พบคนไข้');
-    log(u, 'viewPhotos', pt.hn);
-    return rows('Photos').filter(function (x) { return x.hn === pt.hn; }).reverse().slice(0, 40).map(function (x) { var o = clean(x); o.src = store.getPhoto(x.file); delete o.file; return o; });
+    var all = rows('Photos').filter(function (x) { return x.hn === pt.hn; });
+    if (p.days) { var g = {}; all.forEach(function (x) { var d = String(x.time).slice(0, 10), o = g[d] || (g[d] = { date: d, n: 0, janus: 0, kinds: [] }); o.n++; if (x.kind === 'Janus') o.janus++; if (o.kinds.indexOf(x.kind) < 0) o.kinds.push(x.kind); }); return Object.keys(g).sort().reverse().map(function (k) { return g[k]; }); }
+    log(u, 'viewPhotos', pt.hn + (p.date ? ' ' + txt(p.date, 10) : ''));
+    var list = p.date ? all.filter(function (x) { return String(x.time).slice(0, 10) === String(p.date); }).slice(0, 60) : all.reverse().slice(0, 40);
+    return list.map(function (x) { var o = clean(x); o.src = store.getPhoto(x.file); delete o.file; return o; });
   };
   A.gallery = function (p, u) {
     var ok = {}; rows('Patients').forEach(function (x) { var lv = String(x.reviewOk || '').split(' ')[0]; if (lv === 'face' || lv === 'cover') ok[x.hn] = lv; });

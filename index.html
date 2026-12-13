@@ -5098,8 +5098,11 @@ function makeCore(store) {
   PERM.lineVisits = CLIN.concat(FRONTISH);
   A.photoList = function (p, u) {
     var pt = find('Patients', 'hn', p.hn); if (!pt) err('ไม่พบคนไข้');
-    log(u, 'viewPhotos', pt.hn);
-    return rows('Photos').filter(function (x) { return x.hn === pt.hn; }).reverse().slice(0, 40).map(function (x) { var o = clean(x); o.src = store.getPhoto(x.file); delete o.file; return o; });
+    var all = rows('Photos').filter(function (x) { return x.hn === pt.hn; });
+    if (p.days) { var g = {}; all.forEach(function (x) { var d = String(x.time).slice(0, 10), o = g[d] || (g[d] = { date: d, n: 0, janus: 0, kinds: [] }); o.n++; if (x.kind === 'Janus') o.janus++; if (o.kinds.indexOf(x.kind) < 0) o.kinds.push(x.kind); }); return Object.keys(g).sort().reverse().map(function (k) { return g[k]; }); }
+    log(u, 'viewPhotos', pt.hn + (p.date ? ' ' + txt(p.date, 10) : ''));
+    var list = p.date ? all.filter(function (x) { return String(x.time).slice(0, 10) === String(p.date); }).slice(0, 60) : all.reverse().slice(0, 40);
+    return list.map(function (x) { var o = clean(x); o.src = store.getPhoto(x.file); delete o.file; return o; });
   };
   A.gallery = function (p, u) {
     var ok = {}; rows('Patients').forEach(function (x) { var lv = String(x.reviewOk || '').split(' ')[0]; if (lv === 'face' || lv === 'cover') ok[x.hn] = lv; });
@@ -6915,16 +6918,58 @@ ACT.janus = function () {
       connect(false);
     } }).then(function () { JANUS.stop(); if (saved) toast('บันทึกรูป Janus ' + saved + ' รูป'); });
 };
+function phZoom(src, cap) {
+  var d = document.createElement('div'); d.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.92);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:8px;cursor:zoom-out';
+  d.innerHTML = '<img src="' + esc(src) + '" style="max-width:100%;max-height:calc(100% - 40px);object-fit:contain"><div style="color:#fff;margin-top:8px;font-size:15px">' + esc(cap || '') + ' · แตะเพื่อปิด</div>';
+  d.onclick = function () { d.remove(); }; document.body.appendChild(d);
+}
+var PH_LIGHTS = ['ปกติ', 'Polarized', 'UV'], PH_ANGLES = ['ตรง', 'ซ้าย', 'ขวา'];
+function phJanus(x) { var m = /^Janus (\S+) · (.+)$/.exec(String(x.item || '')); return x.kind === 'Janus' && m ? { angle: m[1], light: m[2] } : null; }
+function phFig(x, w) { var cap = x.kind + ' · ' + thDate(x.time) + (x.item ? ' · ' + x.item : ''); return '<figure style="margin:0' + (w ? ';width:' + w : '') + '"><img src="' + esc(x.src) + '" alt="" loading="lazy" data-z="' + esc(cap) + '" style="width:100%;border-radius:8px;cursor:zoom-in"><figcaption class="xs">' + esc(x.item || x.kind) + '</figcaption></figure>'; }
+function phDay(list) {
+  var jn = list.filter(phJanus), other = list.filter(function (x) { return !phJanus(x); }), h = '';
+  if (jn.length) {
+    var cell = {}; jn.forEach(function (x) { var j = phJanus(x); cell[j.angle + '|' + j.light] = x; });
+    h += '<table style="width:100%;border-collapse:separate;border-spacing:4px;table-layout:fixed"><colgroup><col style="width:46px"><col><col><col></colgroup><tr><th></th>' + PH_LIGHTS.map(function (L) { return '<th class="xs">' + L + '</th>'; }).join('') + '</tr>' +
+      PH_ANGLES.filter(function (a) { return PH_LIGHTS.some(function (L) { return cell[a + '|' + L]; }); }).map(function (a) { return '<tr><th class="xs" style="width:40px">' + a + '</th>' + PH_LIGHTS.map(function (L) { var x = cell[a + '|' + L]; return '<td>' + (x ? '<img src="' + esc(x.src) + '" loading="lazy" data-z="' + esc('Janus ' + a + ' · ' + L + ' · ' + thDate(x.time)) + '" style="width:100%;border-radius:6px;cursor:zoom-in">' : '') + '</td>'; }).join('') + '</tr>'; }).join('') + '</table>';
+  }
+  if (other.length) h += '<div class="photo">' + other.map(function (x) { return phFig(x); }).join('') + '</div>';
+  return h || '<div class="empty">ไม่มีรูป</div>';
+}
 ACT.photos = function () {
-  var p = S.v.pt.patient, o = S.v.pt.open;
-  call('photoList', { hn: p.hn }, { spin: true }).then(function (ph) {
-    var imgs = [], kind = 'before';
-    dialog({ title: 'รูปก่อน/หลัง · ' + p.hn, wide: true, ok: o ? 'อัปโหลดรูป' : false, cancel: 'ปิด', noFocus: true,
+  var p = S.v.pt.patient, o = S.v.pt.open, cache = {};
+  function day(d) { return cache[d] ? Promise.resolve(cache[d]) : call('photoList', { hn: p.hn, date: d }, { spin: true }).then(function (l) { cache[d] = l; return l; }); }
+  call('photoList', { hn: p.hn, days: true }, { spin: true }).then(function (days) {
+    var imgs = [], kind = 'before', hasJ = typeof JANUS !== 'undefined' && JANUS.has();
+    function dayLabel(x) { return thDate(x.date) + ' · ' + x.n + ' รูป' + (x.janus ? ' (Janus ' + x.janus + ')' : ''); }
+    dialog({ title: 'รูปคนไข้ · ' + p.hn, wide: true, ok: o ? 'อัปโหลดรูป' : false, cancel: 'ปิด', noFocus: true,
       body: (o ? '<div class="row"><div class="chips" id="kd"><button type="button" class="on" data-v="before">ก่อนทำ</button><button type="button" data-v="after">หลังทำ</button></div>' +
-        '<label class="btn" style="flex-direction:row">' + ic('cam', 18) + ' ถ่าย/เลือกรูป<input type="file" accept="image/*" capture="environment" multiple id="pf" hidden></label>' + (JANUS.has() ? '<button type="button" class="btn" id="jbtn">📷 ถ่าย Janus</button>' : '') + '<span class="small muted" id="pc"></span></div>' : '<div class="note small">ถ่ายรูปได้เมื่อคนไข้อยู่ในคิววันนี้</div>') +
-        '<div class="photo">' + (ph.length ? ph.map(function (x) { return '<figure><img src="' + esc(x.src) + '" alt="" loading="lazy"><figcaption>' + esc(x.kind + ' · ' + thDate(x.time) + (x.item ? ' · ' + x.item : '')) + '</figcaption></figure>'; }).join('') : '<div class="empty">ยังไม่มีรูป</div>') + '</div>' +
-        '<p class="xs muted">รูปเก็บใน Google Drive ส่วนตัวของคลินิก ดูได้ผ่านแอพเท่านั้น และบันทึกว่าใครเปิดดู</p>',
+        '<label class="btn" style="flex-direction:row">' + ic('cam', 18) + ' ถ่าย/เลือกรูป<input type="file" accept="image/*" capture="environment" multiple id="pf" hidden></label>' + (hasJ ? '<button type="button" class="btn" id="jbtn">📷 ถ่าย Janus</button>' : '') + '<span class="small muted" id="pc"></span></div>' : '<div class="note small">ถ่ายรูปได้เมื่อคนไข้อยู่ในคิววันนี้</div>') +
+        (days.length > 1 ? '<div class="row"><button type="button" class="btn q sm" id="cmpb">⇆ เทียบ 2 วัน</button></div><div id="cmp" class="stack" hidden><div class="row"><select id="ca">' + days.map(function (x, i) { return '<option value="' + x.date + '"' + (i === 1 ? ' selected' : '') + '>' + esc(dayLabel(x)) + '</option>'; }).join('') + '</select><span>⇆</span><select id="cb">' + days.map(function (x, i) { return '<option value="' + x.date + '"' + (i === 0 ? ' selected' : '') + '>' + esc(dayLabel(x)) + '</option>'; }).join('') + '</select></div><div class="chips" id="cl">' + ['ทั้งหมด'].concat(PH_LIGHTS).map(function (L, i) { return '<button type="button" data-l="' + L + '"' + (i ? '' : ' class="on"') + '>' + L + '</button>'; }).join('') + '</div><div id="cv"></div></div>' : '') +
+        '<div id="dl" class="stack">' + (days.length ? days.map(function (x, i) { return '<details data-d="' + x.date + '"' + (i ? '' : ' open') + '><summary><b>' + esc(dayLabel(x)) + '</b></summary><div class="dd">กำลังโหลด…</div></details>'; }).join('') : '<div class="empty">ยังไม่มีรูป</div>') + '</div>' +
+        '<p class="xs muted">แตะรูปเพื่อดูเต็มจอ · รูปเก็บใน Google Drive ส่วนตัวของคลินิก ดูได้ผ่านแอพเท่านั้น และบันทึกว่าใครเปิดดู</p>',
       mount: function (b) {
+        b.addEventListener('click', function (e) { var im = e.target.closest('img[data-z]'); if (im) phZoom(im.src, im.dataset.z); });
+        function openDay(det) { var dd = det.querySelector('.dd'); if (dd.dataset.ok) return; dd.dataset.ok = 1; day(det.dataset.d).then(function (l) { dd.innerHTML = phDay(l); }).catch(function (e) { dd.textContent = e.message; delete dd.dataset.ok; }); }
+        $$('#dl details', b).forEach(function (det) { det.addEventListener('toggle', function () { if (det.open) openDay(det); }); if (det.open) openDay(det); });
+        var cb = b.querySelector('#cmpb');
+        if (cb) {
+          var light = 'ทั้งหมด';
+          var draw = function () {
+            var A = b.querySelector('#ca').value, B = b.querySelector('#cb').value, cv = b.querySelector('#cv'); cv.innerHTML = '<div class="muted small">กำลังโหลด…</div>';
+            Promise.all([day(A), day(B)]).then(function (r) {
+              var rowsH = '', keys = [];
+              PH_ANGLES.forEach(function (a) { PH_LIGHTS.forEach(function (L) { if (light !== 'ทั้งหมด' && L !== light) return; var x = r[0].filter(function (y) { var j = phJanus(y); return j && j.angle === a && j.light === L; })[0], z = r[1].filter(function (y) { var j = phJanus(y); return j && j.angle === a && j.light === L; })[0]; if (x || z) keys.push([a + ' · ' + L, x, z]); }); });
+              rowsH = keys.map(function (k) { return '<tr><td colspan="2" class="xs"><b>' + k[0] + '</b></td></tr><tr>' + [k[1], k[2]].map(function (x) { return '<td style="width:50%;vertical-align:top">' + (x ? '<img src="' + esc(x.src) + '" data-z="' + esc('Janus ' + k[0] + ' · ' + thDate(x.time)) + '" style="width:100%;border-radius:6px;cursor:zoom-in">' : '<div class="empty xs">ไม่มี</div>') + '</td>'; }).join('') + '</tr>'; }).join('');
+              var oa = r[0].filter(function (x) { return !phJanus(x); }), ob = r[1].filter(function (x) { return !phJanus(x); });
+              if (light === 'ทั้งหมด' && (oa.length || ob.length)) rowsH += '<tr><td colspan="2" class="xs"><b>รูปอื่นๆ</b></td></tr><tr>' + [oa, ob].map(function (l) { return '<td style="width:50%;vertical-align:top"><div class="stack">' + (l.length ? l.map(function (x) { return phFig(x); }).join('') : '<div class="empty xs">ไม่มี</div>') + '</div></td>'; }).join('') + '</tr>';
+              cv.innerHTML = '<table style="width:100%;border-collapse:separate;border-spacing:4px;table-layout:fixed"><tr><th class="small">' + thDate(A) + '</th><th class="small">' + thDate(B) + '</th></tr>' + (rowsH || '<tr><td colspan="2" class="empty">ไม่มีรูปให้เทียบ</td></tr>') + '</table>';
+            }).catch(function (e) { cv.textContent = e.message; });
+          };
+          cb.onclick = function () { var c = b.querySelector('#cmp'), dl = b.querySelector('#dl'), on = c.hidden; c.hidden = !on; dl.hidden = on; cb.textContent = on ? '☰ ดูตามวัน' : '⇆ เทียบ 2 วัน'; if (on) draw(); };
+          b.querySelector('#ca').onchange = draw; b.querySelector('#cb').onchange = draw;
+          b.querySelector('#cl').onclick = function (e) { var x = e.target.closest('[data-l]'); if (!x) return; light = x.dataset.l; $$('#cl button', b).forEach(function (y) { y.classList.toggle('on', y === x); }); draw(); };
+        }
         var f = b.querySelector('#pf'); if (!f) return; var jb = b.querySelector('#jbtn'); if (jb) jb.onclick = function () { b.close(null); ACT.janus(); };
         b.querySelector('#kd').onclick = function (e) { var x = e.target.closest('[data-v]'); if (!x) return; kind = x.dataset.v; $$('#kd button', b).forEach(function (y) { y.classList.toggle('on', y === x); }); };
         f.onchange = function () { Promise.all(Array.prototype.slice.call(f.files, 0, 12).map(function (x) { return readImg(x, 1280, .78); })).then(function (a) { imgs = a; b.querySelector('#pc').textContent = 'เลือกแล้ว ' + a.length + ' รูป'; }); };
