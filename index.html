@@ -6817,11 +6817,11 @@ function legacyDlg() {
 /* ---------- เครื่องถ่ายหน้า Janus II (กล้อง Canon G10 ผ่าน WebUSB + กล่องไฟ CP2102 ผ่าน Web Serial) ---------- */
 var JANUS = (function () {
   var LIGHTS = [ // ลำดับถ่าย: เลขกล่องไฟ, ชื่อ, รูรับแสง (รหัส Canon), ISO (รหัส Canon)
-    { n: '2', name: 'ปกติ', av: 56, iso: 69 },
-    { n: '1', name: 'Polarized', av: 48, iso: 72 },
-    { n: '3', name: 'UV', av: 32, iso: 96 }
+    { n: '2', name: 'ปกติ', av: 56, iso: 69, tv: 120 },
+    { n: '1', name: 'Polarized', av: 45, iso: 72, tv: 104 },   // ไฟ Polarized/UV แฟลชนานกว่า ชัตเตอร์เร็วเกินจะตัดแสงทิ้ง ต้องใช้ 104
+    { n: '3', name: 'UV', av: 32, iso: 96, tv: 104 }
   ], ANGLES = ['ตรง', 'ซ้าย', 'ขวา'], TV = 120;
-  try { var _cal = JSON.parse(localStorage.getItem('janusCal') || 'null'); if (_cal) LIGHTS.forEach(function (L) { if (_cal[L.n]) { L.av = _cal[L.n].av; L.iso = _cal[L.n].iso; } }); } catch (e) {}
+  try { var _cal = JSON.parse(localStorage.getItem('janusCal2') || 'null'); if (_cal) LIGHTS.forEach(function (L) { if (_cal[L.n]) { L.av = _cal[L.n].av; L.iso = _cal[L.n].iso; } }); } catch (e) {}
   // ปรับแสงอัตโนมัติ: ให้คนวางหน้า (หลับตา) ยิงไฟทีละแบบ วัดความสว่างกลางหน้า แล้วเลือกรูรับแสง/ISO ให้ได้ความสว่างเป้าหมายของไฟนั้น
   var CAL = { '2': { t: 150 }, '1': { t: 140 }, '3': { t: 90 } }, AVS = [32, 35, 37, 40, 43, 45, 48, 51, 53, 56], ISOS = [69, 72, 80, 88, 96, 104];
   function lin(v) { return Math.pow(Math.max(v, 1) / 255, 2.2); }
@@ -6838,7 +6838,7 @@ var JANUS = (function () {
         var L = LIGHTS[i], cur = { av: L.av, iso: L.iso };
         for (var it = 0; it < 3; it++) {
           if (say) say('ปรับแสง ' + L.name + ' รอบ ' + (it + 1) + '…');
-          var v = await meter(await shot({ n: L.n, av: cur.av, iso: cur.iso })), need = Math.log2(lin(CAL[L.n].t) / lin(v));
+          var v = await meter(await shot({ n: L.n, av: cur.av, iso: cur.iso, tv: L.tv })), need = Math.log2(lin(CAL[L.n].t) / lin(v));
           if (v > 245 && need > -1) need = -2; // สว่างจนล้น วัดไม่ได้ ลดก่อน
           var nx = pick(ev(cur) + need);
           if (Math.abs(need) < .4 || (nx.av === cur.av && nx.iso === cur.iso)) break;
@@ -6848,7 +6848,7 @@ var JANUS = (function () {
       }
     } finally { try { await cmd('E', 'ok', 2000); } catch (e) {} await setP(0xd008, 0); }
     out.at = new Date().toISOString().slice(0, 10);
-    try { localStorage.setItem('janusCal', JSON.stringify(out)); localStorage.removeItem('janusLog'); } catch (e) {}
+    try { localStorage.setItem('janusCal2', JSON.stringify(out)); localStorage.removeItem('janusLog2'); } catch (e) {}
     return rep;
   }
   var dev = null, port = null, rd = null, rxBuf = '', tid = 1, ready = false, evP = null;
@@ -6898,14 +6898,14 @@ var JANUS = (function () {
     await setP(0xd00c, 4); await setP(0xd013, 4); await setP(0xd008, 0); await setP(0xd006, 5); await setP(0xd01e, TV, 2);
   }
   async function shot(L) {
-    await setP(0xd01d, L.av, 2); await setP(0xd01c, L.iso, 2);
+    await setP(0xd01e, L.tv || TV, 2); await setP(0xd01d, L.av, 2); await setP(0xd01c, L.iso, 2);
     await light(L.n); await sl(500);
     var r = await ptp(0x901a); if (r.rc !== 0x2001) throw new Error('กล้องถ่ายไม่ได้ (' + r.rc.toString(16) + ')');
     for (var i = 0; i < 30; i++) { var ev = await Promise.race([nextEv(), sl(500).then(function () { return null; })]); if (ev && ev.data.byteLength >= 8 && ev.data.getUint16(6, true) === 0x400d) break; }
     var h = await ptp(0x1007, [0xffffffff, 0, 0xffffffff]), hv = new DataView(h.data.buffer), cnt = hv.getUint32(0, true); if (!cnt) throw new Error('ไม่ได้รูปจากกล้อง');
     var id = hv.getUint32(4 + (cnt - 1) * 4, true), o = await ptp(0x1009, [id]); if (o.rc !== 0x2001 || !o.data) throw new Error('ดึงรูปจากกล้องไม่ได้');
     var blob = new Blob([o.data], { type: 'image/jpeg' });
-    if (!L.retry) { var mv = 255; try { mv = await meter(blob); } catch (e) {} if (mv < 8) return shot({ n: L.n, av: L.av, iso: L.iso, retry: 1 }); } // แฟลชไม่ยิง (รูปดำ) ถ่ายใหม่ 1 ครั้ง
+    if (!L.retry) { var mv = 255; try { mv = await meter(blob); } catch (e) {} if (mv < 8) return shot({ n: L.n, av: L.av, iso: L.iso, tv: L.tv, retry: 1 }); } // แฟลชไม่ยิง (รูปดำ) ถ่ายใหม่ 1 ครั้ง
     return blob;
   }
   async function start(gesture) { await serialOpen(gesture); await camOpen(gesture); ready = true; }
@@ -6918,14 +6918,14 @@ var JANUS = (function () {
   }
   async function angle() { var out = []; await cmd('C', 'ok', 2000); try { for (var i = 0; i < LIGHTS.length; i++) out.push({ n: LIGHTS[i].n, light: LIGHTS[i].name, blob: await shot(LIGHTS[i]) }); } finally { try { await cmd('E', 'ok', 2000); } catch (e) {} } return out; }
   // เตือน: ยังไม่ได้ปรับแสง / ปรับนานแล้ว / รูปนี้สว่างหรือมืดเกิน / แสงเฉลี่ยหลายรูปล่าสุดเปลี่ยนไปจากตอนปรับ (หลอดเสื่อม)
-  function calInfo() { try { return JSON.parse(localStorage.getItem('janusCal') || 'null'); } catch (e) { return null; } }
+  function calInfo() { try { return JSON.parse(localStorage.getItem('janusCal2') || 'null'); } catch (e) { return null; } }
   function calStatus() { var c = calInfo(); if (!c || !c['1']) return 'ยังไม่ได้ปรับแสงในเครื่องนี้ — ให้พนักงานวางหน้า แล้วกด "ปรับแสงอัตโนมัติ" 1 ครั้ง'; if (c.at && (Date.now() - new Date(c.at).getTime()) / 864e5 > 120) return 'ปรับแสงครั้งล่าสุด ' + c.at + ' นานเกิน 4 เดือน — แนะนำกด "ปรับแสงอัตโนมัติ" ใหม่'; return ''; }
   async function check(list) {
-    var w = [], c = calInfo(), log; try { log = JSON.parse(localStorage.getItem('janusLog') || '{}'); } catch (e) { log = {}; }
+    var w = [], c = calInfo(), log; try { log = JSON.parse(localStorage.getItem('janusLog2') || '{}'); } catch (e) { log = {}; }
     for (var i = 0; i < list.length; i++) { var x = list[i], v = await meter(x.blob); x.v = Math.round(v);
       if (v > 238) w.push(x.light + ' สว่างจนขาว'); else if (v < (x.n === '3' ? 22 : 45)) w.push(x.light + ' มืดเกิน');
       var a = log[x.n] || (log[x.n] = []); a.push(x.v); if (a.length > 12) a.shift(); }
-    try { localStorage.setItem('janusLog', JSON.stringify(log)); } catch (e) {}
+    try { localStorage.setItem('janusLog2', JSON.stringify(log)); } catch (e) {}
     var drift = []; if (c) LIGHTS.forEach(function (L) { var a = (log[L.n] || []).slice().sort(function (p, q) { return p - q; }), ref = c[L.n] && c[L.n].ref; if (a.length >= 9 && ref) { var med = a[a.length >> 1], d = Math.log2(lin(med) / lin(ref)); if (Math.abs(d) > .7) drift.push(L.name + (d < 0 ? ' มืดลง' : ' สว่างขึ้น')); } });
     return { now: w, drift: drift };
   }
