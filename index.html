@@ -6818,9 +6818,9 @@ function legacyDlg() {
 var JANUS = (function () {
   var LIGHTS = [ // ลำดับถ่าย: เลขกล่องไฟ, ชื่อ, รูรับแสง (รหัส Canon), ISO (รหัส Canon)
     { n: '2', name: 'ปกติ', av: 56, iso: 69 },
-    { n: '1', name: 'Polarized', av: 45, iso: 72 },
+    { n: '1', name: 'Polarized', av: 48, iso: 72 },
     { n: '3', name: 'UV', av: 32, iso: 96 }
-  ], ANGLES = ['ตรง', 'ซ้าย', 'ขวา'], TV = 104;
+  ], ANGLES = ['ตรง', 'ซ้าย', 'ขวา'], TV = 120;
   try { var _cal = JSON.parse(localStorage.getItem('janusCal') || 'null'); if (_cal) LIGHTS.forEach(function (L) { if (_cal[L.n]) { L.av = _cal[L.n].av; L.iso = _cal[L.n].iso; } }); } catch (e) {}
   // ปรับแสงอัตโนมัติ: ให้คนวางหน้า (หลับตา) ยิงไฟทีละแบบ วัดความสว่างกลางหน้า แล้วเลือกรูรับแสง/ISO ให้ได้ความสว่างเป้าหมายของไฟนั้น
   var CAL = { '2': { t: 150 }, '1': { t: 140 }, '3': { t: 90 } }, AVS = [32, 35, 37, 40, 43, 45, 48, 51, 53, 56], ISOS = [69, 72, 80, 88, 96, 104];
@@ -6884,7 +6884,8 @@ var JANUS = (function () {
     if (dv.getUint16(4, true) === 2) { data = p.slice(12); p = await readC(); dv = new DataView(p.buffer); }
     return { rc: dv.getUint16(6, true), data: data };
   }
-  async function setP(p, val, sz) { var r = await ptp(0x1016, [p], (sz === 2 ? new Uint16Array([val]) : new Uint8Array([val])).buffer); return r.rc; }
+  // กล้อง Canon ต้องอ่านคำอธิบายค่า (GetDevicePropDesc) ก่อน ไม่งั้นตั้งชัตเตอร์/รูรับแสงไม่ได้ (Access denied)
+  async function setP(p, val, sz) { await ptp(0x1014, [p]); var r = await ptp(0x1016, [p], (sz === 2 ? new Uint16Array([val]) : new Uint8Array([val])).buffer); return r.rc; }
   async function camOpen(gesture) {
     var ds = await navigator.usb.getDevices(); dev = ds.filter(function (d) { return d.vendorId === 0x04a9; })[0];
     if (!dev) { if (!gesture) throw new Error('ยังไม่ได้อนุญาตกล้อง'); dev = await navigator.usb.requestDevice({ filters: [{ vendorId: 0x04a9 }] }); }
@@ -6903,7 +6904,9 @@ var JANUS = (function () {
     for (var i = 0; i < 30; i++) { var ev = await Promise.race([nextEv(), sl(500).then(function () { return null; })]); if (ev && ev.data.byteLength >= 8 && ev.data.getUint16(6, true) === 0x400d) break; }
     var h = await ptp(0x1007, [0xffffffff, 0, 0xffffffff]), hv = new DataView(h.data.buffer), cnt = hv.getUint32(0, true); if (!cnt) throw new Error('ไม่ได้รูปจากกล้อง');
     var id = hv.getUint32(4 + (cnt - 1) * 4, true), o = await ptp(0x1009, [id]); if (o.rc !== 0x2001 || !o.data) throw new Error('ดึงรูปจากกล้องไม่ได้');
-    return new Blob([o.data], { type: 'image/jpeg' });
+    var blob = new Blob([o.data], { type: 'image/jpeg' });
+    if (!L.retry) { var mv = 255; try { mv = await meter(blob); } catch (e) {} if (mv < 8) return shot({ n: L.n, av: L.av, iso: L.iso, retry: 1 }); } // แฟลชไม่ยิง (รูปดำ) ถ่ายใหม่ 1 ครั้ง
+    return blob;
   }
   async function start(gesture) { await serialOpen(gesture); await camOpen(gesture); ready = true; }
   async function stop() {
