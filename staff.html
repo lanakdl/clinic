@@ -479,7 +479,7 @@ var SCHEMA = {
                ['inGps','พิกัดตอนเข้า (แผนที่)'],['inDist','ห่างสาขาตอนเข้า (ม.)','n'],['inAcc','ความแม่นยำ GPS เข้า (ม.)','n'],['outGps','พิกัดตอนออก (แผนที่)'],['outDist','ห่างสาขาตอนออก (ม.)','n'],['outAcc','ความแม่นยำ GPS ออก (ม.)','n']],
   OpenVials:  [['id','เลขขวดเปิด'],['branch','สาขา'],['stock','รหัสของ'],['name','ชื่อ'],['unit','หน่วย'],['size','ขนาด','n'],['mix','ผสม (cc)','n'],['left','คงเหลือ','n'],['lot','Lot'],['openedAt','เปิดเมื่อ','t'],['expireAt','หมดอายุหลังเปิด'],['openedBy','ผู้เปิด'],['status','สถานะ'],['closedBy','ผู้ปิด/ทิ้ง']],
   Wallet:     [['time','เวลา','t'],['hn','HN'],['name','ชื่อ'],['amount','จำนวน(+/-)','n'],['type','ประเภท'],['ref','อ้างอิง'],['by','ผู้ทำรายการ'],['balance','คงเหลือ','n'],['branch','สาขา']],
-  Photos:     [['id','เลขรูป'],['hn','HN'],['vn','VN'],['time','เวลา','t'],['kind','ก่อน/หลัง'],['item','รายการ'],['file','ไฟล์ (Drive)'],['by','ผู้ถ่าย'],['pick','เลือกทำรีวิว','b']],
+  Photos:     [['id','เลขรูป'],['hn','HN'],['vn','VN'],['time','เวลา','t'],['kind','ก่อน/หลัง'],['item','รายการ'],['file','ไฟล์ (Drive)'],['by','ผู้ถ่าย'],['pick','เลือกทำรีวิว','b'],['del','ลบแล้ว (เวลา ผู้ลบ เหตุผล)']],
   Log:        [['time','เวลา','t'],['user','ผู้ใช้'],['action','การกระทำ'],['detail','รายละเอียด']]
 };
 
@@ -3847,7 +3847,7 @@ function makeCore(store) {
   // รายชื่อคนไข้ในคิววันนี้ (สาขาที่พนักงานคนนี้ทำงาน) สำหรับถ่ายรูปผ่าน LINE — แสดงแค่ HN + ชื่อย่อ
   A.lineVisits = function (p, u) {
     var stf = find('Staff', 'code', u.code) || {}, t = today(), ph = {};
-    rows('Photos').forEach(function (x) { if (String(x.time).slice(0, 10) === t) ph[x.vn] = (ph[x.vn] || 0) + 1; });
+    rows('Photos').forEach(function (x) { if (!x.del && String(x.time).slice(0, 10) === t) ph[x.vn] = (ph[x.vn] || 0) + 1; });
     return rows('Visits').filter(function (v) { return v.date === t && v.stage !== 'CANCEL' && canBranch(stf, v.branch); }).map(function (v) {
       var its = ordersOf(v.vn).filter(function (o) { return o.type !== 'wallet'; }).map(function (o) { return String(o.name); }).slice(0, 3);
       return { vn: v.vn, hn: v.hn, name: shortName(v.name), queue: v.queue, stage: v.stage, branch: v.branch, items: its, photos: ph[v.vn] || 0 }; }).reverse();
@@ -3855,7 +3855,7 @@ function makeCore(store) {
   PERM.lineVisits = CLIN.concat(FRONTISH);
   A.photoList = function (p, u) {
     var pt = find('Patients', 'hn', p.hn); if (!pt) err('ไม่พบคนไข้');
-    var all = rows('Photos').filter(function (x) { return x.hn === pt.hn; });
+    var all = rows('Photos').filter(function (x) { return x.hn === pt.hn && !x.del; });
     if (p.days) { var g = {}; all.forEach(function (x) { var d = String(x.time).slice(0, 10), o = g[d] || (g[d] = { date: d, n: 0, janus: 0, kinds: [] }); o.n++; if (x.kind === 'Janus') o.janus++; if (o.kinds.indexOf(x.kind) < 0) o.kinds.push(x.kind); }); return Object.keys(g).sort().reverse().map(function (k) { return g[k]; }); }
     log(u, 'viewPhotos', pt.hn + (p.date ? ' ' + txt(p.date, 10) : ''));
     var list = p.date ? all.filter(function (x) { return String(x.time).slice(0, 10) === String(p.date); }).slice(0, 60) : all.reverse().slice(0, 40);
@@ -3863,11 +3863,18 @@ function makeCore(store) {
   };
   A.gallery = function (p, u) {
     var ok = {}; rows('Patients').forEach(function (x) { var lv = String(x.reviewOk || '').split(' ')[0]; if (lv === 'face' || lv === 'cover') ok[x.hn] = lv; });
-    return rows('Photos').filter(function (x) { return ok[x.hn] && (x.kind === 'ก่อน' || x.kind === 'หลัง'); }).reverse().slice(0, 60).map(function (x) { return { id: x.id, hn: x.hn, time: x.time, kind: x.kind, item: x.item, level: ok[x.hn], pick: on(x.pick), src: store.getPhoto(x.file) }; });
+    return rows('Photos').filter(function (x) { return ok[x.hn] && !x.del && (x.kind === 'ก่อน' || x.kind === 'หลัง'); }).reverse().slice(0, 60).map(function (x) { return { id: x.id, hn: x.hn, time: x.time, kind: x.kind, item: x.item, level: ok[x.hn], pick: on(x.pick), src: store.getPhoto(x.file) }; });
+  };
+  A.photoDel = function (p, u) {   // ซ่อนรูปออกจากแฟ้ม (ไฟล์ใน Drive ยังอยู่ เผื่อลบผิด) — ลบเองได้เฉพาะรูปที่ตัวเองถ่ายวันนี้ รูปอื่นให้ผู้จัดการ/เจ้าของลบ
+    var ids = [].concat(p.ids || p.id || []).slice(0, 30), n = 0; if (!ids.length) err('ไม่ได้เลือกรูป');
+    ids.forEach(function (id) { var x = find('Photos', 'id', txt(id, 20)); if (!x || x.del) return;
+      if (!(String(x.by) === String(u.name) && String(x.time).slice(0, 10) === today()) && !has(u, ['manager'])) err('ลบได้เฉพาะรูปที่ตัวเองถ่ายวันนี้ — รูปอื่นให้ผู้จัดการหรือเจ้าของลบ');
+      upd('Photos', x, { del: stamp() + ' ' + (u.nick || u.name) + (p.why ? ' · ' + txt(p.why, 80) : '') }); n++; });
+    log(u, 'photoDel', ids.join(',')); return n;
   };
   A.galleryPick = function (p, u) { var x = find('Photos', 'id', p.id); if (!x) err('ไม่พบรูป'); upd('Photos', x, { pick: !!p.pick }); return true; };
-  PERM.signConsent = CLIN.concat(FRONTISH); PERM.photoAdd = CLIN.concat(FRONTISH); PERM.photoList = CLIN.concat(FRONTISH); PERM.gallery = ['marketing']; PERM.galleryPick = ['marketing'];
-  WRITES.signConsent = 1; WRITES.photoAdd = 1; WRITES.galleryPick = 1;
+  PERM.signConsent = CLIN.concat(FRONTISH); PERM.photoAdd = CLIN.concat(FRONTISH); PERM.photoList = CLIN.concat(FRONTISH); PERM.photoDel = CLIN.concat(FRONTISH); PERM.gallery = ['marketing']; PERM.galleryPick = ['marketing'];
+  WRITES.signConsent = 1; WRITES.photoAdd = 1; WRITES.photoDel = 1; WRITES.galleryPick = 1;
 
   /* ---------- ของสิ้นเปลือง: เบิกเข้าห้อง (ไม่ผูกกับเคส) ---------- */
   A.roomIssue = function (p, u) {
