@@ -5083,8 +5083,8 @@ function makeCore(store) {
   A.photoAdd = function (p, u) {
     var v = visitOf(p.vn, u.line ? null : u), imgs = (p.imgs || []).slice(0, 12); if (!imgs.length) err('ยังไม่ได้เลือกรูป');
     if (u.line) { var stf = find('Staff', 'code', u.code); if (!stf || !canBranch(stf, v.branch)) err('คนไข้นี้อยู่สาขาอื่น'); if (v.date !== today()) err('ถ่ายรูปผ่าน LINE ได้เฉพาะคนไข้ในคิววันนี้'); }
-    var KIND = { before: 'ก่อน', after: 'หลัง', or: 'ระหว่างผ่าตัด (OR)', doc: 'เอกสาร/ใบ OPD' };
-    imgs.forEach(function (im, i) { add('Photos', { id: nextId('PH', 'seq_PH', 7), hn: v.hn, vn: v.vn, time: stamp(), kind: KIND[p.kind] || 'ก่อน', item: txt(p.item, 120), file: store.savePhoto(v.hn + '_' + v.vn + '_' + i, im), by: u.name, pick: false }); });
+    var KIND = { before: 'ก่อน', after: 'หลัง', or: 'ระหว่างผ่าตัด (OR)', doc: 'เอกสาร/ใบ OPD', janus: 'Janus' };
+    imgs.forEach(function (im, i) { add('Photos', { id: nextId('PH', 'seq_PH', 7), hn: v.hn, vn: v.vn, time: stamp(), kind: KIND[p.kind] || 'ก่อน', item: txt((p.items && p.items[i]) || p.item, 120), file: store.savePhoto(v.hn + '_' + v.vn + '_' + i, im), by: u.name, pick: false }); });
     log(u, 'photoAdd', v.vn + ' ' + imgs.length + (u.line ? ' (LINE)' : '')); return imgs.length;
   };
   // รายชื่อคนไข้ในคิววันนี้ (สาขาที่พนักงานคนนี้ทำงาน) สำหรับถ่ายรูปผ่าน LINE — แสดงแค่ HN + ชื่อย่อ
@@ -6811,17 +6811,121 @@ function legacyDlg() {
     mount: function (b) { selSearch(b.querySelector('#it')); var f = b.querySelector('#lp'); f.onchange = function () { readImg(f.files[0]).then(function (d) { img = d; var i = b.querySelector('#lpi'); i.src = d; i.hidden = false; }); }; },
     onOk: function (b) { return call('addLegacyCourse', { hn: S.v.pt.patient.hn, item: need(b.querySelector('#it').value, 'เลือกบริการ'), itemName: (b.querySelector('#it').selectedOptions[0] || {}).text || '', left: b.querySelector('#lf').value, prior: b.querySelector('#pr').value, perVal: b.querySelector('#pv').value, expire: b.querySelector('#ex').value, approvePin: b.querySelector('#mp').value, img: img }, { write: true }).then(function () { toast('เพิ่มคอร์สแล้ว'); refresh(); }); } });
 }
+/* ---------- เครื่องถ่ายหน้า Janus II (กล้อง Canon G10 ผ่าน WebUSB + กล่องไฟ CP2102 ผ่าน Web Serial) ---------- */
+var JANUS = (function () {
+  var LIGHTS = [ // ลำดับถ่าย: เลขกล่องไฟ, ชื่อ, รูรับแสง (รหัส Canon), ISO (รหัส Canon)
+    { n: '2', name: 'ปกติ', av: 53, iso: 69 },
+    { n: '1', name: 'Polarized', av: 45, iso: 72 },
+    { n: '3', name: 'UV', av: 37, iso: 88 }
+  ], ANGLES = ['ตรง', 'ซ้าย', 'ขวา'], TV = 104;
+  var dev = null, port = null, rd = null, rxBuf = '', tid = 1, ready = false, evP = null;
+  function nextEv() { if (!evP) evP = dev.transferIn(3, 64).then(function (r) { evP = null; return r; }, function () { evP = null; return null; }); return evP; }
+  function sl(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function has() { return !!(navigator.usb && navigator.serial); }
+  /* ----- กล่องไฟ ----- */
+  async function serialOpen(gesture) {
+    var ps = await navigator.serial.getPorts(); port = ps.filter(function (p) { return (p.getInfo().usbVendorId || 0) === 0x10c4; })[0] || ps[0];
+    if (!port) { if (!gesture) throw new Error('ยังไม่ได้อนุญาตพอร์ตไฟ'); port = await navigator.serial.requestPort({ filters: [{ usbVendorId: 0x10c4 }] }); }
+    try { await port.open({ baudRate: 9600 }); } catch (e) { if (!/already open/i.test(e.message)) throw e; }
+    rxBuf = ''; rd = port.readable.getReader();
+    (async function () { try { while (true) { var x = await rd.read(); if (x.done) break; rxBuf += new TextDecoder().decode(x.value); } } catch (e) {} })();
+  }
+  async function send(c) { var w = port.writable.getWriter(); try { await w.write(new TextEncoder().encode(c + '\r\n')); } finally { w.releaseLock(); } }
+  async function cmd(c, want, ms) { var k = rxBuf.length; await send(c); var t = Date.now(); while (Date.now() - t < (ms || 1500)) { await sl(60); var s = rxBuf.slice(k); if (!want || s.indexOf(want) >= 0) return s; } return rxBuf.slice(k); }
+  async function light(n) { var t = Date.now(); while (Date.now() - t < 25000) { var s = await cmd(n, '*F' + n, 4000); if (s.indexOf('*F' + n) >= 0) return; } throw new Error('กล่องไฟไม่ตอบ (ไฟ ' + n + ')'); }
+  /* ----- กล้อง (PTP) ----- */
+  function pkt(type, code, params, payload) {
+    var pl = payload ? payload.byteLength : 0, n = 12 + params.length * 4 + pl, b = new ArrayBuffer(n), v = new DataView(b);
+    v.setUint32(0, n, true); v.setUint16(4, type, true); v.setUint16(6, code, true); v.setUint32(8, tid, true);
+    params.forEach(function (p, i) { v.setUint32(12 + i * 4, p >>> 0, true); }); if (payload) new Uint8Array(b, 12 + params.length * 4).set(new Uint8Array(payload)); return b;
+  }
+  function u8(r) { return new Uint8Array(r.data.buffer.slice(r.data.byteOffset, r.data.byteOffset + r.data.byteLength)); }
+  async function readC() {
+    var first = u8(await dev.transferIn(1, 512 * 1024)), len = new DataView(first.buffer).getUint32(0, true), parts = [first], got = first.length;
+    while (got < len) { var c = u8(await dev.transferIn(1, Math.min(8 * 1024 * 1024, len - got + 512))); if (!c.length) break; parts.push(c); got += c.length; }
+    var all = new Uint8Array(got), o = 0; parts.forEach(function (c) { all.set(c, o); o += c.length; }); return all;
+  }
+  async function ptp(code, params, dataOut) {
+    tid++; await dev.transferOut(2, pkt(1, code, params || [])); if (dataOut) await dev.transferOut(2, pkt(2, code, [], dataOut));
+    var data = null, p = await readC(), dv = new DataView(p.buffer);
+    if (dv.getUint16(4, true) === 2) { data = p.slice(12); p = await readC(); dv = new DataView(p.buffer); }
+    return { rc: dv.getUint16(6, true), data: data };
+  }
+  async function setP(p, val, sz) { var r = await ptp(0x1016, [p], (sz === 2 ? new Uint16Array([val]) : new Uint8Array([val])).buffer); return r.rc; }
+  async function camOpen(gesture) {
+    var ds = await navigator.usb.getDevices(); dev = ds.filter(function (d) { return d.vendorId === 0x04a9; })[0];
+    if (!dev) { if (!gesture) throw new Error('ยังไม่ได้อนุญาตกล้อง'); dev = await navigator.usb.requestDevice({ filters: [{ vendorId: 0x04a9 }] }); }
+    if (!dev.opened) await dev.open(); if (!dev.configuration) await dev.selectConfiguration(1);
+    try { await dev.claimInterface(0); } catch (e) { throw new Error('เปิดกล้องไม่ได้ — ปิดโปรแกรม Janus เดิมก่อน หรือไดรเวอร์กล้องยังไม่ได้เปลี่ยนเป็น WinUSB'); }
+    var r = await ptp(0x1002, [1]); if (r.rc !== 0x2001 && r.rc !== 0x201E) throw new Error('กล้องไม่ตอบ (' + r.rc.toString(16) + ')');
+    await setP(0xd045, 1, 2);
+    r = await ptp(0x9008); if (r.rc !== 0x2001 && r.rc !== 0x2019) { await sl(1500); r = await ptp(0x9008); }
+    await sl(2500); // รอเลนส์ออก
+    await setP(0xd00c, 4); await setP(0xd013, 4); await setP(0xd008, 0); await setP(0xd006, 5); await setP(0xd01e, TV, 2);
+  }
+  async function shot(L) {
+    await setP(0xd01d, L.av, 2); await setP(0xd01c, L.iso, 2);
+    await light(L.n); await sl(500);
+    var r = await ptp(0x901a); if (r.rc !== 0x2001) throw new Error('กล้องถ่ายไม่ได้ (' + r.rc.toString(16) + ')');
+    for (var i = 0; i < 30; i++) { var ev = await Promise.race([nextEv(), sl(500).then(function () { return null; })]); if (ev && ev.data.byteLength >= 8 && ev.data.getUint16(6, true) === 0x400d) break; }
+    var h = await ptp(0x1007, [0xffffffff, 0, 0xffffffff]), hv = new DataView(h.data.buffer), cnt = hv.getUint32(0, true); if (!cnt) throw new Error('ไม่ได้รูปจากกล้อง');
+    var id = hv.getUint32(4 + (cnt - 1) * 4, true), o = await ptp(0x1009, [id]); if (o.rc !== 0x2001 || !o.data) throw new Error('ดึงรูปจากกล้องไม่ได้');
+    return new Blob([o.data], { type: 'image/jpeg' });
+  }
+  async function start(gesture) { await serialOpen(gesture); await camOpen(gesture); ready = true; }
+  async function stop() {
+    ready = false;
+    try { if (port) { await send('E'); await sl(300); } } catch (e) {}
+    try { if (dev && dev.opened) { await ptp(0x9009); await ptp(0x1003); await dev.releaseInterface(0); await dev.close(); } } catch (e) {}
+    try { if (rd) { await rd.cancel(); rd.releaseLock(); } } catch (e) {} try { if (port) await port.close(); } catch (e) {}
+    dev = null; port = null; rd = null; evP = null;
+  }
+  async function angle() { var out = []; await cmd('C', 'ok', 2000); try { for (var i = 0; i < LIGHTS.length; i++) out.push({ light: LIGHTS[i].name, blob: await shot(LIGHTS[i]) }); } finally { try { await cmd('E', 'ok', 2000); } catch (e) {} } return out; }
+  function toData(blob, max) { return new Promise(function (res, rej) { var u = URL.createObjectURL(blob), im = new Image(); im.onload = function () { var s = Math.min(1, max / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * s); c.height = Math.round(im.height * s); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); res(c.toDataURL('image/jpeg', .9)); }; im.onerror = function () { URL.revokeObjectURL(u); rej(new Error('อ่านรูปไม่ได้')); }; im.src = u; }); }
+  return { _i: { cmd: cmd, light: light, shot: shot }, has: has, start: start, stop: stop, angle: angle, toData: toData, ANGLES: ANGLES, LIGHTS: LIGHTS, ready: function () { return ready; } };
+})();
+ACT.janus = function () {
+  var p = S.v.pt.patient, o = S.v.pt.open;
+  if (!o) return toast('ถ่ายได้เมื่อคนไข้อยู่ในคิววันนี้');
+  if (!JANUS.has()) return dialog({ title: 'ถ่าย Janus', body: '<p>ใช้ได้เฉพาะ Chrome บนคอมเครื่อง Janus</p>', ok: false, cancel: 'ปิด' });
+  var ai = 0, shots = {}, busy = false, saved = 0;
+  function grid() { return JANUS.ANGLES.map(function (a) { var s = shots[a]; return '<div><b>' + a + (s && s.up ? ' ✅' : '') + '</b><div class="row" style="gap:4px">' + JANUS.LIGHTS.map(function (L, i) { var x = s && s.list[i]; return '<figure style="flex:1;margin:0">' + (x ? '<img style="width:100%;border-radius:6px" src="' + x.url + '">' : '<div class="empty" style="aspect-ratio:3/4;display:grid;place-items:center">—</div>') + '<figcaption class="xs">' + L.name + '</figcaption></figure>'; }).join('') + '</div></div>'; }).join(''); }
+  dialog({ title: '📷 ถ่าย Janus · ' + p.hn, wide: true, ok: false, cancel: 'เสร็จ / ปิด', noFocus: true,
+    body: '<div class="note" id="jst">กำลังเชื่อมต่อเครื่อง…</div><div class="row"><button class="btn p lg" id="jgo" disabled>ถ่ายมุมตรง</button><button class="btn q" id="jre" hidden>ถ่ายมุมนี้ใหม่</button></div><div id="jg" class="stack">' + grid() + '</div>' +
+      '<p class="xs muted">ถ่ายครั้งละ 1 มุม ระบบยิงไฟ ปกติ → Polarized → UV ให้เอง แล้วอัปโหลดเข้าแฟ้มคนไข้ทันที</p>',
+    mount: function (b) {
+      var st = b.querySelector('#jst'), go = b.querySelector('#jgo'), re = b.querySelector('#jre');
+      function say(t) { st.textContent = t; }
+      function paint() { b.querySelector('#jg').innerHTML = grid(); var a = JANUS.ANGLES[ai]; go.textContent = a ? 'ถ่ายมุม' + a : 'ครบ 3 มุมแล้ว'; go.disabled = busy || !a || !JANUS.ready(); re.hidden = busy || !Object.keys(shots).length; }
+      function connect(gesture) { say('กำลังเชื่อมต่อเครื่อง…'); return JANUS.start(gesture).then(function () { say('พร้อม — ให้คนไข้วางคางตำแหน่ง' + JANUS.ANGLES[ai] + ' แล้วกดถ่าย'); paint(); }).catch(function (e) { say('⚠️ ' + e.message + ' — กดปุ่มเพื่อเชื่อมต่อ'); go.textContent = 'เชื่อมต่อเครื่อง Janus'; go.disabled = false; go.dataset.conn = '1'; }); }
+      async function take(a) {
+        busy = true; paint(); say('กำลังถ่ายมุม' + a + '… ให้คนไข้นิ่งๆ หลับตา');
+        try {
+          var list = await JANUS.angle(); list.forEach(function (x) { x.url = URL.createObjectURL(x.blob); }); shots[a] = { list: list }; paint();
+          say('กำลังอัปโหลดมุม' + a + '…');
+          var imgs = await Promise.all(list.map(function (x) { return JANUS.toData(x.blob, 2400); }));
+          await call('photoAdd', { vn: o.vn, imgs: imgs, kind: 'janus', items: list.map(function (x) { return 'Janus ' + a + ' · ' + x.light; }) }, { write: true, msg: 'กำลังอัปโหลดรูป Janus…' });
+          shots[a].up = true; saved += imgs.length; ai = Math.max(ai, JANUS.ANGLES.indexOf(a) + 1);
+          say(JANUS.ANGLES[ai] ? 'บันทึกแล้ว ✓ ย้ายคางไปตำแหน่ง' + JANUS.ANGLES[ai] + ' แล้วกดถ่าย' : 'ครบ 3 มุม บันทึกแล้ว ' + saved + ' รูป ✓');
+        } catch (e) { say('⚠️ ' + (e.message || e)); }
+        busy = false; paint();
+      }
+      go.onclick = function () { if (go.dataset.conn) { delete go.dataset.conn; return connect(true); } var a = JANUS.ANGLES[ai]; if (a && !busy) take(a); };
+      re.onclick = function () { var done = JANUS.ANGLES.filter(function (a) { return shots[a]; }), a = done[done.length - 1]; if (a && !busy) take(a); };
+      connect(false);
+    } }).then(function () { JANUS.stop(); if (saved) toast('บันทึกรูป Janus ' + saved + ' รูป'); });
+};
 ACT.photos = function () {
   var p = S.v.pt.patient, o = S.v.pt.open;
   call('photoList', { hn: p.hn }, { spin: true }).then(function (ph) {
     var imgs = [], kind = 'before';
     dialog({ title: 'รูปก่อน/หลัง · ' + p.hn, wide: true, ok: o ? 'อัปโหลดรูป' : false, cancel: 'ปิด', noFocus: true,
       body: (o ? '<div class="row"><div class="chips" id="kd"><button type="button" class="on" data-v="before">ก่อนทำ</button><button type="button" data-v="after">หลังทำ</button></div>' +
-        '<label class="btn" style="flex-direction:row">' + ic('cam', 18) + ' ถ่าย/เลือกรูป<input type="file" accept="image/*" capture="environment" multiple id="pf" hidden></label><span class="small muted" id="pc"></span></div>' : '<div class="note small">ถ่ายรูปได้เมื่อคนไข้อยู่ในคิววันนี้</div>') +
+        '<label class="btn" style="flex-direction:row">' + ic('cam', 18) + ' ถ่าย/เลือกรูป<input type="file" accept="image/*" capture="environment" multiple id="pf" hidden></label>' + (JANUS.has() ? '<button type="button" class="btn" id="jbtn">📷 ถ่าย Janus</button>' : '') + '<span class="small muted" id="pc"></span></div>' : '<div class="note small">ถ่ายรูปได้เมื่อคนไข้อยู่ในคิววันนี้</div>') +
         '<div class="photo">' + (ph.length ? ph.map(function (x) { return '<figure><img src="' + esc(x.src) + '" alt="" loading="lazy"><figcaption>' + esc(x.kind + ' · ' + thDate(x.time) + (x.item ? ' · ' + x.item : '')) + '</figcaption></figure>'; }).join('') : '<div class="empty">ยังไม่มีรูป</div>') + '</div>' +
         '<p class="xs muted">รูปเก็บใน Google Drive ส่วนตัวของคลินิก ดูได้ผ่านแอพเท่านั้น และบันทึกว่าใครเปิดดู</p>',
       mount: function (b) {
-        var f = b.querySelector('#pf'); if (!f) return;
+        var f = b.querySelector('#pf'); if (!f) return; var jb = b.querySelector('#jbtn'); if (jb) jb.onclick = function () { b.close(null); ACT.janus(); };
         b.querySelector('#kd').onclick = function (e) { var x = e.target.closest('[data-v]'); if (!x) return; kind = x.dataset.v; $$('#kd button', b).forEach(function (y) { y.classList.toggle('on', y === x); }); };
         f.onchange = function () { Promise.all(Array.prototype.slice.call(f.files, 0, 12).map(function (x) { return readImg(x, 1280, .78); })).then(function (a) { imgs = a; b.querySelector('#pc').textContent = 'เลือกแล้ว ' + a.length + ' รูป'; }); };
       },

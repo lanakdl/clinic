@@ -5083,8 +5083,8 @@ function makeCore(store) {
   A.photoAdd = function (p, u) {
     var v = visitOf(p.vn, u.line ? null : u), imgs = (p.imgs || []).slice(0, 12); if (!imgs.length) err('ยังไม่ได้เลือกรูป');
     if (u.line) { var stf = find('Staff', 'code', u.code); if (!stf || !canBranch(stf, v.branch)) err('คนไข้นี้อยู่สาขาอื่น'); if (v.date !== today()) err('ถ่ายรูปผ่าน LINE ได้เฉพาะคนไข้ในคิววันนี้'); }
-    var KIND = { before: 'ก่อน', after: 'หลัง', or: 'ระหว่างผ่าตัด (OR)', doc: 'เอกสาร/ใบ OPD' };
-    imgs.forEach(function (im, i) { add('Photos', { id: nextId('PH', 'seq_PH', 7), hn: v.hn, vn: v.vn, time: stamp(), kind: KIND[p.kind] || 'ก่อน', item: txt(p.item, 120), file: store.savePhoto(v.hn + '_' + v.vn + '_' + i, im), by: u.name, pick: false }); });
+    var KIND = { before: 'ก่อน', after: 'หลัง', or: 'ระหว่างผ่าตัด (OR)', doc: 'เอกสาร/ใบ OPD', janus: 'Janus' };
+    imgs.forEach(function (im, i) { add('Photos', { id: nextId('PH', 'seq_PH', 7), hn: v.hn, vn: v.vn, time: stamp(), kind: KIND[p.kind] || 'ก่อน', item: txt((p.items && p.items[i]) || p.item, 120), file: store.savePhoto(v.hn + '_' + v.vn + '_' + i, im), by: u.name, pick: false }); });
     log(u, 'photoAdd', v.vn + ' ' + imgs.length + (u.line ? ' (LINE)' : '')); return imgs.length;
   };
   // รายชื่อคนไข้ในคิววันนี้ (สาขาที่พนักงานคนนี้ทำงาน) สำหรับถ่ายรูปผ่าน LINE — แสดงแค่ HN + ชื่อย่อ
