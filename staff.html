@@ -3838,19 +3838,29 @@ function makeCore(store) {
     upd('Orders', o, { consent: stamp() + ' ' + u.name + ' ' + f }); log(u, 'signConsent', o.id); return true;
   };
   // อัปรูปแบบเร็ว: ขอตั๋วก่อน แล้วส่งรูปทุกใบพร้อมกันไปที่ /up (Worker ส่งเข้า Drive เอง ไม่ต่อคิว) แล้วค่อยผูกเข้าแฟ้มด้วย photoAdd({ ups })
+  // รูปผูกกับ VN (คิววันนี้) หรือ ลงย้อนหลังด้วย HN + วันที่ (ผูก VN ของวันนั้นให้เองถ้ามี) — LINE ลงย้อนหลังไม่ได้
+  function photoTarget(p, u) {
+    if (p.vn) { var v0 = visitOf(p.vn, u.line ? null : u); return { hn: v0.hn, vn: v0.vn, date: String(v0.date), branch: v0.branch }; }
+    if (u.line) err('ถ่ายรูปผ่าน LINE ได้เฉพาะคนไข้ในคิววันนี้');
+    var pt = find('Patients', 'hn', txt(p.hn, 20)); if (!pt) err('ไม่พบคนไข้'); var d = String(p.date || '');
+    if (!isDate(d) || d > today() || d < '2015-01-01') err('เลือกวันที่ของรูป (ไม่เกินวันนี้)');
+    var vv = rows('Visits').filter(function (x) { return x.hn === pt.hn && String(x.date) === d; })[0];
+    return { hn: pt.hn, vn: vv ? vv.vn : '', date: d, branch: vv ? vv.branch : u.branch };
+  }
   A.upPrep = function (p, u) {
-    var v = visitOf(p.vn, u.line ? null : u), n = Math.max(1, Math.min(12, Math.round(num(p.n) || 1))), out = [];
+    var v = photoTarget(p, u), n = Math.max(1, Math.min(12, Math.round(num(p.n) || 1))), out = [];
     if (u.line) { var stf = find('Staff', 'code', u.code); if (!stf || !canBranch(stf, v.branch)) err('คนไข้นี้อยู่สาขาอื่น'); if (v.date !== today()) err('ถ่ายรูปผ่าน LINE ได้เฉพาะคนไข้ในคิววันนี้'); }
-    for (var i = 0; i < n; i++) { var tk = String(store.uuid()).replace(/-/g, ''); store.cachePut('up:' + tk, JSON.stringify({ code: u.code, name: v.hn + '_' + v.vn + '_' + tk.slice(0, 6) }), 3600); out.push(tk); }
+    for (var i = 0; i < n; i++) { var tk = String(store.uuid()).replace(/-/g, ''); store.cachePut('up:' + tk, JSON.stringify({ code: u.code, name: v.hn + '_' + (v.vn || v.date) + '_' + tk.slice(0, 6) }), 3600); out.push(tk); }
     return out;
   };
   function upFile(tk, u) { var r = null; try { r = JSON.parse(store.cacheGet('up:' + txt(tk, 40)) || 'null'); } catch (e) {} if (!r || r.code !== u.code || !r.file) err('อัปโหลดรูปไม่ครบ ลองกดอัปโหลดใหม่'); store.cachePut('up:' + tk, '', 1); return r.file; }
   A.photoAdd = function (p, u) {
-    var v = visitOf(p.vn, u.line ? null : u), ups = (p.ups || []).slice(0, 12), imgs = ups.length ? ups : (p.imgs || []).slice(0, 12); if (!imgs.length) err('ยังไม่ได้เลือกรูป');
+    var v = photoTarget(p, u), ups = (p.ups || []).slice(0, 12), imgs = ups.length ? ups : (p.imgs || []).slice(0, 12); if (!imgs.length) err('ยังไม่ได้เลือกรูป');
+    var tm = v.date === today() ? stamp() : v.date + ' 12:00';
     if (u.line) { var stf = find('Staff', 'code', u.code); if (!stf || !canBranch(stf, v.branch)) err('คนไข้นี้อยู่สาขาอื่น'); if (v.date !== today()) err('ถ่ายรูปผ่าน LINE ได้เฉพาะคนไข้ในคิววันนี้'); }
     var KIND = { before: 'ก่อน', after: 'หลัง', or: 'ระหว่างผ่าตัด (OR)', doc: 'เอกสาร/ใบ OPD', janus: 'Janus' };
-    imgs.forEach(function (im, i) { add('Photos', { id: nextId('PH', 'seq_PH', 7), hn: v.hn, vn: v.vn, time: stamp(), kind: KIND[p.kind] || 'ก่อน', item: txt((p.items && p.items[i]) || p.item, 120), file: ups.length ? upFile(im, u) : store.savePhoto(v.hn + '_' + v.vn + '_' + i, im), by: u.name, pick: false }); });
-    log(u, 'photoAdd', v.vn + ' ' + imgs.length + (u.line ? ' (LINE)' : '')); return imgs.length;
+    imgs.forEach(function (im, i) { add('Photos', { id: nextId('PH', 'seq_PH', 7), hn: v.hn, vn: v.vn, time: tm, kind: KIND[p.kind] || 'ก่อน', item: txt((p.items && p.items[i]) || p.item, 120), file: ups.length ? upFile(im, u) : store.savePhoto(v.hn + '_' + (v.vn || v.date) + '_' + i, im), by: u.name, pick: false }); });
+    log(u, 'photoAdd', (v.vn || v.hn + ' ' + v.date + ' ย้อนหลัง') + ' ' + imgs.length + (u.line ? ' (LINE)' : '')); return imgs.length;
   };
   // รายชื่อคนไข้ในคิววันนี้ (สาขาที่พนักงานคนนี้ทำงาน) สำหรับถ่ายรูปผ่าน LINE — แสดงแค่ HN + ชื่อย่อ
   A.lineVisits = function (p, u) {
@@ -4599,7 +4609,7 @@ function addPhotos(p, msg) {
   function old() { return call('photoAdd', p, { write: true, msg: msg || ('กำลังอัปโหลด ' + n + ' รูป…') }); }
   if (DEMO || !API_URL || !n || S.busy) return old();
   showBusy('กำลังอัปโหลด 0/' + n + ' รูป…');
-  return call0('upPrep', { vn: p.vn, n: n }).then(function (tks) {
+  return call0('upPrep', { vn: p.vn, hn: p.hn, date: p.date, n: n }).then(function (tks) {
     if (!tks || tks.length !== n) throw new Error('fallback');
     var i = 0, done = 0, base = String(API_URL).replace(/\/+$/, '');
     function one(k) { return fetch(base + '/up', { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ tk: tks[k], img: imgs[k] }) }).then(function (r) { return r.json(); }).then(function (r) { if (!r.ok) throw new Error(r.error || 'อัปโหลดไม่สำเร็จ'); done++; showBusy('กำลังอัปโหลด ' + done + '/' + n + ' รูป…'); }); }
