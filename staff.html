@@ -898,6 +898,35 @@ function makeCore(store) {
     upd('DayOffs', x, pt); if (x.kind === 'พักร้อน') vacSync(x.staff, String(x.date).slice(0, 4)); log(u, 'offDecide', x.id + ' ' + step); return offOut(x);
   };
   // ผู้ดูแลระบบ/Owner/ผู้จัดการ: เปิดให้ลงวันหยุดเดือนนี้/เดือนหน้าใหม่ ถึงวันที่กำหนด · ล้างวันที่ "ระบบลงให้" (ที่ยังไม่ถึง) ให้เลือกเองใหม่ · เลยกำหนดแล้วระบบลงให้คนที่ยังไม่ครบอีกรอบ
+  // จัดการวันหยุดนักขัตฯ จากหน้าผู้ดูแล (เดิมต้องเติมในชีต Holidays เอง) · เจ้าของ/แอดมินเท่านั้น เพราะกระทบโควต้าวันหยุดทุกคน
+  var HOL_MODES = ['ปิดคลินิก', 'ปิด หักวันหยุด', 'เลือกลงเอง'];
+  function holKey(h) { return String(h.date) + '|' + String(h.branches || ''); }
+  A.holAdmin = function (p, u) {
+    var y = /^\d{4}$/.test(String(p.year || '')) ? String(p.year) : today().slice(0, 4);
+    return { year: y, modes: HOL_MODES, branches: rows('Branches').filter(function (b) { return on(b.active); }).map(function (b) { return { code: String(b.code), name: String(b.name) }; }),
+      list: rows('Holidays').filter(function (h) { return String(h.date).slice(0, 4) === y; }).map(function (h) { return { key: holKey(h), date: String(h.date), name: String(h.name || ''), mode: String(h.mode || ''), branches: String(h.branches || ''), note: String(h.note || '') }; })
+        .sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; }) };
+  };
+  A.holSave = function (p, u) {
+    var list = p.list || [p], t = today(), n = 0, trim = false;
+    list.slice(0, 60).forEach(function (q) {
+      var d = String(q.date || ''); if (!isDate(d)) err('วันที่ไม่ถูกต้อง: ' + d);
+      var mode = String(q.mode || ''); if (HOL_MODES.indexOf(mode) < 0) err('เลือกแบบวันหยุด');
+      var name = txt(q.name, 80); if (!name) err('ใส่ชื่อวันหยุด (' + d + ')');
+      var brs = String(q.branches || '').split(/\s*,\s*/).filter(String).join(','), o = { date: d, name: name, mode: mode, branches: brs, note: txt(q.note, 120) };
+      var old = q.key ? rows('Holidays').filter(function (h) { return holKey(h) === String(q.key); })[0] : rows('Holidays').filter(function (h) { return holKey(h) === d + '|' + brs; })[0];
+      if (old) { if (String(old.date) < t && String(old.date) !== d) err('แก้วันหยุดที่ผ่านไปแล้วไม่ได้'); upd('Holidays', old, o); } else { if (d < t) err('เพิ่มวันหยุดย้อนหลังไม่ได้: ' + d); add('Holidays', o); }
+      if (/หัก/.test(mode)) trim = true; n++;
+    });
+    if (trim) holTrim();
+    log(u, 'holSave', list.map(function (q) { return q.date + ' ' + q.mode; }).join(', ')); return { saved: n };
+  };
+  A.holDel = function (p, u) {
+    var h = rows('Holidays').filter(function (x) { return holKey(x) === String(p.key || ''); })[0]; if (!h) err('ไม่พบวันหยุดนี้');
+    if (String(h.date) < today()) err('ลบวันหยุดที่ผ่านไปแล้วไม่ได้');
+    store.remove('Holidays', h); log(u, 'holDel', holKey(h) + ' ' + h.name); return true;
+  };
+  PERM.holAdmin = ['owner', 'admin', 'manager']; PERM.holSave = ['owner', 'admin']; PERM.holDel = ['owner', 'admin']; WRITES.holSave = 1; WRITES.holDel = 1;
   A.offReopenSet = function (p, u) {
     var mon = /^\d{4}-\d{2}$/.test(String(p.month || '')) ? String(p.month) : '', until = isDate(p.until) ? String(p.until) : '', t = today();
     if (!mon || mon < t.slice(0, 7)) err('เลือกเดือน'); if (!until || until < t) err('เลือกวันสุดท้ายที่ให้ลง');
