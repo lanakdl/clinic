@@ -5664,7 +5664,7 @@ function arPendClick(e) {
 function peerCard(pm) {
   if (!pm || !pm.round) return '';
   if (pm.todo && pm.todo.length) { var left = pm.todo.filter(function (x) { return !x.done; }).length;
-    return '<div class="card stack"><div class="sec"><h2>📝 ' + esc(pm.round.name) + '</h2><span class="pill ' + (left ? 'w' : 'ok') + '">' + (left ? 'เหลือ ' + left + ' คน' : 'ครบแล้ว') + '</span></div><div class="xs muted">ประเมินเพื่อนร่วมงานในสาขา · คนที่ถูกประเมินจะไม่เห็นชื่อคุณ · ส่งภายใน ' + esc(thDate(pm.round.due, 1)) + '</div><div class="list">' +
+    return '<div class="card stack"><div class="sec"><h2>📝 ' + esc(pm.round.name) + '</h2><span class="pill ' + (left ? 'w' : 'ok') + '">' + (left ? 'เหลือ ' + left + ' คน' : 'ครบแล้ว') + '</span></div><div class="xs muted">มีผลต่อเกรดการทำงานและโบนัสสิ้นปี ต้องทำให้ครบทุกคน · คนที่ถูกประเมินจะไม่เห็นชื่อคุณ · ส่งภายใน ' + esc(thDate(pm.round.due, 1)) + '</div><div class="list">' +
       pm.todo.map(function (x) { return '<div class="li"><div class="main"><div class="t">' + esc(x.name) + '</div></div><button class="btn sm' + (x.done ? '' : ' p') + '" data-peer="' + esc(x.code) + '">' + (x.done ? '✅ แก้ไข' : 'ประเมิน') + '</button></div>'; }).join('') + '</div></div>'; }
   if (pm.result) { if (pm.result.hidden) return '<div class="card small muted">📬 ' + esc(pm.round.name) + ': ความเห็นถึงคุณยังไม่ถึง ' + 3 + ' คน เลยยังไม่เปิดให้อ่าน (เพื่อไม่ให้เดาได้ว่าใครเขียน)</div>';
     return '<details class="card"><summary class="row"><b class="sp">📬 ผล' + esc(pm.round.name) + ' ของคุณ</b><span class="pill">' + pm.result.n + ' ความเห็น</span></summary><div class="stack" style="margin-top:.5rem">' +
