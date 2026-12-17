@@ -1716,7 +1716,7 @@ var SCHEMA = {
   OTs:        [['id','เลข'],['staff','รหัสพนักงาน'],['name','ชื่อ'],['branch','สาขา'],['date','วันที่'],['start','เริ่ม OT'],['end','ถึง'],['hours','ชั่วโมง','n'],['reason','ทำอะไร'],['photo','รูปแนบ (Drive)'],['status','สถานะ'],['rate','เรท/ชม.','n'],['amount','เงิน OT','n'],['created','ขอเมื่อ','t'],['by','อนุมัติโดย'],['at','อนุมัติเมื่อ','t'],['note','หมายเหตุ']],
   Targets:    [['month','เดือน (เช่น 2026-11)'],['branch','สาขา'],['who','ใคร (ชื่อเล่น/รหัส · ทั้งสาขา · Page)'],['target','เป้า (บาท)','n'],['note','หมายเหตุ']],
   Holidays:   [['date','วันที่ (ค.ศ. เช่น 2026-12-05)'],['name','ชื่อวันหยุด'],['mode','แบบ: ปิดคลินิก / ปิด หักวันหยุด / เลือกลงเอง'],['branches','สาขา (ว่าง = ทุกสาขา · หลายสาขาคั่นด้วย ,)'],['note','หมายเหตุ']],
-  PeerRounds: [['id','รอบ'],['name','ชื่อรอบ'],['due','ส่งภายใน'],['status','สถานะ'],['createdBy','เปิดโดย'],['created','เปิดเมื่อ','t'],['closedAt','ปิดเมื่อ','t'],['branches','สาขาที่ประเมิน'],['extra','แพทย์ที่ให้ประเมินเพิ่ม (รหัส@สาขา)']],
+  PeerRounds: [['id','รอบ'],['name','ชื่อรอบ'],['due','ส่งภายใน'],['status','สถานะ'],['createdBy','เปิดโดย'],['created','เปิดเมื่อ','t'],['closedAt','ปิดเมื่อ','t'],['branches','สาขาที่ประเมิน'],['extra','แพทย์ที่ให้ประเมินเพิ่ม (รหัส@สาขา)'],['groups','กลุ่ม (กลุ่ม: รหัส,รหัส,*รหัส=ถูกประเมินอย่างเดียว)']],
   PeerReviews: [['id','เลข'],['round','รอบ'],['branch','สาขา'],['from','รหัสคนประเมิน'],['fromName','คนประเมิน'],['to','รหัสคนถูกประเมิน'],['toName','คนถูกประเมิน'],['good','ข้อดี'],['improve','ข้อควรปรับปรุง'],['at','ส่งเมื่อ','t']],
   Vacation:   [['code','รหัสพนักงาน'],['name','ชื่อ'],['year','ปี (ค.ศ.)'],['days','สิทธิ์พักร้อน (วัน) — เติมเอง','n'],['used','ใช้/ขอไปแล้ว (ระบบคำนวณ)','n'],['left','คงเหลือ (ระบบคำนวณ)','n'],['note','หมายเหตุ']],
   DayOffs:    [['id','เลข'],['staff','รหัสพนักงาน'],['name','ชื่อ'],['branch','สาขา'],['date','วันหยุด'],['kind','แบบ'],['status','สถานะ'],['reason','เหตุผล'],['created','ลงเมื่อ','t'],['mgrBy','ผจก.อนุมัติ'],['mgrAt','ผจก.อนุมัติเมื่อ','t'],['admBy','ผู้ดูแลระบบอนุมัติ'],['admAt','ผู้ดูแลระบบอนุมัติเมื่อ','t'],['note','หมายเหตุ'],['tFrom','ลาตั้งแต่ (เวลา)'],['tTo','ลาถึง (เวลา)'],['hours','ชั่วโมงที่ลา','n'],['photo','ใบรับรองแพทย์ (Drive)'],['cert','ผลตรวจใบรับรองแพทย์']],
@@ -2132,9 +2132,38 @@ function makeCore(store) {
   function peerBase(s) { var rs = rolesOf(s); return on(s.active) && rs.length && rs.indexOf('owner') < 0 && rs.indexOf('admin') < 0 && rs.indexOf('doctor') < 0; }
   function peerBrs(r) { return String((r && r.branches) || '').split(/[\s,]+/).filter(String); }
   function peerExtra(r) { return String((r && r.extra) || '').split(/[\s,]+/).filter(String).map(function (x) { var q = x.split('@'); return { code: q[0], branch: q[1] || '' }; }); }
-  function peerElig(s, r) { return peerBase(s) && (!r || peerBrs(r).indexOf(String(s.branch)) >= 0); }
+  // กลุ่มจัดเอง: บรรทัดละกลุ่ม "ชื่อกลุ่ม: มิค, กวาง, *หมอนีน่า" (* = ถูกประเมินอย่างเดียว ไม่ต้องประเมินคนอื่น) · ใส่ชื่อเล่น/ชื่อ/รหัสได้
+  function peerFind(tok) { var k = String(tok || '').replace(/^(คุณ|น้อง|พี่)\s*/, '').trim().toLowerCase(); if (!k) return null;
+    var act = rows('Staff').filter(function (s) { return on(s.active); }), m = act.filter(function (s) { return String(s.code).toLowerCase() === k; });
+    if (!m.length) m = act.filter(function (s) { return String(s.nick || '').trim().toLowerCase() === k; });
+    if (!m.length) m = act.filter(function (s) { return String(s.name || '').trim().toLowerCase() === k || String(s.name || '').toLowerCase().split(/\s+/)[0] === k; });
+    if (!m.length) m = act.filter(function (s) { var n = String(s.nick || '').toLowerCase(); return n && (n.indexOf(k) >= 0 || k.indexOf(n) >= 0); });
+    if (!m.length) { var tn = function (x) { return String(x || '').trim().toLowerCase().replace(/[่-๋์]/g, ''); }, ed = function (a, b) { if (Math.abs(a.length - b.length) > 1) return 9; var d = [], i, j; for (i = 0; i <= a.length; i++) { d[i] = [i]; } for (j = 1; j <= b.length; j++) d[0][j] = j; for (i = 1; i <= a.length; i++) for (j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[a.length][b.length]; }, kk = tn(k);
+      m = act.filter(function (s) { return tn(s.nick) === kk; }); if (!m.length && kk.length >= 3) m = act.filter(function (s) { return s.nick && ed(tn(s.nick), kk) <= 1; }); }
+    return m.length === 1 ? m[0] : m.length ? { many: m.map(function (s) { return String(s.nick || s.name); }) } : null; }
+  function peerParse(text) { var out = [], bad = [];
+    String(text || '').split(/\r?\n/).forEach(function (line, i) { var t = line.trim(); if (!t) return; var c = t.indexOf(':'), nm = c > 0 ? t.slice(0, c).trim() : 'กลุ่ม ' + (out.length + 1), body = c > 0 ? t.slice(c + 1) : t, mem = [];
+      var parts = body.split(/\s*(?:->|→|>)\s*/), sides = parts.map(function (part) { var mm = [];
+        part.split(/[,\s]+/).filter(String).forEach(function (tk) { var recv = tk.charAt(0) === '*', s = peerFind(recv ? tk.slice(1) : tk);
+          if (!s) bad.push(tk + ' (ไม่พบ)'); else if (s.many) bad.push(tk + ' (ซ้ำหลายคน: ' + s.many.join('/') + ')'); else if (!mm.some(function (x) { return x.code === String(s.code); })) mm.push({ code: String(s.code), recv: recv }); }); return mm; });
+      if (sides.length >= 2) { out.push({ name: nm, from: sides[0], to: sides[1], members: sides[0].concat(sides[1].filter(function (x) { return !sides[0].some(function (y) { return y.code === x.code; }); })) }); return; }
+      mem = sides[0] || []; out.push({ name: nm, members: mem }); });
+    return { groups: out, bad: bad }; }
+  function peerGroupStr(g) { var nm = g.name.replace(/[:\n>]/g, ' '), cs = function (a) { return a.map(function (m) { return (m.recv ? '*' : '') + m.code; }).join(','); }; return nm + ':' + (g.from ? cs(g.from) + '>' + cs(g.to) : cs(g.members)); }
+  function peerGroupsOf(r) { var g = String((r && r.groups) || ''); if (!g) return null; var rd = function (t) { return t.split(',').filter(String).map(function (x) { return { code: x.replace(/^\*/, ''), recv: x.charAt(0) === '*' }; }); };
+    return g.split('\n').filter(String).map(function (l) { var c = l.indexOf(':'), body = l.slice(c + 1), k = body.indexOf('>');
+      if (k >= 0) { var fr = rd(body.slice(0, k)), to = rd(body.slice(k + 1)); return { name: l.slice(0, c), from: fr, to: to, members: fr.concat(to) }; }
+      return { name: l.slice(0, c), members: rd(body) }; }); }
+  // ใครเขียนถึงใคร (รวมทุกกลุ่ม ไม่ซ้ำ)
+  function peerTargets(code, gs) { var seen = {}, out = []; code = String(code);
+    function addT(c) { if (c === code || seen[c]) return; seen[c] = 1; out.push(c); }
+    gs.forEach(function (g) { if (g.from) { if (g.from.some(function (m) { return m.code === code && !m.recv; })) g.to.forEach(function (m) { addT(m.code); }); }
+      else if (g.members.some(function (m) { return m.code === code && !m.recv; })) g.members.forEach(function (m) { addT(m.code); }); }); return out; }
+  function peerElig(s, r) { var gs = peerGroupsOf(r); if (gs) return on(s.active) && peerTargets(s.code, gs).length > 0;
+    return peerBase(s) && (!r || peerBrs(r).indexOf(String(s.branch)) >= 0); }
   function peerRound(id) { var rs = rows('PeerRounds'); return id ? rs.filter(function (r) { return String(r.id) === String(id); })[0] : rs.filter(function (r) { return r.status === 'OPEN'; }).slice(-1)[0] || rs.slice(-1)[0]; }
-  function peerMates(code, r) { var me = find('Staff', 'code', code); if (!me || !peerElig(me, r)) return []; var a = rows('Staff').filter(function (s) { return peerElig(s, r) && String(s.code) !== String(code) && String(s.branch) === String(me.branch); });
+  function peerMates(code, r) { var me = find('Staff', 'code', code); if (!me || !peerElig(me, r)) return [];
+    var gs = peerGroupsOf(r); if (gs) return peerTargets(code, gs).map(function (c) { return find('Staff', 'code', c); }).filter(function (s) { return s && on(s.active); }); var a = rows('Staff').filter(function (s) { return peerElig(s, r) && String(s.code) !== String(code) && String(s.branch) === String(me.branch); });
     peerExtra(r).forEach(function (x) { if (x.branch === String(me.branch)) { var d = find('Staff', 'code', x.code); if (d && on(d.active) && String(d.code) !== String(code)) a.push(d); } }); return a; }
   function peerLines(t) { var seen = {}; return String(t || '').split(/\r?\n|•/).map(function (x) { return x.replace(/^[\s\-–*\d.)]+/, '').trim(); }).filter(function (x) { var k = x.replace(/\s+/g, ''); if (k.length < 8 || !/[ก-๙a-z]/i.test(k) || seen[k]) return false; seen[k] = 1; return true; }); }
   function peerShuffle(a, seed) { var h = 0; String(seed).split('').forEach(function (c) { h = (h * 31 + c.charCodeAt(0)) >>> 0; }); return a.map(function (x, i) { h = (h * 1103515245 + 12345) >>> 0; return { x: x, k: h }; }).sort(function (p, q) { return p.k - q.k; }).map(function (o) { return o.x; }); }
@@ -2166,22 +2195,29 @@ function makeCore(store) {
         extra: peerExtra(r).filter(function (x) { return x.branch === b; }).map(function (x) { var d = find('Staff', 'code', x.code) || {}; return { code: x.code, name: String(d.nick || d.name || x.code) }; }) }; }); }
   A.peerPreview = function (p, u) {
     var brs = [].concat(p.branches || []).map(String), extra = [].concat(p.extra || []).map(String);
+    if (String(p.groups || '').trim()) { var pg = peerParse(p.groups), rr = { groups: pg.groups.map(peerGroupStr).join('\n') };
+      var nm = function (c) { var s = find('Staff', 'code', c) || {}; return String(s.nick || s.name || c); }, all = {}; pg.groups.forEach(function (g) { g.members.forEach(function (m) { all[m.code] = 1; }); });
+      return { custom: true, bad: pg.bad, groups: pg.groups.map(function (g) { var rv = g.from || g.members.filter(function (m) { return !m.recv; }), ex = g.from ? g.to : g.members.filter(function (m) { return m.recv; }); return { name: g.name, directed: !!g.from, reviewers: rv.map(function (m) { return { code: m.code, name: nm(m.code), role: '' }; }), extra: ex.map(function (m) { return { code: m.code, name: nm(m.code) }; }) }; }),
+        load: Object.keys(all).map(function (c) { var s = find('Staff', 'code', c); return { name: nm(c), gives: s ? peerMates(c, rr).length : 0, gets: Object.keys(all).filter(function (o) { var t = find('Staff', 'code', o); return o !== c && t && peerMates(o, rr).some(function (x) { return String(x.code) === c; }); }).length }; }) };
+    }
     var docs = rows('Staff').filter(function (s) { return on(s.active) && rolesOf(s).indexOf('doctor') >= 0; }).map(function (s) { return { code: String(s.code), name: String(s.nick || s.name), branch: String(s.branch) }; });
     return { groups: peerPreview(brs, extra), doctors: docs, branches: rows('Branches').filter(function (b) { return on(b.active) && b.code !== 'CENTRAL'; }).map(function (b) { return { code: String(b.code), name: String(b.name) }; }) };
   };
   PERM.peerPreview = ['owner', 'admin'];
   A.peerAdmin = function (p, u) {
     var r = peerRound(p.id); if (!r) return { round: null, rounds: [] };
-    var rv = rows('PeerReviews').filter(function (v) { return v.round === r.id; }), people = rows('Staff').filter(function (s) { return peerElig(s, r) || peerExtra(r).some(function (x) { return x.code === String(s.code); }); }).map(function (s) { var mates = peerMates(s.code, r);
+    var rv = rows('PeerReviews').filter(function (v) { return v.round === r.id; }), people = rows('Staff').filter(function (s) { return peerElig(s, r) || peerExtra(r).some(function (x) { return x.code === String(s.code); }) || (peerGroupsOf(r) || []).some(function (g) { return g.members.some(function (m) { return m.code === String(s.code); }); }); }).map(function (s) { var mates = peerMates(s.code, r);
       return { code: String(s.code), name: String(s.nick || s.name), branch: String(s.branch), gave: rv.filter(function (v) { return String(v.from) === String(s.code); }).length, should: mates.length, got: rv.filter(function (v) { return String(v.to) === String(s.code); }).length }; });
     return { round: clean(r), min: PEER_MIN, people: people, reviews: rv.map(function (v) { return { from: v.fromName, to: v.toName, toCode: v.to, branch: v.branch, good: v.good, improve: v.improve, at: v.at }; }), rounds: rows('PeerRounds').map(clean) };
   };
   A.peerOpen = function (p, u) {
     if (rows('PeerRounds').some(function (r) { return r.status === 'OPEN'; })) err('มีรอบที่เปิดอยู่แล้ว — ปิดรอบเดิมก่อน');
     var due = txt(p.due); if (!isDate(due) || due < today()) err('เลือกวันกำหนดส่ง');
-    var brs = [].concat(p.branches || []).map(String).filter(function (b) { return find('Branches', 'code', b); }); if (!brs.length) err('เลือกสาขาที่จะประเมิน');
+    var brs = [].concat(p.branches || []).map(String).filter(function (b) { return find('Branches', 'code', b); }), gtx = '';
+    if (String(p.groups || '').trim()) { var pg = peerParse(p.groups); if (pg.bad.length) err('ชื่อในกลุ่มไม่ชัด: ' + pg.bad.join(', ')); gtx = pg.groups.filter(function (g) { return g.members.length > 1; }).map(peerGroupStr).join('\n'); if (!gtx) err('กลุ่มต้องมีอย่างน้อย 2 คน'); brs = []; }
+    else if (!brs.length) err('เลือกสาขาที่จะประเมิน');
     var ex = [].concat(p.extra || []).map(String).filter(function (x) { return /^[^@]+@[^@]+$/.test(x); });
-    var r = add('PeerRounds', { id: nextId('PRR', 'seq_PRR', 4), name: txt(p.name, 80) || ('ประเมินเพื่อนร่วมงาน ' + (+today().slice(0, 4) + 543)), due: due, status: 'OPEN', createdBy: u.name, created: stamp(), closedAt: '', branches: brs.join(','), extra: ex.join(',') });
+    var r = add('PeerRounds', { id: nextId('PRR', 'seq_PRR', 4), name: txt(p.name, 80) || ('ประเมินเพื่อนร่วมงาน ' + (+today().slice(0, 4) + 543)), due: due, status: 'OPEN', createdBy: u.name, created: stamp(), closedAt: '', branches: brs.join(','), extra: gtx ? '' : ex.join(','), groups: gtx });
     rows('Staff').filter(function (s) { return peerElig(s, r) && s.lineId && peerMates(s.code, r).length; }).forEach(function (s) {
       NOTIFY.push({ to: String(s.lineId), text: '📝 ' + r.name + '\nช่วยประเมินเพื่อนร่วมงาน ' + peerMates(s.code, r).length + ' คน: ข้อดี และข้อควรปรับปรุง (อย่างน้อย 3 บรรทัด)\nคนที่ถูกประเมินจะไม่เห็นชื่อคุณ\nส่งภายใน ' + thD(due) + '\n👉 ' + liffLink('?p=work') }); });
     log(u, 'peerOpen', r.id + ' ' + due); return A.peerAdmin({ id: r.id }, u);
@@ -9782,10 +9818,28 @@ ACT.peerAdmin = function () {
       } });
   }).catch(fail);
 };
+function peerXlsx(d) {
+  var go = function () {
+    var by = {}; d.reviews.forEach(function (v) { (by[v.to] = by[v.to] || []).push(v); });
+    var wb = XLSX.utils.book_new(), used = {}, sum = [['คนถูกประเมิน', 'จำนวนความเห็น']];
+    Object.keys(by).sort().forEach(function (k) { sum.push([k, by[k].length]); });
+    var ws0 = XLSX.utils.aoa_to_sheet(sum); ws0['!cols'] = [{ wch: 22 }, { wch: 16 }]; XLSX.utils.book_append_sheet(wb, ws0, 'สรุป');
+    Object.keys(by).sort().forEach(function (k) {
+      var rows = [['ข้อดี', 'ข้อควรปรับปรุง', 'ผู้ประเมิน']].concat(by[k].map(function (v) { return [String(v.good || ''), String(v.improve || ''), String(v.from || '')]; }));
+      var ws = XLSX.utils.aoa_to_sheet(rows); ws['!cols'] = [{ wch: 45 }, { wch: 60 }, { wch: 16 }];
+      var nm = String(k).replace(/[\[\]:*?\/\\]/g, ' ').trim().slice(0, 28) || 'ไม่มีชื่อ', n = nm, i = 2; while (used[n]) n = nm + ' ' + i++; used[n] = 1;
+      XLSX.utils.book_append_sheet(wb, ws, n); });
+    XLSX.writeFile(wb, 'ประเมินเพื่อนร่วมงาน ' + ((d.round && d.round.name) || '') + '.xlsx');
+    toast('ดาวน์โหลดแล้ว · อัปขึ้น Google Drive แล้วเปิดด้วย Google ชีตได้เลย');
+  };
+  if (window.XLSX) return go();
+  var s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'; s.onload = go; s.onerror = function () { toast('โหลดตัวสร้างไฟล์ไม่สำเร็จ ลองใหม่', 1); }; document.head.appendChild(s);
+}
 function peerAll(d) {
   var by = {}; d.reviews.forEach(function (v) { (by[v.to] = by[v.to] || []).push(v); });
   dialog({ title: 'ความเห็นทั้งหมด · ' + (d.round ? d.round.name : ''), ok: 'ปิด', cancel: false, wide: true,
-    body: '<div class="xs muted">เห็นเฉพาะเจ้าของ/ผู้ดูแลระบบ · คนที่ถูกประเมินจะเห็นแค่ข้อความ ไม่เห็นชื่อคนเขียน</div>' + (Object.keys(by).sort().map(function (k) { return '<details class="card"><summary><b>' + esc(k) + '</b> · ' + by[k].length + ' ความเห็น</summary>' + by[k].map(function (v) { return '<div class="note small"><b>จาก ' + esc(v.from) + '</b> <span class="xs muted">' + esc(v.at) + '</span>' + (v.good ? '<div>👍 ' + esc(v.good).replace(/\n/g, '<br>') + '</div>' : '') + '<div>🛠 ' + esc(v.improve).replace(/\n/g, '<br>') + '</div></div>'; }).join('') + '</details>'; }).join('') || '<div class="empty">ยังไม่มีความเห็น</div>') });
+    mount: function (b) { var x = b.querySelector('#pvx'); if (x) x.onclick = function () { peerXlsx(d); }; },
+    body: '<div class="row"><span class="xs muted sp">เห็นเฉพาะเจ้าของ/ผู้ดูแลระบบ · คนที่ถูกประเมินจะเห็นแค่ข้อความ ไม่เห็นชื่อคนเขียน</span>' + (d.reviews.length ? '<button type="button" class="btn sm p" id="pvx">📊 ดาวน์โหลดเป็นชีต (แท็บละคน)</button>' : '') + '</div>' + (Object.keys(by).sort().map(function (k) { return '<details class="card"><summary><b>' + esc(k) + '</b> · ' + by[k].length + ' ความเห็น</summary>' + by[k].map(function (v) { return '<div class="note small"><b>จาก ' + esc(v.from) + '</b> <span class="xs muted">' + esc(v.at) + '</span>' + (v.good ? '<div>👍 ' + esc(v.good).replace(/\n/g, '<br>') + '</div>' : '') + '<div>🛠 ' + esc(v.improve).replace(/\n/g, '<br>') + '</div></div>'; }).join('') + '</details>'; }).join('') || '<div class="empty">ยังไม่มีความเห็น</div>') });
 }
 function peerSetup(prev) {
   var y = +today().slice(0, 4) + 543;
@@ -9796,16 +9850,18 @@ function peerSetup(prev) {
         '<div class="g2"><label>ชื่อรอบ<input id="pvn" value="ประเมินเพื่อนร่วมงานสิ้นปี ' + y + '"></label><label>ส่งภายใน<input id="pvd" type="date" min="' + today() + '" value="' + addDays(today(), 7) + '"></label></div>' +
         '<b>สาขาที่ประเมิน</b><div class="chips">' + base.branches.map(function (b) { return '<label class="ck"><input type="checkbox" data-pb="' + esc(b.code) + '"' + (defB.indexOf(b.code) >= 0 ? ' checked' : '') + '> ' + esc(b.name) + '</label>'; }).join(' ') + '</div>' +
         '<b>แพทย์ที่ให้พนักงานประเมินด้วย</b> <span class="xs muted">(แพทย์ไม่ต้องประเมินคนอื่น)</span><div class="stack" style="gap:.2rem">' + base.doctors.map(function (x) { return '<div class="row small"><label class="ck"><input type="checkbox" data-pd="' + esc(x.code) + '"> ' + esc(x.name) + '</label> ให้สาขา <select style="width:auto" data-pdb="' + esc(x.code) + '">' + base.branches.map(function (b) { return '<option value="' + esc(b.code) + '"' + (b.code === (x.branch || 'DTCM') ? ' selected' : '') + '>' + esc(b.code) + '</option>'; }).join('') + '</select> ประเมิน</div>'; }).join('') + '</div>' +
+        '<b>หรือจัดกลุ่มเอง</b> <span class="xs muted">บรรทัดละกลุ่ม · คนในกลุ่มเดียวกันประเมินกันทุกคน · ใช้ &gt; = ประเมินทางเดียว เช่น "มิค, อาร์ม &gt; มอส, บุค" · ถ้าใส่ช่องนี้ จะใช้แทนการติ๊กสาขาด้านบน</span><textarea id="pvg" rows="4" placeholder="เชียงใหม่: มิค, อาร์ม, เบล\nประเมินแอดมิน: มิค, อาร์ม > มอส, บุค"></textarea>' +
         '<h3>ตัวอย่างกลุ่ม (ยังไม่ส่งอะไร)</h3><div id="pvp" class="stack small"></div>',
       mount: function (b) {
-        function q() { return { branches: Array.prototype.map.call(b.querySelectorAll('[data-pb]:checked'), function (x) { return x.dataset.pb; }), extra: Array.prototype.map.call(b.querySelectorAll('[data-pd]:checked'), function (x) { return x.dataset.pd + '@' + b.querySelector('[data-pdb="' + x.dataset.pd + '"]').value; }) }; }
-        function draw0() { call('peerPreview', q()).then(function (pv) { b.querySelector('#pvp').innerHTML = pv.groups.map(function (g) { var n = g.reviewers.length;
+        function q() { return { groups: b.querySelector('#pvg').value, branches: Array.prototype.map.call(b.querySelectorAll('[data-pb]:checked'), function (x) { return x.dataset.pb; }), extra: Array.prototype.map.call(b.querySelectorAll('[data-pd]:checked'), function (x) { return x.dataset.pd + '@' + b.querySelector('[data-pdb="' + x.dataset.pd + '"]').value; }) }; }
+        function draw0() { call('peerPreview', q()).then(function (pv) { b.querySelector('#pvp').innerHTML = (pv.bad && pv.bad.length ? '<div class="note small w">⚠️ ชื่อไม่ชัด: ' + esc(pv.bad.join(', ')) + '</div>' : '') + (pv.load ? '<div class="card small"><b>แต่ละคน</b> (ต้องเขียน / ได้รับ)<br>' + pv.load.map(function (x) { return esc(x.name) + ' ' + x.gives + '/' + x.gets + (x.gets < 3 ? ' ⚠️' : ''); }).join(' · ') + '<div class="xs muted">⚠️ = ได้รับไม่ถึง 3 ความเห็น จะไม่เปิดให้อ่าน</div></div>' : '') + pv.groups.map(function (g) { var n = g.reviewers.length;
+          if (g.directed) return '<div class="card"><b>' + esc(g.name) + '</b><div>' + g.reviewers.map(function (s) { return esc(s.name); }).join(', ') + ' <b>→ ประเมิน →</b> ' + g.extra.map(function (s) { return esc(s.name); }).join(', ') + '</div></div>';
           return '<div class="card"><b>' + esc(g.name) + '</b> · ' + n + ' คนประเมินกันเอง' + (n ? ' (คนละ ' + (n - 1 + g.extra.length) + ' คน)' : '') + '<div>' + g.reviewers.map(function (s) { return esc(s.name) + ' <span class="xs muted">' + esc(s.role) + '</span>'; }).join(' · ') + '</div>' +
-            (g.extra.length ? '<div>➕ ประเมินแพทย์เพิ่ม: <b>' + g.extra.map(function (x) { return esc(x.name); }).join(', ') + '</b></div>' : '') + (n && n < 4 ? '<div class="xs" style="color:var(--bad,#c62828)">คนน้อย — แต่ละคนจะได้ความเห็นไม่ถึง 3 เลยจะยังไม่เปิดให้อ่าน</div>' : '') + '</div>'; }).join('') || '<div class="empty">เลือกสาขาก่อน</div>'; }).catch(fail); }
-        b.addEventListener('change', draw0); draw0();
+            (g.extra.length ? '<div>➕ ประเมินเพิ่ม: <b>' + g.extra.map(function (x) { return esc(x.name); }).join(', ') + '</b></div>' : '') + (n && n < 4 ? '<div class="xs" style="color:var(--bad,#c62828)">คนน้อย — แต่ละคนจะได้ความเห็นไม่ถึง 3 เลยจะยังไม่เปิดให้อ่าน</div>' : '') + '</div>'; }).join('') || '<div class="empty">เลือกสาขาก่อน</div>'; }).catch(fail); }
+        b.addEventListener('change', draw0); var tmr; b.querySelector('#pvg').addEventListener('input', function () { clearTimeout(tmr); tmr = setTimeout(draw0, 500); }); draw0();
         var po = b.querySelector('#pvold'); if (po) po.onclick = function (e) { e.preventDefault(); peerAll(prev); };
       },
-      onOk: function (b) { var p = { name: b.querySelector('#pvn').value.trim(), due: b.querySelector('#pvd').value, branches: Array.prototype.map.call(b.querySelectorAll('[data-pb]:checked'), function (x) { return x.dataset.pb; }), extra: Array.prototype.map.call(b.querySelectorAll('[data-pd]:checked'), function (x) { return x.dataset.pd + '@' + b.querySelector('[data-pdb="' + x.dataset.pd + '"]').value; }) };
+      onOk: function (b) { var p = { groups: b.querySelector('#pvg').value, name: b.querySelector('#pvn').value.trim(), due: b.querySelector('#pvd').value, branches: Array.prototype.map.call(b.querySelectorAll('[data-pb]:checked'), function (x) { return x.dataset.pb; }), extra: Array.prototype.map.call(b.querySelectorAll('[data-pd]:checked'), function (x) { return x.dataset.pd + '@' + b.querySelector('[data-pdb="' + x.dataset.pd + '"]').value; }) };
         if (!b._sure) { b._sure = 1; b.querySelector('[data-x=ok]').textContent = 'ยืนยัน: ส่ง LINE ให้ทุกคนเลย'; return false; }
         return call('peerOpen', p, { write: true }).then(function () { toast('เปิดรอบแล้ว · ส่ง LINE แจ้งพนักงานแล้ว'); }); } });
   }).catch(fail);
