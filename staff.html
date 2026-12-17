@@ -796,6 +796,18 @@ function makeCore(store) {
     function onLeave(code, ds) { return rows('DayOffs').some(function (x) { return String(x.staff) === String(code) && x.date === ds && OFF_LIVE.indexOf(x.status) >= 0 && isLeave(x.kind) && x.kind !== 'ลากิจรายชม.'; }); }
     function offOn(br, ds) { return rows('DayOffs').filter(function (x) { return x.date === ds && String(x.branch) === br && OFF_LIVE.indexOf(x.status) >= 0; }).length; }
     // แจกทีละ 1 วันต่อคนวนไปเรื่อยๆ (คนที่มีน้อยได้ก่อน) จะได้ไม่มีใครเหมาวันดีๆ ไปหมด
+    if (String(setting('offAutoMode', 'notify')) !== 'auto') {   // ค่าเริ่มต้น: ไม่ลงให้เอง → แจ้ง LINE ผู้จัดการสาขาว่าใครยังลงไม่ครบ ให้ไปตามเอง
+      var short = staff.map(function (s) { return { s: s, n: mine(s.code).length, q: offQuotaFor(s.code, mon) }; }).filter(function (o) { return o.n < o.q; }), byBr = {};
+      short.forEach(function (o) { var b0 = String(o.s.branch); (byBr[b0] = byBr[b0] || []).push(o); });
+      Object.keys(byBr).forEach(function (b0) {
+        var bn = (find('Branches', 'code', b0) || {}).name || b0, msg = '🗓 วันหยุดเดือน ' + TH_MON[m - 1] + ' ยังลงไม่ครบ (' + bn + ')\n' + byBr[b0].map(function (o) { return '• ' + (o.s.nick || o.s.name) + ' ลงแล้ว ' + o.n + '/' + o.q + ' วัน'; }).join('\n') + '\nเลยกำหนดวันที่ ' + w.b + ' แล้ว ระบบไม่ลงให้ — รบกวนผู้จัดการตามให้น้องลง (หรือกด "รีเซ็ต / เปิดให้ลงวันหยุดใหม่" ในหน้าปฏิทินวันหยุด)';
+        var to = rows('Staff').filter(function (s) { return on(s.active) && s.lineId && String(s.branch) === b0 && rolesOf(s).indexOf('manager') >= 0; });
+        if (to.length) to.forEach(function (s) { NOTIFY.push({ to: String(s.lineId), text: msg }); }); else adminNotify(msg);
+      });
+      if (flag) upd('Settings', flag, { value: mon }); else add('Settings', { key: 'offAutoDone', value: mon });
+      if (short.length) log({ code: 'SYSTEM', name: 'ระบบ' }, 'offAutoFill', mon + ' แจ้งผู้จัดการ ยังไม่ครบ ' + short.length + ' คน');
+      return { month: mon, added: [], short: short.map(function (o) { return { staff: String(o.s.code), name: String(o.s.nick || o.s.name), have: o.n, quota: o.q }; }) };
+    }
     for (var round = 0; round < q; round++) {
       staff.map(function (s) { return { s: s, have: mine(s.code) }; }).filter(function (o) { return o.have.length < offQuotaFor(o.s.code, mon); }).sort(function (a, b) { return a.have.length - b.have.length; }).forEach(function (o) {
         var s = o.s, br = String(s.branch), have = mine(s.code); if (have.length >= offQuotaFor(s.code, mon)) return;
@@ -854,7 +866,7 @@ function makeCore(store) {
   };
   A.offBook = function (p, u) {
     var ds = (p.dates || [p.date]).map(String).filter(isDate).filter(function (d, i, a) { return a.indexOf(d) === i; }).sort(); if (!ds.length) err('เลือกวันหยุด');
-    var t = today(); ds.forEach(function (d) { if (d <= t) err('ลงวันหยุดย้อนหลัง/วันนี้ไม่ได้ — แจ้งผู้จัดการ'); if (rows('DayOffs').some(function (x) { return String(x.staff) === u.code && x.date === d && OFF_LIVE.indexOf(x.status) >= 0; })) err(thD(d) + ' ลงไว้แล้ว'); var hc = holClosed(offBr(u.code) || u.branch, d); if (hc) err(thD(d) + ' คลินิกปิด (' + (hc.name || 'วันหยุดนักขัตฯ') + ') หยุดอยู่แล้ว ไม่ต้องลง'); });
+    var t = today(); ds.forEach(function (d) { if (d <= t) err('ลงวันหยุดย้อนหลัง/วันนี้ไม่ได้ — แจ้งผู้จัดการ'); if (rows('DayOffs').some(function (x) { return String(x.staff) === u.code && x.date === d && OFF_LIVE.indexOf(x.status) >= 0; })) err(thD(d) + ' ลงไว้แล้ว'); var hx = holList(offBr(u.code) || u.branch).filter(function (h) { return String(h.date) === d && /เลือก/.test(String(h.mode)); })[0]; if (hx) err(thD(d) + ' เป็นวันนักขัตฯ (' + (hx.name || 'วันหยุด') + ') — ได้วันหยุดเพิ่ม 1 วันแล้ว แต่ให้เลือกวันอื่นในเดือนนี้'); var hc = holClosed(offBr(u.code) || u.branch, d); if (hc) err(thD(d) + ' คลินิกปิด (' + (hc.name || 'วันหยุดนักขัตฯ') + ') หยุดอยู่แล้ว ไม่ต้องลง'); });
     var cnt = {}, plan = ds.map(function (d) { var m = d.slice(0, 7), why = offWhy(u.code, d, cnt[m] || 0); cnt[m] = (cnt[m] || 0) + 1; return { date: d, why: why }; });
     var need = plan.filter(function (x) { return x.why.length; });
     if (need.length && !p.request) return { saved: [], need: need };
@@ -2632,7 +2644,37 @@ function makeCore(store) {
   }
   function attText(a) { var t = { image: '📷 รูป', video: '🎬 วิดีโอ', audio: '🎤 เสียง', file: '📎 ไฟล์', sticker: '🙂 สติกเกอร์', story_mention: '📣 แท็กในสตอรี่', share: '🔗 แชร์', fallback: '🔗 ลิงก์', ig_reel: '🎬 Reel', reel: '🎬 Reel' }; return t[a && a.type] || '📎 ไฟล์แนบ'; }
   // webhook จาก Meta (Messenger + Instagram ใช้รูปแบบเดียวกัน) — Worker ตรวจลายเซ็นแล้วค่อยส่งมา
+  // webhook จาก TikTok (Business Messaging) — Worker ตรวจลายเซ็นแล้วค่อยส่งมา · 1 แชท = 1 conversation_id ของบัญชีนั้น
+  function ttHook(body) {
+    var ev = String(body.event || ''); if (ev !== 'im_receive_msg' && ev !== 'im_send_msg') return { ok: true, n: 0 };
+    var ct = body.content; if (typeof ct === 'string') { try { ct = JSON.parse(ct); } catch (e) { ct = null; } } if (!ct || !ct.conversation_id) return { ok: true, n: 0 };
+    var biz = String(body.user_openid || ''), conv = String(ct.conversation_id), mid = String(ct.message_id || '');
+    if (!biz || (mid && store.msgHas(mid))) return { ok: true, n: 0 };
+    var cfg = chatPage('tt', biz); if (!on(cfg.active)) return { ok: true, n: 0 };
+    var inc = String((ct.to_user && ct.to_user.id) || '') === biz || (ev === 'im_receive_msg' && String((ct.from_user && ct.from_user.id) || '') !== biz);
+    var c = chatFindOrAdd('tt', biz, conv), ty = String(ct.type || '');
+    if (inc && ct.from && /^ลูกค้า /.test(c.name || '')) upd('Chats', c, { name: txt(ct.from, 80) });
+    var text = ty === 'text' ? txt((ct.text && ct.text.body) || '', 2000) : ty === 'image' ? '📷 รูป (เปิดดูในแอพ TikTok)' : ty === 'share_post' ? '🔗 แชร์โพสต์' : ty === 'sticker' ? '🙂 สติกเกอร์' : ty === 'video' ? '🎬 วิดีโอ' : '(ข้อความ)';
+    var att = ty === 'share_post' && ct.share_post && ct.share_post.embed_url ? String(ct.share_post.embed_url).slice(0, 1000) : '';
+    store.msgAdd({ chat: c.id, dir: inc ? 'in' : 'out', text: text || '(ข้อความ)', att: att, imgs: [], at: stamp(), by: inc ? '' : 'ตอบจากแอพ TikTok', mid: mid });
+    var p = { lastAt: stamp(), lastText: String(text || '(ข้อความ)').slice(0, 120), lastDir: inc ? 'in' : 'out' };
+    if (!inc) { p.outRun = num(c.outRun) + 1; p.unread = 0; } else { p.unread = num(c.unread) + 1; p.lastIn = stamp(); p.lastInMs = store.now().getTime(); p.outRun = 0; }
+    upd('Chats', c, p); return { ok: true, n: 1 };
+  }
+  // หลังเจ้าของบัญชี TikTok กดอนุญาต (Worker แลก token แล้วส่งมา) → เก็บ token ไว้ใน DO + เพิ่มบัญชีในตั้งค่าแชท
+  function ttLink(b) {
+    if (!b || !b.open_id || !store.ttTokSet) return { ok: false };
+    store.ttTokSet(String(b.open_id), { access: b.access, refresh: b.refresh, exp: num(b.exp), rexp: num(b.rexp) });
+    var nm = 'TikTok ' + (b.username ? '@' + b.username : (b.name || String(b.open_id).slice(-6))), hint = String(b.name || '') + ' ' + String(b.username || '');
+    var cfg = rows('ChatPages').filter(function (r) { return r.ch === 'tt' && String(r.page) === String(b.open_id); })[0];
+    if (cfg) upd('ChatPages', cfg, { name: txt(nm, 80) });
+    else { var br = chatBrandGuess(hint); cfg = add('ChatPages', { page: String(b.open_id), ch: 'tt', name: txt(nm, 80), brand: br, branch: chatBranchGuess(hint, br), active: true }); }
+    return { ok: true, name: cfg.name };
+  }
+  A.ttAuth = function (p, u) { if (!store.ttAuthUrl) err('โหมดนี้เชื่อม TikTok ไม่ได้'); var r = store.ttAuthUrl(); if (!r || r.error) err((r && r.error) || 'ยังเชื่อมไม่ได้'); log(u, 'ttAuth', 'ขอลิงก์เชื่อม TikTok'); return r; };
+  PERM.ttAuth = ['owner', 'admin'];
   function chatHook(b) {
+    if (b && b.src === 'tt') return ttHook(b.body || {});
     var body = b.body || {}, ch = body.object === 'instagram' ? 'ig' : 'fb', n = 0;
     if (b.src !== 'meta' || (body.object !== 'page' && body.object !== 'instagram')) return { ok: true, n: 0 };
     var grabs = 0;
@@ -2678,7 +2720,7 @@ function makeCore(store) {
     var c = find('Chats', 'id', txt(p.id)); if (!c || !chatSee(u, c)) err('ไม่พบแชทนี้');
     var text = String(p.text == null ? '' : p.text).replace(/\r/g, '').trim().slice(0, 2000), img = String(p.img || ''), mm = img ? /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+\/=]+)$/.exec(img) : null;
     if (img && !mm) err('ไฟล์รูปไม่ถูกต้อง (รองรับ JPG / PNG)'); if (mm && mm[2].length > 2800000) err('รูปใหญ่เกินไป — ลองรูปที่เล็กลง');
-    if (!text && !mm) err('พิมพ์ข้อความก่อน'); if (mm && !store.fileSave) err('โหมดนี้ส่งรูปไม่ได้');
+    if (!text && !mm) err('พิมพ์ข้อความก่อน'); if (mm && !store.fileSave) err('โหมดนี้ส่งรูปไม่ได้'); if (mm && c.ch === 'tt') err('TikTok ยังส่งรูปจากแอพไม่ได้ — ส่งเป็นข้อความ หรือส่งรูปจากแอพ TikTok');
     var w = chatWin(c); if (!w.ok) err(w.why);
     var pc = rows('ChatPages').filter(function (x) { return x.ch === c.ch && String(x.page) === String(c.page); })[0], tg = pc && pc.fbPage ? Object.assign({}, c, { page: pc.fbPage }) : c;
     function sent(r) { if (!r || !r.ok) err('ส่งไม่สำเร็จ' + (r && r.error ? ': ' + String(r.error).slice(0, 160) : ' — ลองอีกครั้ง')); return r; }
@@ -4122,7 +4164,7 @@ function makeCore(store) {
   };
   PERM.countPreview = ['manager'];
 
-  return { saleDigestMsgs: saleDigestMsgs, saleSince: saleSince, takeNotify: takeNotify, saleDailyMsgs: saleDailyMsgs, api: api, login: login, branches: branchesPublic, schema: SCHEMA, version: CORE_VERSION, parseIdCard: parseIdCard, idValid: idValid, _A: A, lineLogin: lineLogin, lineBind: lineBind, receiptPreview: function (rc) { return receiptHtml(receiptData(rc)); }, beamHook: beamHook, chatHook: chatHook, adsExport: adsExport, countRemind: countRemind, offAutoFill: offAutoFill, pendingDigest: pendingDigest };
+  return { saleDigestMsgs: saleDigestMsgs, saleSince: saleSince, takeNotify: takeNotify, saleDailyMsgs: saleDailyMsgs, api: api, login: login, branches: branchesPublic, schema: SCHEMA, version: CORE_VERSION, parseIdCard: parseIdCard, idValid: idValid, _A: A, lineLogin: lineLogin, lineBind: lineBind, receiptPreview: function (rc) { return receiptHtml(receiptData(rc)); }, beamHook: beamHook, chatHook: chatHook, ttLink: ttLink, adsExport: adsExport, countRemind: countRemind, offAutoFill: offAutoFill, pendingDigest: pendingDigest };
 }
 
 /* ---------- อ่านบัตรประชาชน (ข้อความจาก OCR) ---------- */
