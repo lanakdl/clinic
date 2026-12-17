@@ -474,7 +474,7 @@ var SCHEMA = {
   Targets:    [['month','เดือน (เช่น 2026-11)'],['branch','สาขา'],['who','ใคร (ชื่อเล่น/รหัส · ทั้งสาขา · Page)'],['target','เป้า (บาท)','n'],['note','หมายเหตุ']],
   Holidays:   [['date','วันที่ (ค.ศ. เช่น 2026-12-05)'],['name','ชื่อวันหยุด'],['mode','แบบ: ปิดคลินิก / ปิด หักวันหยุด / เลือกลงเอง'],['branches','สาขา (ว่าง = ทุกสาขา · หลายสาขาคั่นด้วย ,)'],['note','หมายเหตุ']],
   Vacation:   [['code','รหัสพนักงาน'],['name','ชื่อ'],['year','ปี (ค.ศ.)'],['days','สิทธิ์พักร้อน (วัน) — เติมเอง','n'],['used','ใช้/ขอไปแล้ว (ระบบคำนวณ)','n'],['left','คงเหลือ (ระบบคำนวณ)','n'],['note','หมายเหตุ']],
-  DayOffs:    [['id','เลข'],['staff','รหัสพนักงาน'],['name','ชื่อ'],['branch','สาขา'],['date','วันหยุด'],['kind','แบบ'],['status','สถานะ'],['reason','เหตุผล'],['created','ลงเมื่อ','t'],['mgrBy','ผจก.อนุมัติ'],['mgrAt','ผจก.อนุมัติเมื่อ','t'],['admBy','ผู้ดูแลระบบอนุมัติ'],['admAt','ผู้ดูแลระบบอนุมัติเมื่อ','t'],['note','หมายเหตุ'],['tFrom','ลาตั้งแต่ (เวลา)'],['tTo','ลาถึง (เวลา)'],['hours','ชั่วโมงที่ลา','n'],['photo','ใบรับรองแพทย์ (Drive)']],
+  DayOffs:    [['id','เลข'],['staff','รหัสพนักงาน'],['name','ชื่อ'],['branch','สาขา'],['date','วันหยุด'],['kind','แบบ'],['status','สถานะ'],['reason','เหตุผล'],['created','ลงเมื่อ','t'],['mgrBy','ผจก.อนุมัติ'],['mgrAt','ผจก.อนุมัติเมื่อ','t'],['admBy','ผู้ดูแลระบบอนุมัติ'],['admAt','ผู้ดูแลระบบอนุมัติเมื่อ','t'],['note','หมายเหตุ'],['tFrom','ลาตั้งแต่ (เวลา)'],['tTo','ลาถึง (เวลา)'],['hours','ชั่วโมงที่ลา','n'],['photo','ใบรับรองแพทย์ (Drive)'],['cert','ผลตรวจใบรับรองแพทย์']],
   Attendance: [['id','เลข'],['staff','รหัสพนักงาน'],['name','ชื่อ'],['branch','สาขา'],['date','วันที่'],['in','เข้า'],['out','ออก'],['late','สาย (นาที)','n'],['inPhoto','เซลฟี่เข้า'],['outPhoto','เซลฟี่ออก'],['note','หมายเหตุ'],
                ['inGps','พิกัดตอนเข้า (แผนที่)'],['inDist','ห่างสาขาตอนเข้า (ม.)','n'],['inAcc','ความแม่นยำ GPS เข้า (ม.)','n'],['outGps','พิกัดตอนออก (แผนที่)'],['outDist','ห่างสาขาตอนออก (ม.)','n'],['outAcc','ความแม่นยำ GPS ออก (ม.)','n']],
   OpenVials:  [['id','เลขขวดเปิด'],['branch','สาขา'],['stock','รหัสของ'],['name','ชื่อ'],['unit','หน่วย'],['size','ขนาด','n'],['mix','ผสม (cc)','n'],['left','คงเหลือ','n'],['lot','Lot'],['openedAt','เปิดเมื่อ','t'],['expireAt','หมดอายุหลังเปิด'],['openedBy','ผู้เปิด'],['status','สถานะ'],['closedBy','ผู้ปิด/ทิ้ง']],
@@ -751,10 +751,13 @@ function makeCore(store) {
       if (kind !== 'ลากิจรายชม.' && rows('DayOffs').some(function (x) { return String(x.staff) === u.code && x.date === d && OFF_LIVE.indexOf(x.status) >= 0 && x.kind !== 'ลากิจรายชม.'; })) err(thD(d) + ' มีวันหยุด/ลาอยู่แล้ว');
     });
     if (kind === 'ลากิจ') { var li = leaveInfo(u.code); ds.forEach(function (d) { if (d.slice(0, 4) !== li.year) return; }); if (li.personalUsed + ds.length > li.personalMax) err('ลากิจไม่รับค่าจ้างได้ปีละ ' + li.personalMax + ' วัน — ใช้ไปแล้ว ' + li.personalUsed + ' วัน'); }
-    var photo = ''; if (kind === 'ลาป่วย') { if (!p.photo) err('ลาป่วยต้องแนบรูปใบรับรองแพทย์'); photo = store.savePhoto('SICK_' + u.code + '_' + ds[0], p.photo); }
+    var photo = '', cert = ''; if (kind === 'ลาป่วย') {
+      if (!p.photo) cert = '❌ ไม่แนบใบรับรองแพทย์ — หักเงินเหมือนลากิจ';
+      else { photo = store.savePhoto('SICK_' + u.code + '_' + ds[0], p.photo); var otx = ''; try { otx = store.ocr ? store.ocr(p.photo) : ''; } catch (e) { otx = ''; }
+        cert = otx ? sickCertCheck(otx, [st.name, st.nick, st.nameEn, u.name], ds, t) : '⚠️ อ่านใบอัตโนมัติไม่ได้ — เปิดดูรูปเอง'; } }
     var out = ds.map(function (d) { return offOut(add('DayOffs', { id: nextId('OF', 'seq_OF', 6), staff: u.code, name: String(st.nick || st.name || u.name), branch: String(st.branch || u.branch), date: d, kind: kind, status: 'PENDING', reason: reason,
-      created: stamp(), mgrBy: mgrSelf ? '— (ผู้จัดการขอเอง)' : '', mgrAt: '', admBy: '', admAt: '', note: '', tFrom: tFrom, tTo: tTo, hours: hours || '', photo: photo })); });
-    offAsk(kind, st, u, ds, reason, hours ? tFrom + '–' + tTo + ' (' + hours + ' ชม.)' : '');
+      created: stamp(), mgrBy: mgrSelf ? '— (ผู้จัดการขอเอง)' : '', mgrAt: '', admBy: '', admAt: '', note: '', tFrom: tFrom, tTo: tTo, hours: hours || '', photo: photo, cert: cert })); });
+    offAsk(kind, st, u, ds, reason, (hours ? tFrom + '–' + tTo + ' (' + hours + ' ชม.)' : '') + (cert ? '\nใบรับรองแพทย์: ' + cert : ''));
     log(u, 'leaveBook', kind + ' ' + ds.join(' ') + (hours ? ' ' + hours + 'ชม.' : '')); return { saved: out, leave: leaveInfo(u.code) };
   };
   A.leavePhoto = function (p, u) { var x = find('DayOffs', 'id', txt(p.id)); if (!x || !x.photo) err('ไม่มีรูป'); if (String(x.staff) !== u.code && !roleIn(u, ['manager', 'admin', 'owner', 'account'])) err('ไม่มีสิทธิ์'); log(u, 'viewSickCert', x.id); return store.getPhoto(x.photo); };
@@ -3127,6 +3130,10 @@ function makeCore(store) {
       if (sal > 0 && wkMul > 0 && !(hourlyOf(s) > 0)) rows('DayOffs').filter(function (x) { return String(x.staff) === code && x.date >= from && x.date <= to && !isLeave(x.kind) && (x.status === 'APPROVED' || x.status === 'OK') && wkEnd(String(x.date)) && !wkFree(code) && !holClosed(String(s.branch), String(x.date)); }).forEach(function (x) {
         var amt4 = r2(sal / lDay * wkMul), pw = P(code); pw.weekendDed = r2((pw.weekendDed || 0) + amt4); pw.deduct = r2((pw.deduct || 0) + amt4);
         items.push({ who: code, kind: 'หัก', date: x.date, branch: s.branch, hn: '', name: '', item: 'หยุดวันเสาร์–อาทิตย์ (' + x.date + ') = เงินเดือน ÷ ' + lDay + ' × ' + wkMul, base: r2(sal / lDay), pct: 0, amount: -amt4 }); });
+      // ลาป่วยที่ไม่แนบใบรับรองแพทย์ หรือไม่อนุมัติ = หักเหมือนลากิจ (เงินเดือน ÷ 30 · ตรงเสาร์–อาทิตย์ ×2)
+      if (sal > 0 && !(hourlyOf(s) > 0)) rows('DayOffs').filter(function (x) { return String(x.staff) === code && x.date >= from && x.date <= to && x.kind === 'ลาป่วย' && (x.status === 'REJECTED' || (!x.photo && OFF_LIVE.indexOf(x.status) >= 0)); }).forEach(function (x) {
+        var we5 = wkEnd(String(x.date)) && !holClosed(String(s.branch), String(x.date)) && !wkFree(code), amt5 = r2(sal / lDay * (we5 ? wkMul : 1)), ps5 = P(code); ps5.leaveDed = r2((ps5.leaveDed || 0) + amt5); ps5.deduct = r2((ps5.deduct || 0) + amt5);
+        items.push({ who: code, kind: 'หัก', date: x.date, branch: s.branch, hn: '', name: '', item: 'ลาป่วย' + (x.status === 'REJECTED' ? 'ไม่อนุมัติ' : 'ไม่มีใบรับรองแพทย์') + ' 1 วัน' + (we5 ? ' (เสาร์–อาทิตย์ ×' + wkMul + ')' : ''), base: r2(sal / lDay), pct: 0, amount: -amt5 }); });
       // ลากิจไม่รับค่าจ้าง (อนุมัติแล้ว): รายวัน = เงินเดือน ÷ 30 (ตรงเสาร์–อาทิตย์ ×2) · รายชั่วโมง = เงินเดือน ÷ 30 ÷ 8 × ชม.
       if (sal > 0 && !(hourlyOf(s) > 0)) rows('DayOffs').filter(function (x) { return String(x.staff) === code && x.date >= from && x.date <= to && (x.kind === 'ลากิจ' || x.kind === 'ลากิจรายชม.') && (x.status === 'APPROVED' || x.status === 'OK'); }).forEach(function (x) {
         var hr = x.kind === 'ลากิจ', we = wkEnd(String(x.date)) && !holClosed(String(s.branch), String(x.date)) && !wkFree(code), amt3 = r2(hr ? sal / lDay * (we ? wkMul : 1) : sal / lDay / lHr * num(x.hours) * (we ? wkMul : 1)), pv = P(code); pv.leaveDed = r2((pv.leaveDed || 0) + amt3); pv.deduct = r2((pv.deduct || 0) + amt3);
@@ -4171,6 +4178,34 @@ function makeCore(store) {
 var TH_MONTH = { 'ม.ค': 1, 'ก.พ': 2, 'มี.ค': 3, 'เม.ย': 4, 'พ.ค': 5, 'มิ.ย': 6, 'ก.ค': 7, 'ส.ค': 8, 'ก.ย': 9, 'ต.ค': 10, 'พ.ย': 11, 'ธ.ค': 12,
   'มกราคม': 1, 'กุมภาพันธ์': 2, 'มีนาคม': 3, 'เมษายน': 4, 'พฤษภาคม': 5, 'มิถุนายน': 6, 'กรกฎาคม': 7, 'สิงหาคม': 8, 'กันยายน': 9, 'ตุลาคม': 10, 'พฤศจิกายน': 11, 'ธันวาคม': 12 };
 var EN_MONTH = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+// ตรวจใบรับรองแพทย์จากข้อความ OCR: ชื่อพนักงาน · วันที่ในใบ · หมอให้พักกี่วัน เทียบกับวันที่ขอลา (ช่วยคนอนุมัติ ไม่ได้อนุมัติเอง)
+function sickCertCheck(text, names, ds, today) {
+  var s = String(text || '').replace(/\u200b/g, ''), low = s.toLowerCase(), probs = [], good = [];
+  if (s.replace(/\s/g, '').length < 15) return '⚠️ อ่านใบไม่ออก — เปิดดูรูปเอง';
+  if (!/ใบรับรองแพทย์|รับรองแพทย์|medical\s*certificate|certificate|แพทย์|โรงพยาบาล|คลินิก|hospital|clinic|รพ\./i.test(s)) probs.push('ไม่เหมือนใบรับรองแพทย์');
+  var nm = (names || []).map(function (x) { return String(x || '').replace(/^(นาย|นางสาว|นาง|น\.ส\.|mr\.?|mrs\.?|ms\.?|miss)\s*/i, '').trim(); }).filter(function (x) { return x.length >= 2; });
+  var toks = []; nm.forEach(function (x) { x.split(/\s+/).forEach(function (w) { if (w.length >= 2 && toks.indexOf(w) < 0) toks.push(w); }); });
+  var flat = low.replace(/\s+/g, ''), hit = toks.filter(function (w) { return flat.indexOf(w.toLowerCase().replace(/\s+/g, '')) >= 0; });
+  if (hit.length) good.push('ชื่อ ' + hit[0]); else probs.push('ไม่เจอชื่อพนักงานในใบ');
+  var ty = +String(today || '').slice(0, 4) || new Date().getFullYear(), found = [];
+  function yr(y) { y = +y; if (y < 100) { var be = 2500 + y - 543, ce = 2000 + y; return Math.abs(be - ty) <= Math.abs(ce - ty) ? be : ce; } return y > 2400 ? y - 543 : y; }
+  function push(d, m, y) { d = +d; m = +m; y = yr(y); if (d < 1 || d > 31 || m < 1 || m > 12 || y < ty - 2 || y > ty + 1) return; var v = y + '-' + (m < 10 ? '0' : '') + m + '-' + (d < 10 ? '0' : '') + d; if (found.indexOf(v) < 0) found.push(v); }
+  var m1, re1 = /(\d{1,2})\s*[\/\-.]\s*(\d{1,2})\s*[\/\-.]\s*(\d{2,4})/g; while ((m1 = re1.exec(s))) push(m1[1], m1[2], m1[3]);
+  var mk = Object.keys(TH_MONTH).sort(function (a, b) { return b.length - a.length; }).map(function (k) { return k.replace(/\./g, '\\.'); }).join('|');
+  var re2 = new RegExp('(\\d{1,2})\\s*(' + mk + ')\\.?\\s*(?:พ\\.?ศ\\.?)?\\s*(\\d{2,4})', 'g'), m2; while ((m2 = re2.exec(s))) push(m2[1], TH_MONTH[m2[2]], m2[3]);
+  var re3 = /(\d{1,2})\s*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?,?\s*(\d{2,4})/gi, m3; while ((m3 = re3.exec(s))) push(m3[1], EN_MONTH[m3[2].toLowerCase()], m3[3]);
+  var d0 = Date.parse(ds[0]), near = found.filter(function (v) { var k = (Date.parse(v) - d0) / 864e5; return k >= -30 && k <= 14; }).sort();
+  var rest = 0, mr = /(?:พัก|หยุด|rest)[^0-9\n]{0,40}?(\d{1,2})\s*(?:\(.{0,12}\)\s*)?(?:วัน|days?)/i.exec(s) || /(\d{1,2})\s*(?:\(.{0,12}\)\s*)?วัน/.exec(s); if (mr) rest = +mr[1];
+  if (!near.length) probs.push(found.length ? 'วันที่ในใบ (' + found.slice(0, 2).join(', ') + ') ไม่ตรงกับวันที่ลา' : 'ไม่เจอวันที่ในใบ');
+  else {
+    var a = near[0], b = near.length > 1 ? near[near.length - 1] : a;
+    if (rest > 0) { var e = new Date(Date.parse(a) + (rest - 1) * 864e5).toISOString().slice(0, 10); if (e > b) b = e; }
+    var out = ds.filter(function (d) { return d < a || d > b; });
+    if (out.length) probs.push('ใบครอบคลุม ' + a + (b !== a ? ' ถึง ' + b : '') + (rest ? ' (ให้พัก ' + rest + ' วัน)' : '') + ' แต่ลา ' + out.join(', ') + ' เกินจากใบ');
+    else good.push('วันที่ตรง' + (rest ? ' · หมอให้พัก ' + rest + ' วัน' : ''));
+  }
+  return probs.length ? '⚠️ ไม่ตรง: ' + probs.join(' · ') + (good.length ? ' (' + good.join(' · ') + ')' : '') : '✅ ตรง: ' + good.join(' · ');
+}
 function parseIdCard(text) {
   function p2(n) { return (n < 10 ? '0' : '') + n; }
   function ok(s) { if (!/^\d{13}$/.test(s)) return false; var t = 0; for (var i = 0; i < 12; i++) t += +s[i] * (13 - i); return (11 - t % 11) % 10 === +s[12]; }
@@ -5479,7 +5514,7 @@ function workTab() {
       return '<div class="li" style="flex-wrap:wrap"><div class="main" style="flex:1 1 200px"><div class="t">' + esc(x.name) + ' · ' + esc(thDate(x.date, 1)) + '</div><div class="s">OT ' + esc(x.start + '–' + x.end) + ' · <b>' + hmDur(x.hours) + '</b> · ' + bt(x.amount) + '<br>' + esc(x.reason) + '<br>ลงเวลาจริง ' + esc(x.att) + (x.shift ? ' · กะ ' + esc(x.shift) : '') + ' · สาขา ' + esc(x.branch) + '</div></div>' +
         '<div class="row" style="margin-left:auto">' + (x.hasPhoto ? '<button class="btn sm" data-otp="' + esc(x.id) + '">ดูรูป</button>' : '') + '<button class="btn sm d" data-otd="' + esc(x.id) + '" data-ok="0">ไม่อนุมัติ</button><button class="btn sm g" data-otd="' + esc(x.id) + '" data-ok="1" data-h="' + x.hours + '" data-a="' + x.amount + '" data-r="' + x.rate + '">อนุมัติ</button></div></div>'; }).join('') + '</div></div>';
     if (pend.length) h += '<div class="card stack"><div class="sec"><h2>อนุมัติวันหยุด</h2><span class="pill w">' + pend.length + '</span></div><div class="list">' + pend.map(function (x) {
-      return '<div class="li" style="flex-wrap:wrap"><div class="main" style="flex:1 1 200px"><div class="t">' + lvPill(x) + esc(x.name) + ' · ' + esc(thDate(x.date, 1)) + (x.hours ? ' ' + esc(x.tFrom + '–' + x.tTo) + ' (' + x.hours + ' ชม.)' : '') + (x.weekend && !/ลา|พักร้อน/.test(x.kind) ? ' <span class="pill d">เสาร์–อาทิตย์ หักเงิน 2 วัน</span>' : '') + '</div><div class="s">' + esc(x.reason || '') + (x.hasPhoto ? ' <button class="btn sm" data-lvp="' + esc(x.id) + '">📄 ดูใบรับรองแพทย์</button>' : '') + '<br>สาขา ' + esc(x.branch) + (x.vacInfo ? ' · พักร้อนเหลือ ' + x.vacInfo.left + '/' + x.vacInfo.days + ' (นับคำขอนี้แล้ว)' : ' · เดือนนี้ลงไว้ ' + x.monthUsed + ' วัน') + (x.clash && x.clash.length ? ' · <b class="dn">วันนี้ ' + esc(x.clash.join(', ')) + ' หยุดแล้ว</b>' : '') + ' · อนุมัติในฐานะ <b>' + (x.step === 'mgr' ? 'ผู้จัดการ' : 'ผู้ดูแลระบบ') + '</b>' + (x.mgrBy && x.step === 'adm' ? ' (ผจก. ' + esc(x.mgrBy) + ' อนุมัติแล้ว)' : '') + (x.admBy && x.step === 'mgr' ? ' (ผู้ดูแลระบบ ' + esc(x.admBy) + ' อนุมัติแล้ว)' : '') + '</div></div>' +
+      return '<div class="li" style="flex-wrap:wrap"><div class="main" style="flex:1 1 200px"><div class="t">' + lvPill(x) + esc(x.name) + ' · ' + esc(thDate(x.date, 1)) + (x.hours ? ' ' + esc(x.tFrom + '–' + x.tTo) + ' (' + x.hours + ' ชม.)' : '') + (x.weekend && !/ลา|พักร้อน/.test(x.kind) ? ' <span class="pill d">เสาร์–อาทิตย์ หักเงิน 2 วัน</span>' : '') + '</div><div class="s">' + esc(x.reason || '') + (x.hasPhoto ? ' <button class="btn sm" data-lvp="' + esc(x.id) + '">📄 ดูใบรับรองแพทย์</button>' : '') + (x.cert ? '<br><b>' + esc(x.cert) + '</b>' : '') + '<br>สาขา ' + esc(x.branch) + (x.vacInfo ? ' · พักร้อนเหลือ ' + x.vacInfo.left + '/' + x.vacInfo.days + ' (นับคำขอนี้แล้ว)' : ' · เดือนนี้ลงไว้ ' + x.monthUsed + ' วัน') + (x.clash && x.clash.length ? ' · <b class="dn">วันนี้ ' + esc(x.clash.join(', ')) + ' หยุดแล้ว</b>' : '') + ' · อนุมัติในฐานะ <b>' + (x.step === 'mgr' ? 'ผู้จัดการ' : 'ผู้ดูแลระบบ') + '</b>' + (x.mgrBy && x.step === 'adm' ? ' (ผจก. ' + esc(x.mgrBy) + ' อนุมัติแล้ว)' : '') + (x.admBy && x.step === 'mgr' ? ' (ผู้ดูแลระบบ ' + esc(x.admBy) + ' อนุมัติแล้ว)' : '') + '</div></div>' +
         '<div class="row" style="margin-left:auto"><button class="btn sm d" data-wd="' + esc(x.id) + '" data-ok="0">ไม่อนุมัติ</button><button class="btn sm g" data-wd="' + esc(x.id) + '" data-ok="1">อนุมัติ</button></div></div>'; }).join('') + '</div></div>';
     if (t.count) h += '<div class="card stack"><div class="sec"><h2>นับสต้อกประจำสัปดาห์</h2><span class="pill ' + (t.count.done ? 'g' : 'w') + '">' + (t.count.done ? 'สัปดาห์นี้นับแล้ว' : 'ยังไม่นับ') + '</span></div>' +
       '<div class="small muted">' + esc(t.count.branch) + ' · นับสัปดาห์ละ 1 ครั้ง (ทุกวัน' + esc(t.count.dueDay) + ')' + (t.count.last ? ' · ครั้งล่าสุด ' + esc(t.count.last) : '') + '</div>' +
@@ -5643,7 +5678,7 @@ function leaveDlg(kind) {
   var body = kind === 'hourly' ? '<label>วันที่<input id="lvd" type="date" min="' + t + '" value="' + t + '"></label><div class="g2"><label>ตั้งแต่<input id="lvf" type="time" value="10:00"></label><label>ถึง<input id="lvt" type="time" value="12:00"></label></div><div class="xs muted" id="lvh"></div>'
     : '<div class="g2"><label>ตั้งแต่วันที่<input id="lvd" type="date" ' + (kind === 'sick' ? 'max="' + t + '" ' : 'min="' + t + '" ') + 'value="' + t + '"></label><label>ถึงวันที่<input id="lvd2" type="date" value="' + t + '"></label></div>';
   body += '<label>เหตุผล *<input id="lvr" placeholder="' + (kind === 'sick' ? 'เช่น ไข้หวัด ไปโรงพยาบาล' : 'เช่น ธุระที่อำเภอ / พาพ่อไปหาหมอ') + '"></label>';
-  if (kind === 'sick') body += '<label class="btn" style="flex-direction:row">📷 ถ่าย/เลือกรูปใบรับรองแพทย์ *<input type="file" accept="image/*" id="lvp" hidden></label><img id="lvi" alt="" style="max-width:100%;border-radius:10px" hidden>';
+  if (kind === 'sick') body += '<label class="btn" style="flex-direction:row">📷 ถ่าย/เลือกรูปใบรับรองแพทย์<input type="file" accept="image/*" id="lvp" hidden></label><img id="lvi" alt="" style="max-width:100%;border-radius:10px" hidden>';
   body += '<p class="xs muted">' + (kind === 'sick' ? 'ลาป่วยไม่หักเงิน · ย้อนหลังได้ไม่เกิน 7 วัน' : kind === 'personal' ? 'หักวันละ เงินเดือน ÷ 30 (เสาร์–อาทิตย์ ×2) · ปีละไม่เกิน 3 วัน' : 'หักชั่วโมงละ เงินเดือน ÷ 30 ÷ 8 (เสาร์–อาทิตย์ ×2) · ลาช่วงเช้าไม่นับว่ามาสาย') + ' · รอผู้จัดการ + ผู้ดูแลระบบอนุมัติ</p>';
   dialog({ title: T, ok: 'ส่งคำขอลา', body: body,
     mount: function (b) { var f = b.querySelector('#lvp'); if (f) f.onchange = function () { readImg(f.files[0], 1400, .8).then(function (d) { photo = d; var im = b.querySelector('#lvi'); im.src = d; im.hidden = false; }); };
@@ -5651,7 +5686,7 @@ function leaveDlg(kind) {
       ['#lvf', '#lvt'].forEach(function (id) { var e = b.querySelector(id); if (e) e.oninput = h; }); h(); },
     onOk: function (b) { var g = function (id) { var e = b.querySelector(id); return e ? e.value : ''; }, d1 = g('#lvd'), d2 = g('#lvd2') || d1, ds = [];
       if (!d1) throw new Error('เลือกวันที่'); if (d2 < d1) throw new Error('วันที่ไม่ถูกต้อง'); for (var d = d1; d <= d2 && ds.length < 31; d = addDays(d, 1)) ds.push(d);
-      if (kind === 'sick' && !photo) throw new Error('แนบรูปใบรับรองแพทย์ก่อน');
+      if (kind === 'sick' && !photo && !confirm('ไม่แนบใบรับรองแพทย์ = หักเงินวันละ เงินเดือน ÷ 30 เหมือนลากิจ\nส่งต่อไหม?')) throw new Error('แนบรูปใบรับรองแพทย์ก่อน');
       return call('leaveBook', { kind: kind, dates: ds, from: g('#lvf'), to: g('#lvt'), reason: g('#lvr').trim(), photo: photo }, { write: true, msg: 'กำลังส่งคำขอลา…' }).then(function () { toast('ส่งคำขอลาแล้ว · รออนุมัติ'); draw(); }); } });
 }
 
