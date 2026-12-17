@@ -976,7 +976,8 @@ function makeCore(store) {
     var ex = [].concat(p.extra || []).map(String).filter(function (x) { return /^[^@]+@[^@]+$/.test(x); });
     var r = add('PeerRounds', { id: nextId('PRR', 'seq_PRR', 4), name: txt(p.name, 80) || ('ประเมินเพื่อนร่วมงาน ' + (+today().slice(0, 4) + 543)), due: due, status: 'OPEN', createdBy: u.name, created: stamp(), closedAt: '', branches: brs.join(','), extra: gtx ? '' : ex.join(','), groups: gtx });
     rows('Staff').filter(function (s) { return peerElig(s, r) && s.lineId && peerMates(s.code, r).length; }).forEach(function (s) {
-      NOTIFY.push({ to: String(s.lineId), text: '📝 ' + r.name + '\nช่วยประเมินเพื่อนร่วมงาน ' + peerMates(s.code, r).length + ' คน: ข้อดี และข้อควรปรับปรุง (อย่างน้อย 3 บรรทัด)\nคนที่ถูกประเมินจะไม่เห็นชื่อคุณ\nส่งภายใน ' + thD(due) + '\n👉 ' + liffLink('?p=work') }); });
+      NOTIFY.push({ to: String(s.lineId), text: '📝 ' + r.name + '\nทำให้เสร็จก่อนวันที่ ' + thD(due) + ' — มีผลต่อเกรดการทำงานและโบนัสสิ้นปี ต้องทำให้ครบทุกคน\nคุณต้องประเมิน ' + peerMates(s.code, r).length + ' คน: ข้อดี และข้อควรปรับปรุง (อย่างน้อย 3 บรรทัด)\nคนที่ถูกประเมินจะไม่เห็นชื่อคุณ\n👉 เริ่มเลย: ' + liffLink('?p=work') }); });
+    adminNotify('📊 เปิด' + r.name + ' แล้ว (ส่งภายใน ' + thD(due) + ')\nดูความคืบหน้า/อ่านผลประเมิน (เห็นชื่อคนเขียน · เฉพาะเจ้าของและผู้ดูแลระบบ):\n👉 ' + appLink() + '?peer=1');
     log(u, 'peerOpen', r.id + ' ' + due); return A.peerAdmin({ id: r.id }, u);
   };
   A.peerClose = function (p, u) {
