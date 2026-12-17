@@ -931,10 +931,11 @@ function makeCore(store) {
     var mon = /^\d{4}-\d{2}$/.test(String(p.month || '')) ? String(p.month) : '', until = isDate(p.until) ? String(p.until) : '', t = today();
     if (!mon || mon < t.slice(0, 7)) err('เลือกเดือน'); if (!until || until < t) err('เลือกวันสุดท้ายที่ให้ลง');
     var all = has(u, ['owner', 'admin']), n = 0;
-    if (p.clearAuto) rows('DayOffs').filter(function (x) { return x.kind === 'ระบบลงให้' && x.status === 'OK' && String(x.date).slice(0, 7) === mon && String(x.date) > t && (all || String(x.branch) === u.branch); }).forEach(function (x) { upd('DayOffs', x, { status: 'CANCEL', note: 'ล้างเพื่อเปิดให้เลือกเองใหม่ (ถึง ' + until + ')' }); n++; });
+    var clr = p.clear === 'all' ? 'all' : (p.clear === 'auto' || p.clearAuto) ? 'auto' : '', rbr = String(p.branch || ''), rst = String(p.staff || '');
+    if (clr) rows('DayOffs').filter(function (x) { return (clr === 'all' ? (OFF_LIVE.indexOf(x.status) >= 0 && !isLeave(x.kind)) : (x.kind === 'ระบบลงให้' && x.status === 'OK')) && String(x.date).slice(0, 7) === mon && String(x.date) > t && (all || String(x.branch) === u.branch) && (!rbr || String(x.branch) === rbr) && (!rst || String(x.staff) === rst); }).forEach(function (x) { upd('DayOffs', x, { status: 'CANCEL', note: (clr === 'all' ? 'รีเซ็ตวันหยุดให้ลงใหม่' : 'ล้างเพื่อเปิดให้เลือกเองใหม่') + ' (ถึง ' + until + ') โดย ' + (u.nick || u.name || u.code) }); n++; });
     var sv = mon + ' ถึง ' + until, f = find('Settings', 'key', 'offReopen'); if (f) upd('Settings', f, { value: sv }); else add('Settings', { key: 'offReopen', value: sv });
     var d0 = find('Settings', 'key', 'offReopenDone'); if (d0 && String(d0.value) === mon) upd('Settings', d0, { value: '' });
-    log(u, 'offReopen', sv + ' ล้าง ' + n); return { cleared: n, month: mon, until: until };
+    log(u, 'offReopen', sv + ' ' + (clr || '-') + (rbr ? ' ' + rbr : '') + (rst ? ' ' + rst : '') + ' ล้าง ' + n); return { cleared: n, month: mon, until: until };
   };
   PERM.offReopenSet = ['owner', 'admin']; WRITES.offReopenSet = 1;
   A.offCalendar = function (p, u) {
@@ -942,7 +943,7 @@ function makeCore(store) {
     var mon = /^\d{4}-\d{2}$/.test(String(p.month || '')) ? String(p.month) : today().slice(0, 7), all = roleIn(u, ['admin', 'owner']);
     var br = all && p.branch ? String(p.branch) : all && p.branch === '' ? '' : u.branch;
     var list = rows('DayOffs').filter(function (x) { return String(x.date).slice(0, 7) === mon && OFF_LIVE.indexOf(x.status) >= 0 && (!br || String(x.branch) === br || workBrs(x.staff).indexOf(br) >= 0); })
-      .map(function (x) { return { date: String(x.date), name: String(x.name), branch: String(x.branch), status: x.status, vac: x.kind === 'พักร้อน', me: String(x.staff) === u.code }; });
+      .map(function (x) { return { date: String(x.date), name: String(x.name), branch: String(x.branch), status: x.status, vac: x.kind === 'พักร้อน', me: String(x.staff) === u.code, staff: String(x.staff), kind: String(x.kind) }; });
     return { month: mon, branch: br, hol: holMap(br, [mon]), canAll: all, branches: all ? rows('Branches').filter(function (b) { return on(b.active); }).map(function (b) { return { code: String(b.code), name: String(b.name) }; }) : [], list: list };
   };
   function weekStart(d) { var w = new Date(d + 'T00:00:00Z').getUTCDay(); return addD(d, -((w + 6) % 7)); }

@@ -2174,10 +2174,11 @@ function makeCore(store) {
     var mon = /^\d{4}-\d{2}$/.test(String(p.month || '')) ? String(p.month) : '', until = isDate(p.until) ? String(p.until) : '', t = today();
     if (!mon || mon < t.slice(0, 7)) err('เลือกเดือน'); if (!until || until < t) err('เลือกวันสุดท้ายที่ให้ลง');
     var all = has(u, ['owner', 'admin']), n = 0;
-    if (p.clearAuto) rows('DayOffs').filter(function (x) { return x.kind === 'ระบบลงให้' && x.status === 'OK' && String(x.date).slice(0, 7) === mon && String(x.date) > t && (all || String(x.branch) === u.branch); }).forEach(function (x) { upd('DayOffs', x, { status: 'CANCEL', note: 'ล้างเพื่อเปิดให้เลือกเองใหม่ (ถึง ' + until + ')' }); n++; });
+    var clr = p.clear === 'all' ? 'all' : (p.clear === 'auto' || p.clearAuto) ? 'auto' : '', rbr = String(p.branch || ''), rst = String(p.staff || '');
+    if (clr) rows('DayOffs').filter(function (x) { return (clr === 'all' ? (OFF_LIVE.indexOf(x.status) >= 0 && !isLeave(x.kind)) : (x.kind === 'ระบบลงให้' && x.status === 'OK')) && String(x.date).slice(0, 7) === mon && String(x.date) > t && (all || String(x.branch) === u.branch) && (!rbr || String(x.branch) === rbr) && (!rst || String(x.staff) === rst); }).forEach(function (x) { upd('DayOffs', x, { status: 'CANCEL', note: (clr === 'all' ? 'รีเซ็ตวันหยุดให้ลงใหม่' : 'ล้างเพื่อเปิดให้เลือกเองใหม่') + ' (ถึง ' + until + ') โดย ' + (u.nick || u.name || u.code) }); n++; });
     var sv = mon + ' ถึง ' + until, f = find('Settings', 'key', 'offReopen'); if (f) upd('Settings', f, { value: sv }); else add('Settings', { key: 'offReopen', value: sv });
     var d0 = find('Settings', 'key', 'offReopenDone'); if (d0 && String(d0.value) === mon) upd('Settings', d0, { value: '' });
-    log(u, 'offReopen', sv + ' ล้าง ' + n); return { cleared: n, month: mon, until: until };
+    log(u, 'offReopen', sv + ' ' + (clr || '-') + (rbr ? ' ' + rbr : '') + (rst ? ' ' + rst : '') + ' ล้าง ' + n); return { cleared: n, month: mon, until: until };
   };
   PERM.offReopenSet = ['owner', 'admin']; WRITES.offReopenSet = 1;
   A.offCalendar = function (p, u) {
@@ -2185,7 +2186,7 @@ function makeCore(store) {
     var mon = /^\d{4}-\d{2}$/.test(String(p.month || '')) ? String(p.month) : today().slice(0, 7), all = roleIn(u, ['admin', 'owner']);
     var br = all && p.branch ? String(p.branch) : all && p.branch === '' ? '' : u.branch;
     var list = rows('DayOffs').filter(function (x) { return String(x.date).slice(0, 7) === mon && OFF_LIVE.indexOf(x.status) >= 0 && (!br || String(x.branch) === br || workBrs(x.staff).indexOf(br) >= 0); })
-      .map(function (x) { return { date: String(x.date), name: String(x.name), branch: String(x.branch), status: x.status, vac: x.kind === 'พักร้อน', me: String(x.staff) === u.code }; });
+      .map(function (x) { return { date: String(x.date), name: String(x.name), branch: String(x.branch), status: x.status, vac: x.kind === 'พักร้อน', me: String(x.staff) === u.code, staff: String(x.staff), kind: String(x.kind) }; });
     return { month: mon, branch: br, hol: holMap(br, [mon]), canAll: all, branches: all ? rows('Branches').filter(function (b) { return on(b.active); }).map(function (b) { return { code: String(b.code), name: String(b.name) }; }) : [], list: list };
   };
   function weekStart(d) { var w = new Date(d + 'T00:00:00Z').getUTCDay(); return addD(d, -((w + 6) % 7)); }
@@ -9543,14 +9544,14 @@ function ocMon(m, n) { var y = +m.slice(0, 4), mo = +m.slice(5, 7) - 1 + n; y +=
 SCR.offCal = function () {
   var mon = S.v.ocMon || (+today().slice(8, 10) >= 21 ? ocMon(today().slice(0, 7), 1) : today().slice(0, 7));
   return call('offCalendar', { month: mon, branch: S.v.ocBr }).then(function (c) {
-    S.v.ocMon = c.month; var by = {}; c.list.forEach(function (x) { (by[x.date] = by[x.date] || []).push(x); });
+    S.v.ocMon = c.month; S.v.ocList = c.list; S.v.ocBrs = c.canAll ? c.branches : null; var by = {}; c.list.forEach(function (x) { (by[x.date] = by[x.date] || []).push(x); });
     var y = +c.month.slice(0, 4), m = +c.month.slice(5, 7), n = new Date(Date.UTC(y, m, 0)).getUTCDate(), first = new Date(Date.UTC(y, m - 1, 1)).getUTCDay(), cells = '';
     for (var i = 0; i < first; i++) cells += '<div class="oc-d oc-x"></div>';
     for (var d = 1; d <= n; d++) { var ds = c.month + '-' + ('0' + d).slice(-2), w = (first + d - 1) % 7, ps = by[ds] || [];
       var hd = c.hol && c.hol[ds];
       cells += '<div class="oc-d' + (w === 0 || w === 6 ? ' oc-we' : '') + (ds === today() ? ' oc-today' : '') + (hd && hd.closed ? ' oc-we' : '') + '"><b>' + d + '</b>' + (hd ? '<span class="oc-p oc-v">🎌 ' + esc(hd.name) + (hd.deduct ? ' · ปิดรวม (หักวันหยุด)' : hd.closed ? ' · ปิดคลินิก' : ' · +1 วันหยุด') + '</span>' : '') + ps.map(function (x) { return '<span class="oc-p' + (x.status === 'PENDING' ? ' oc-w' : x.vac ? ' oc-v' : '') + '">' + (x.vac ? '🏖️ ' : '') + esc(x.name) + (c.branch ? '' : ' · ' + esc(x.branch)) + (x.status === 'PENDING' ? ' (รอ)' : '') + '</span>'; }).join('') + '</div>'; }
     var cnt = {}; c.list.forEach(function (x) { if (x.status !== 'PENDING') cnt[x.name] = (cnt[x.name] || 0) + 1; });
-    return '<div class="stack"><div class="row"><button class="btn" data-a="ocNav" data-n="-1">‹</button><h2 style="min-width:12rem;text-align:center">' + TH_MN[m - 1] + ' ' + (y + 543) + '</h2><button class="btn" data-a="ocNav" data-n="1">›</button><span class="sp"></span>' + (S.user.roles.some(function (r) { return r === 'owner' || r === 'admin' || r === 'manager'; }) ? '<button class="btn" data-a="holAdmin">🎌 วันหยุดนักขัตฯ</button>' : '') + (S.user.roles.some(function (r) { return r === 'owner' || r === 'admin'; }) ? '<button class="btn w" data-a="offReopen">🔓 เปิดให้ลงวันหยุดใหม่</button>' : '') +
+    return '<div class="stack"><div class="row"><button class="btn" data-a="ocNav" data-n="-1">‹</button><h2 style="min-width:12rem;text-align:center">' + TH_MN[m - 1] + ' ' + (y + 543) + '</h2><button class="btn" data-a="ocNav" data-n="1">›</button><span class="sp"></span>' + (S.user.roles.some(function (r) { return r === 'owner' || r === 'admin' || r === 'manager'; }) ? '<button class="btn" data-a="holAdmin">🎌 วันหยุดนักขัตฯ</button>' : '') + (S.user.roles.some(function (r) { return r === 'owner' || r === 'admin'; }) ? '<button class="btn w" data-a="offReopen">🔄 รีเซ็ต / เปิดให้ลงวันหยุดใหม่</button>' : '') +
       (c.canAll ? '<select id="ocbr" style="width:auto"><option value=""' + (c.branch ? '' : ' selected') + '>ทุกสาขา</option>' + c.branches.map(function (b) { return '<option value="' + esc(b.code) + '"' + (b.code === c.branch ? ' selected' : '') + '>' + esc(b.name) + '</option>'; }).join('') + '</select>' : '<span class="pill">' + esc(S.user.branchName || c.branch) + '</span>') + '</div>' +
       '<div class="card oc-wrap"><div class="oc">' + ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'].map(function (x, i) { return '<div class="oc-h' + (i === 0 || i === 6 ? ' oc-we' : '') + '">' + x + '</div>'; }).join('') + cells + '</div></div>' +
       '<div class="row xs muted"><span class="oc-p">ชื่อ = หยุด (ลงแล้ว/อนุมัติแล้ว)</span><span class="oc-p oc-w">(รอ) = รออนุมัติ</span><span class="oc-p oc-v">🏖️ = พักร้อน</span>' + (Object.keys(cnt).length ? '<span class="sp"></span><span>เดือนนี้: ' + Object.keys(cnt).sort().map(function (k) { return esc(k) + ' ' + cnt[k] + ' วัน'; }).join(' · ') + '</span>' : '') + '</div>' +
@@ -9605,12 +9606,21 @@ ACT.holAdmin = function (el, yr) {
   }).catch(fail);
 };
 ACT.offReopen = function () {
-  var t = today(), cm = t.slice(0, 7), nm = ocMon(cm, 1);
-  dialog({ title: 'เปิดให้พนักงานลงวันหยุดใหม่', ok: 'เปิดให้ลง',
-    body: '<div class="g2"><label>เดือน<select id="rom">' + [nm, cm].map(function (m) { return '<option value="' + m + '"' + (m === (S.v.ocMon === cm ? cm : nm) ? ' selected' : '') + '>' + TH_MN[+m.slice(5, 7) - 1] + '</option>'; }).join('') + '</select></label><label>ลงได้ถึงวันที่<input id="rou" type="date" min="' + t + '" value="' + addDays(t, 1) + '"></label></div>' +
-      '<label class="ck"><input type="checkbox" id="roc" checked> ล้างวันที่ "ระบบลงให้" ของเดือนนั้น (ที่ยังไม่ถึง) ให้ทุกคนเลือกเองใหม่</label>' +
-      '<p class="xs muted">ระหว่างนี้พนักงานลงเองใน LINE ได้ตามกติกาเดิม (ห้ามเสาร์–อาทิตย์ · ห้ามชนกัน · ใครลงก่อนได้ก่อน) · เลยวันที่กำหนด ใครยังไม่ครบ ระบบลงให้อัตโนมัติอีกรอบ · วันที่ลงเองหรือขออนุมัติไว้แล้วไม่ถูกล้าง</p>',
-    onOk: function (b) { return call('offReopenSet', { month: b.querySelector('#rom').value, until: b.querySelector('#rou').value, clearAuto: b.querySelector('#roc').checked }, { write: true }).then(function (r) { toast('เปิดให้ลงเดือน ' + TH_MN[+r.month.slice(5, 7) - 1] + ' ถึง ' + thDate(r.until, 1) + (r.cleared ? ' · ล้างวันที่ระบบลงให้ ' + r.cleared + ' วัน' : '')); refresh(); }); } });
+  var t = today(), cm = t.slice(0, 7), nm = ocMon(cm, 1), sm = S.v.ocMon === cm ? cm : nm;
+  var stOpts = function (mon, br) { var seen = {}, o = '<option value="">ทุกคน</option>'; (S.v.ocMon === mon ? S.v.ocList || [] : []).forEach(function (x) { if (x.date > t && !seen[x.staff] && x.staff && (!br || x.branch === br)) { seen[x.staff] = 1; o += '<option value="' + esc(x.staff) + '">' + esc(x.name) + '</option>'; } }); return o; };
+  dialog({ title: 'รีเซ็ต / เปิดให้พนักงานลงวันหยุดใหม่', ok: 'ยืนยัน',
+    body: '<div class="g2"><label>เดือน<select id="rom">' + [nm, cm].map(function (m) { return '<option value="' + m + '"' + (m === sm ? ' selected' : '') + '>' + TH_MN[+m.slice(5, 7) - 1] + '</option>'; }).join('') + '</select></label><label>ลงได้ถึงวันที่<input id="rou" type="date" min="' + t + '" value="' + addDays(t, 1) + '"></label>' +
+      (S.v.ocBrs ? '<label>สาขา<select id="rob"><option value="">ทุกสาขา</option>' + S.v.ocBrs.map(function (b) { return '<option value="' + esc(b.code) + '"' + (b.code === S.v.ocBr ? ' selected' : '') + '>' + esc(b.name) + '</option>'; }).join('') + '</select></label>' : '') +
+      '<label>พนักงาน<select id="ros">' + stOpts(sm, S.v.ocBr || '') + '</select></label></div>' +
+      '<div class="stack" style="gap:.3rem;margin:.5rem 0"><b>ล้างวันหยุดที่ลงไว้แล้ว (เฉพาะวันที่ยังไม่ถึง)</b>' +
+      '<label class="ck"><input type="radio" name="roc" value="auto" checked> ล้างเฉพาะวันที่ "ระบบลงให้"</label>' +
+      '<label class="ck"><input type="radio" name="roc" value="all"> <b style="color:var(--bad,#c62828)">รีเซ็ตทั้งหมด</b> ล้างทุกวันที่ลงไว้ ทั้งลงเอง รออนุมัติ และระบบลงให้ ให้ลงใหม่หมด</label>' +
+      '<label class="ck"><input type="radio" name="roc" value=""> ไม่ล้าง แค่เปิดให้ลงเพิ่ม</label></div>' +
+      '<p class="xs muted" id="ron">วันลา/ลาป่วย/พักร้อนไม่ถูกล้าง · ระหว่างนี้พนักงานลงเองใน LINE ได้ตามกติกาเดิม (ห้ามเสาร์–อาทิตย์ · ห้ามชนกัน · ใครลงก่อนได้ก่อน) · เลยวันที่กำหนด ใครยังไม่ครบ ระบบลงให้อัตโนมัติอีกรอบ</p>',
+    mount: function (b) { var upd = function () { b.querySelector('#ros').innerHTML = stOpts(b.querySelector('#rom').value, (b.querySelector('#rob') || {}).value || ''); }; b.querySelector('#rom').onchange = upd; if (b.querySelector('#rob')) b.querySelector('#rob').onchange = upd; },
+    onOk: function (b) { var clr = (b.querySelector('input[name=roc]:checked') || {}).value || '', ob = b.querySelector('[data-x=ok]');
+      if (clr === 'all' && !b._sure) { b._sure = 1; toast('กดยืนยันอีกครั้งเพื่อรีเซ็ตวันหยุดทั้งหมด'); if (ob) ob.textContent = 'ยืนยันรีเซ็ตทั้งหมด'; return false; }
+      return call('offReopenSet', { month: b.querySelector('#rom').value, until: b.querySelector('#rou').value, clear: clr, branch: (b.querySelector('#rob') || {}).value || '', staff: b.querySelector('#ros').value }, { write: true }).then(function (r) { toast('เปิดให้ลงเดือน ' + TH_MN[+r.month.slice(5, 7) - 1] + ' ถึง ' + thDate(r.until, 1) + (r.cleared ? ' · ล้าง ' + r.cleared + ' วัน' : '')); refresh(); }); } });
 };
 SCR.offCal.after = function () { var s = $('#ocbr'); if (s) s.onchange = function () { S.v.ocBr = s.value; refresh(); }; };
 ACT.ocNav = function (el) { S.v.ocMon = ocMon(S.v.ocMon, +el.dataset.n); refresh(); };
