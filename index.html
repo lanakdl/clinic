@@ -9869,7 +9869,7 @@ function peerSetup(prev) {
   }).catch(fail);
 }
 ACT.holAdmin = function (el, yr) {
-  var y = yr || (S.v.ocMon || today()).slice(0, 4);
+  var y = (typeof yr === 'string' || typeof yr === 'number') && /^\d{4}$/.test(String(yr)) ? String(yr) : (S.v.ocMon || today()).slice(0, 4);
   call('holAdmin', { year: y }).then(function (r) {
     var canEdit = S.user.roles.some(function (x) { return x === 'owner' || x === 'admin'; }), brName = {}; r.branches.forEach(function (b) { brName[b.code] = b.name; });
     var have = {}; r.list.forEach(function (h) { have[h.date] = 1; });
