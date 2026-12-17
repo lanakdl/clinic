@@ -767,7 +767,10 @@ function makeCore(store) {
   function staffRoles(code) { var s = find('Staff', 'code', code); return s ? rolesOf(s) : []; }
   function offWhy(code, d, extra) {   // เหตุผลที่ลงเองไม่ได้ (ว่าง = ลงเองได้)
     var t = today(), w = offWin(), day = +t.slice(8, 10), why = [], ro = offReopen();
+    var oq = d.slice(0, 7) === monNext(t) ? offQFor(code, d.slice(0, 7)) : null;
     if (ro && ro.active && d.slice(0, 7) === ro.month && d > t) { /* ช่วงเปิดลงใหม่ */ }
+    else if (oq && oq.waiting) why.push('ยังไม่ถึงคิวของคุณ (อันดับ ' + oq.rank + '/' + oq.total + ' ของ' + oq.group + ' · ตอนนี้คิวของ ' + oq.now + ') — ถึงคิวแล้วจะแจ้งใน LINE');
+    else if (oq && !oq.done && day >= w.a) { /* คิวกลุ่มนี้ยังเดินอยู่ ลงได้แม้เลยวันที่ปิดปกติ */ }
     else if (day < w.a || day > w.b) why.push('ลงเองได้เฉพาะวันที่ ' + w.a + '–' + w.b + ' ของเดือน');
     else if (d.slice(0, 7) !== monNext(t)) why.push('ช่วงนี้ลงเองได้เฉพาะวันหยุดของเดือนหน้า');
     if (wkEnd(d) && !wkFree(code)) why.push('เสาร์–อาทิตย์ ต้องขออนุมัติ (ถ้าอนุมัติ หักเงินเดือน 2 วัน)');
@@ -800,7 +803,7 @@ function makeCore(store) {
     function offOn(br, ds) { return rows('DayOffs').filter(function (x) { return x.date === ds && String(x.branch) === br && OFF_LIVE.indexOf(x.status) >= 0; }).length; }
     // แจกทีละ 1 วันต่อคนวนไปเรื่อยๆ (คนที่มีน้อยได้ก่อน) จะได้ไม่มีใครเหมาวันดีๆ ไปหมด
     if (String(setting('offAutoMode', 'notify')) !== 'auto') {   // ค่าเริ่มต้น: ไม่ลงให้เอง → แจ้ง LINE ผู้จัดการสาขาว่าใครยังลงไม่ครบ ให้ไปตามเอง
-      var short = staff.map(function (s) { return { s: s, n: mine(s.code).length, q: offQuotaFor(s.code, mon) }; }).filter(function (o) { return o.n < o.q; }), byBr = {};
+      var short = staff.filter(function (s) { var oq = offQFor(s.code, mon); return !(oq && !oq.done); }).map(function (s) { return { s: s, n: mine(s.code).length, q: offQuotaFor(s.code, mon) }; }).filter(function (o) { return o.n < o.q; }), byBr = {};
       short.forEach(function (o) { var b0 = String(o.s.branch); (byBr[b0] = byBr[b0] || []).push(o); });
       Object.keys(byBr).forEach(function (b0) {
         var bn = (find('Branches', 'code', b0) || {}).name || b0, msg = '🗓 วันหยุดเดือน ' + TH_MON[m - 1] + ' ยังลงไม่ครบ (' + bn + ')\n' + byBr[b0].map(function (o) { return '• ' + (o.s.nick || o.s.name) + ' ลงแล้ว ' + o.n + '/' + o.q + ' วัน'; }).join('\n') + '\nเลยกำหนดวันที่ ' + w.b + ' แล้ว ระบบไม่ลงให้ — รบกวนผู้จัดการตามให้น้องลง (หรือกด "รีเซ็ต / เปิดให้ลงวันหยุดใหม่" ในหน้าปฏิทินวันหยุด)';
@@ -826,6 +829,58 @@ function makeCore(store) {
     if (added.length) log({ code: 'SYSTEM', name: 'ระบบ' }, 'offAutoFill', mon + ' ' + added.length + ' วัน');
     return { month: mon, added: added };
   }
+  /* ---------- คิวเลือกวันหยุดตามผลงาน: เริ่มวันที่ 21 (09:00) แยกสาขา + กลุ่ม · คนละ 24 ชม. · เลือกครบหรือหมดเวลา = ส่งต่อคนถัดไป ----------
+   * เซล (เซล + ผู้จัดการ) เรียงตามยอดขายเดือนก่อน · OR (พยาบาล ผู้ช่วย ทรีตเม้นท์) เรียงตามค่ามือเดือนก่อน · ตำแหน่งอื่นลงได้เลยไม่ต้องรอคิว */
+  var OFFQ_GROUPS = { sales: { th: 'เซล', by: 'ยอดขาย', roles: ['sales', 'manager'] }, or: { th: 'OR', by: 'ค่ามือ', roles: ['nurse', 'assistant', 'therapist'] } };
+  function offQGroup(s) { if (String(setting('offQueue', 'on')) === 'off') return ''; var rs = rolesOf(s); if (!rs.length || rs.indexOf('owner') >= 0 || rs.indexOf('admin') >= 0 || rs.indexOf('doctor') >= 0 || on(s.partTime)) return '';
+    for (var g in OFFQ_GROUPS) if (OFFQ_GROUPS[g].roles.some(function (r) { return rs.indexOf(r) >= 0; })) return g; return ''; }
+  function offQState() { var r = find('Settings', 'key', 'offQueueState'), o = null; try { o = JSON.parse(String(r && r.value || 'null')); } catch (e) {} return o; }
+  function offQSave(o) { var r = find('Settings', 'key', 'offQueueState'), v = JSON.stringify(o); if (r) upd('Settings', r, { value: v }); else add('Settings', { key: 'offQueueState', value: v }); }
+  function offQNowMs() { return store.now().getTime(); }
+  function offQUntil(ms) { var d = new Date(ms + 7 * 3600e3); return d.getUTCDate() + '/' + (d.getUTCMonth() + 1) + ' ' + ('0' + d.getUTCHours()).slice(-2) + ':' + ('0' + d.getUTCMinutes()).slice(-2); }
+  function offQBuild(mon) {   // จัดอันดับจากผลงานเดือนก่อน (เดือนที่จบไปแล้วล่าสุด)
+    var t = today(), pe = addDays(t.slice(0, 7) + '-01', -1), ps = pe.slice(0, 7) + '-01', e = earnings(ps, pe, null), groups = {};
+    var skip = String(setting('dayOffSkip', '')).split(/[\s,]+/);
+    rows('Staff').filter(function (s) { return on(s.active) && skip.indexOf(String(s.code)) < 0; }).forEach(function (s) {
+      var g = offQGroup(s); if (!g) return; var k = offBr(s.code) + '|' + g, pp = e.people[String(s.code)] || {};
+      (groups[k] = groups[k] || []).push({ code: String(s.code), score: r2(g === 'sales' ? num(pp.sales) : num(pp.fee)) }); });
+    var out = { mon: mon, basis: ps.slice(0, 7), groups: {} };
+    Object.keys(groups).forEach(function (k) { var a = groups[k].sort(function (x, y) { return y.score - x.score; }); out.groups[k] = { order: a.map(function (x) { return x.code; }), score: a.map(function (x) { return x.score; }), i: -1, start: 0, done: false }; });
+    return out;
+  }
+  function offQNotify(k, q, st) { var c = q.order[q.i], s = find('Staff', 'code', c), g = OFFQ_GROUPS[k.split('|')[1]]; if (!s || !s.lineId) return;
+    NOTIFY.push({ to: String(s.lineId), text: '🗓 ถึงคิวคุณเลือกวันหยุดเดือน ' + TH_MON[+st.mon.slice(5, 7) - 1] + ' แล้ว\nคุณอันดับ ' + (q.i + 1) + '/' + q.order.length + ' ของกลุ่ม' + g.th + ' (เรียงจาก' + g.by + 'เดือนก่อน)\nมีเวลา 24 ชม. ถึง ' + offQUntil(q.start + 864e5) + ' — เลือกครบก่อนก็ส่งต่อคนถัดไปทันที\n👉 ' + liffLink('?p=off') }); }
+  // เดินคิว: เรียกทุกไม่กี่นาที (cron) และทุกครั้งที่เปิด/ลงวันหยุด
+  function offQueueTick() {
+    if (String(setting('offQueue', 'on')) === 'off') return { ok: true };
+    var t = today(), w = offWin(), day = +t.slice(8, 10), now = offQNowMs(), hr = new Date(now + 7 * 3600e3).getUTCHours(), mon = monNext(t), st = offQState(), changed = false;
+    if (!st || st.mon !== mon) { if (day < w.a || (day === w.a && hr < 9)) return { ok: true }; if (st && st.mon > mon) return { ok: true }; st = offQBuild(mon); changed = true; }
+    Object.keys(st.groups).forEach(function (k) { var q = st.groups[k]; if (q.done) return;
+      for (var guard = 0; guard < 200; guard++) {
+        if (q.i >= 0) { var c = q.order[q.i], full = offsOf(c, mon).length >= offQuotaFor(c, mon); if (!full && now - q.start < 864e5) break; }
+        q.i++; changed = true; if (q.i >= q.order.length) { q.done = true; q.doneAt = now; offQShort(k, mon); break; }
+        q.start = now; offQNotify(k, q, st);
+      } });
+    if (changed) offQSave(st); return { ok: true, st: st };
+  }
+  function offQShort(k, mon) {   // คิวกลุ่มนี้จบ → ถ้าเลยช่วงลงปกติแล้ว แจ้งผู้จัดการว่าใครยังไม่ครบ
+    var t = today(), w = offWin(); if (+t.slice(8, 10) <= w.b) return;
+    var br = k.split('|')[0], g = OFFQ_GROUPS[k.split('|')[1]], st = offQState() || {}, q = (st.groups || {})[k] || { order: [] };
+    var short = rows('Staff').filter(function (s) { return on(s.active) && offBr(s.code) === br && offQGroup(s) === k.split('|')[1]; }).map(function (s) { return { s: s, n: offsOf(s.code, mon).length, q: offQuotaFor(s.code, mon) }; }).filter(function (o) { return o.n < o.q; });
+    if (!short.length) return; var bn = (find('Branches', 'code', br) || {}).name || br;
+    var msg = '🗓 คิวเลือกวันหยุด' + g.th + ' (' + bn + ') จบแล้ว ยังลงไม่ครบ:\n' + short.map(function (o) { return '• ' + (o.s.nick || o.s.name) + ' ' + o.n + '/' + o.q + ' วัน'; }).join('\n') + '\nรบกวนผู้จัดการตามให้ลง';
+    var to = rows('Staff').filter(function (s) { return on(s.active) && s.lineId && String(s.branch) === br && rolesOf(s).indexOf('manager') >= 0; });
+    if (to.length) to.forEach(function (s) { NOTIFY.push({ to: String(s.lineId), text: msg }); }); else adminNotify(msg);
+  }
+  // สถานะคิวของพนักงานคนหนึ่ง (null = ไม่อยู่ในคิว)
+  function offQFor(code, mon) { var s = find('Staff', 'code', code), g = s ? offQGroup(s) : ''; if (!g) return null; var st = offQState(); if (!st || st.mon !== mon) return null;
+    var k = offBr(code) + '|' + g, q = st.groups[k]; if (!q) return null; var pos = q.order.indexOf(String(code)); if (pos < 0) return null;
+    var cur = q.done ? null : find('Staff', 'code', q.order[q.i]);
+    return { group: OFFQ_GROUPS[g].th, by: OFFQ_GROUPS[g].by, rank: pos + 1, total: q.order.length, turn: !q.done && q.i === pos, waiting: !q.done && pos > q.i, passed: q.done || pos < q.i, done: !!q.done, until: !q.done && q.i === pos ? offQUntil(q.start + 864e5) : '', now: cur ? String(cur.nick || cur.name) : '', basis: st.basis }; }
+  A.offQueueView = function (p, u) { offQueueTick(); var st = offQState(); if (!st) return { st: null };
+    var g = {}; Object.keys(st.groups).forEach(function (k) { var q = st.groups[k]; g[k] = { done: q.done, i: q.i, until: q.done ? '' : offQUntil(q.start + 864e5), list: q.order.map(function (c, i) { var s = find('Staff', 'code', c) || {}; return { name: String(s.nick || s.name || c), score: q.score[i], picked: offsOf(c, st.mon).length }; }) }; });
+    return { mon: st.mon, basis: st.basis, groups: g }; };
+  PERM.offQueueView = ['owner', 'admin', 'manager'];
   function offAutoMaybe() { try { store.lock(function () { holTrim(); }); } catch (e) {} var t = today(), w = offWin();
     var ro = offReopen(); if (ro && !ro.active && ro.month >= t.slice(0, 7)) { var rf = find('Settings', 'key', 'offReopenDone'); if (!rf || String(rf.value) !== ro.month) { try { store.lock(function () { offAutoFill(true, ro.month); var r2 = find('Settings', 'key', 'offReopenDone'); if (r2) upd('Settings', r2, { value: ro.month }); else add('Settings', { key: 'offReopenDone', value: ro.month }); }); } catch (e) {} } } if (+t.slice(8, 10) <= w.b) return; var f = find('Settings', 'key', 'offAutoDone'); if (f && String(f.value) === monNext(t)) return; try { store.lock(function () { offAutoFill(false); }); } catch (e) {} }
 
@@ -857,7 +912,7 @@ function makeCore(store) {
   };
   PERM.vacBook = ALL; WRITES.vacBook = 1;
   A.offInfo = function (p, u) {
-    offAutoMaybe();
+    offAutoMaybe(); try { store.lock(function () { offQueueTick(); }); } catch (e) {}
     var t = today(), w = offWin(), day = +t.slice(8, 10), nm = monNext(t), mine = rows('DayOffs').filter(function (x) { return String(x.staff) === u.code && String(x.date) >= t.slice(0, 7) + '-01'; }).map(offOut).sort(function (a, b) { return a.date < b.date ? -1 : 1; });
     var used = {}, ubr = offBr(u.code) || u.branch; mine.forEach(function (x) { if (OFF_LIVE.indexOf(x.status) >= 0 && !isLeave(x.kind) && !holClosed(ubr, x.date)) { var m = x.date.slice(0, 7); used[m] = (used[m] || 0) + 1; } });
     var br = offBr(u.code) || u.branch, taken = {};
@@ -865,9 +920,11 @@ function makeCore(store) {
     try { vacEnsure(); } catch (e) {}
     var cm = t.slice(0, 7), mons = [cm, nm, monNext(nm + '-01')], qBy = {}; mons.forEach(function (mo) { qBy[mo] = offQuotaFor(u.code, mo); });
     var ro = offReopen(); if (ro && ro.active) { nm = ro.month; if (mons.indexOf(nm) < 0) mons.push(nm); qBy[nm] = offQuotaFor(u.code, nm); }
-    return { today: t, window: w, reopen: ro && ro.active ? ro : null, open: (day >= w.a && day <= w.b) || !!(ro && ro.active), nextMonth: nm, quota: offQuotaFor(u.code, nm), quotaBy: qBy, base: offQuota(br), hol: holMap(br, mons), used: used, mine: mine, taken: taken, leave: leaveInfo(u.code), vac: vacInfo(u.code, t.slice(0, 4)), vacNext: +t.slice(5, 7) >= 11 ? vacInfo(u.code, +t.slice(0, 4) + 1) : null };
+    var oq = offQFor(u.code, monNext(t));
+    return { queue: oq, today: t, window: w, reopen: ro && ro.active ? ro : null, open: (day >= w.a && day <= w.b && !(oq && oq.waiting)) || !!(ro && ro.active) || !!(oq && !oq.done && !oq.waiting && day >= w.a), nextMonth: nm, quota: offQuotaFor(u.code, nm), quotaBy: qBy, base: offQuota(br), hol: holMap(br, mons), used: used, mine: mine, taken: taken, leave: leaveInfo(u.code), vac: vacInfo(u.code, t.slice(0, 4)), vacNext: +t.slice(5, 7) >= 11 ? vacInfo(u.code, +t.slice(0, 4) + 1) : null };
   };
   A.offBook = function (p, u) {
+    try { offQueueTick(); } catch (e) {}
     var ds = (p.dates || [p.date]).map(String).filter(isDate).filter(function (d, i, a) { return a.indexOf(d) === i; }).sort(); if (!ds.length) err('เลือกวันหยุด');
     var t = today(); ds.forEach(function (d) { if (d <= t) err('ลงวันหยุดย้อนหลัง/วันนี้ไม่ได้ — แจ้งผู้จัดการ'); if (rows('DayOffs').some(function (x) { return String(x.staff) === u.code && x.date === d && OFF_LIVE.indexOf(x.status) >= 0; })) err(thD(d) + ' ลงไว้แล้ว'); var hx = holList(offBr(u.code) || u.branch).filter(function (h) { return String(h.date) === d && /เลือก/.test(String(h.mode)); })[0]; if (hx) err(thD(d) + ' เป็นวันนักขัตฯ (' + (hx.name || 'วันหยุด') + ') — ได้วันหยุดเพิ่ม 1 วันแล้ว แต่ให้เลือกวันอื่นในเดือนนี้'); var hc = holClosed(offBr(u.code) || u.branch, d); if (hc) err(thD(d) + ' คลินิกปิด (' + (hc.name || 'วันหยุดนักขัตฯ') + ') หยุดอยู่แล้ว ไม่ต้องลง'); });
     var cnt = {}, plan = ds.map(function (d) { var m = d.slice(0, 7), why = offWhy(u.code, d, cnt[m] || 0); cnt[m] = (cnt[m] || 0) + 1; return { date: d, why: why }; });
@@ -4171,7 +4228,7 @@ function makeCore(store) {
   };
   PERM.countPreview = ['manager'];
 
-  return { saleDigestMsgs: saleDigestMsgs, saleSince: saleSince, takeNotify: takeNotify, saleDailyMsgs: saleDailyMsgs, api: api, login: login, branches: branchesPublic, schema: SCHEMA, version: CORE_VERSION, parseIdCard: parseIdCard, idValid: idValid, _A: A, lineLogin: lineLogin, lineBind: lineBind, receiptPreview: function (rc) { return receiptHtml(receiptData(rc)); }, beamHook: beamHook, chatHook: chatHook, ttLink: ttLink, adsExport: adsExport, countRemind: countRemind, offAutoFill: offAutoFill, pendingDigest: pendingDigest };
+  return { saleDigestMsgs: saleDigestMsgs, saleSince: saleSince, takeNotify: takeNotify, saleDailyMsgs: saleDailyMsgs, api: api, login: login, branches: branchesPublic, schema: SCHEMA, version: CORE_VERSION, parseIdCard: parseIdCard, idValid: idValid, _A: A, lineLogin: lineLogin, lineBind: lineBind, receiptPreview: function (rc) { return receiptHtml(receiptData(rc)); }, beamHook: beamHook, chatHook: chatHook, ttLink: ttLink, offQueueTick: offQueueTick, adsExport: adsExport, countRemind: countRemind, offAutoFill: offAutoFill, pendingDigest: pendingDigest };
 }
 
 /* ---------- อ่านบัตรประชาชน (ข้อความจาก OCR) ---------- */
@@ -5411,7 +5468,8 @@ function offTab() {
       '<div class="chips"><button data-om2="off" class="' + (vm ? '' : 'on') + '">เลือกเป็นวันหยุดปกติ</button><button data-om2="vac" class="' + (vm ? 'on' : '') + '">เลือกเป็นพักร้อน</button></div>' +
       (vm ? '<div class="xs muted">พักร้อนต้องรอ <b>ผู้จัดการ + ผู้ดูแลระบบ</b> อนุมัติทุกครั้ง · ไม่นับใน ' + o.quota + ' วันหยุด/เดือน</div>' : '') + '</div>';
     var lv = o.leave || {}, leaveCard = '<div class="card stack" style="gap:.5rem"><b>📝 ลา</b><div class="chips"><button data-lv="personal">ลากิจ (ไม่รับค่าจ้าง) · เหลือ ' + (lv.personalLeft != null ? lv.personalLeft : '-') + '/' + (lv.personalMax || 3) + ' วัน</button><button data-lv="hourly">ลากิจรายชั่วโมง</button><button data-lv="sick">ลาป่วย (แนบใบรับรองแพทย์)</button></div><div class="xs muted">ทุกการลาต้องรอ ผู้จัดการ + ผู้ดูแลระบบ อนุมัติ · ไม่นับใน ' + o.base + ' วันหยุด/เดือน · ลากิจหักเงินเดือน (วันละ เงินเดือน÷30 · ชั่วโมงละ เงินเดือน÷30÷8) · ลาป่วยไม่หักเงิน</div></div>';
-    return head + vacCard + leaveCard +
+    var qn = o.queue ? '<div class="note small' + (o.queue.waiting ? ' w' : '') + '">🏆 คิวเลือกวันหยุด' + esc(o.queue.group) + ': คุณอันดับ <b>' + o.queue.rank + '/' + o.queue.total + '</b> (จาก' + esc(o.queue.by) + 'เดือนก่อน) · ' + (o.queue.turn ? '<b>ถึงคิวคุณแล้ว</b> เลือกได้ถึง ' + esc(o.queue.until) : o.queue.waiting ? 'ตอนนี้คิวของ ' + esc(o.queue.now) + ' — ถึงคิวแล้วจะแจ้งใน LINE' : o.queue.done ? 'คิวจบแล้ว' : 'ผ่านคิวแล้ว เลือกจากวันที่เหลือได้') + '</div>' : '';
+    return head + qn + vacCard + leaveCard +
       '<div class="note small' + (o.open ? '' : ' w') + '"' + (vm ? ' hidden' : '') + '>' + (o.open ? '✅ เปิดให้ลงวันหยุดเดือน <b>' + monTh(o.nextMonth) + '</b>' + (o.reopen ? ' ใหม่' : '') + ' ได้ถึง' + (o.reopen ? ' <b>' + thDate(o.reopen.until, 1) + '</b>' : 'วันที่ ' + o.window.b) + (o.reopen ? ' · เลยกำหนด ใครยังไม่ครบ ระบบลงให้' : '') + ' · คนละ ' +  o.quota + ' วัน · ห้ามเสาร์–อาทิตย์ · ห้ามหยุดตรงกับคนอื่นในสาขา (ใครลงก่อนได้ก่อน)' :
         'ลงวันหยุดเองได้วันที่ <b>' + o.window.a + '–' + o.window.b + '</b> ของทุกเดือน (ลงของเดือนหน้า) · คนละ ' + o.quota + ' วัน · ห้ามเสาร์–อาทิตย์ · ห้ามหยุดตรงกับคนอื่น — ตอนนี้ต้อง <b>ส่งคำขอ</b> ให้ผู้จัดการและผู้ดูแลระบบอนุมัติ') + '</div>' +
       '<div class="card stack"><div class="row"><button class="btn sm" data-om="-1">‹</button><b class="sp" style="text-align:center">' + monTh(mon) + '</b><button class="btn sm" data-om="1">›</button></div>' +
