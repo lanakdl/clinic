@@ -444,7 +444,7 @@ var SCHEMA = {
   ChatPages:  [['page','เพจ ID'],['ch','ช่องทาง'],['fbPage','เพจ FB ที่ผูก (IG)'],['name','ชื่อเพจ'],['brand','แบรนด์'],['branch','สาขา (ว่าง=เลือกตอนลงนัด)'],['active','ใช้งาน','b']],
   Leads:      [['id','เลขลีด'],['date','วันที่'],['branch','สาขา'],['fbName','ชื่อ facebook'],['gender','เพศ'],['phone','เบอร์โทร'],['channel','channel'],['ad','ทักมาจากแอด'],['interest','บริการที่สนใจ'],
                ['value','Value คาดการณ์','n'],['prefer','สะดวกวันไหน'],['admin','แอดมิน'],['status','สถานะ'],['hn','HN'],['vn','VN แรก'],['actual','Value จริง','n'],['created','สร้างเมื่อ','t'],['apptId','นัด'],
-               ['closed','ยอดที่แอดมินปิดได้','n'],['closedNote','ปิดโปร/รายการ'],['credited','นับให้แอดมินแล้ว','n'],['page','เพจที่ทักมา (CNX/PTY/JB)'],['depAt','มัดจำเมื่อ','t'],['depAmt','ยอดมัดจำ','n'],['depRc','ใบเสร็จมัดจำ']],
+               ['closed','ยอดที่แอดมินปิดได้','n'],['closedNote','ปิดโปร/รายการ'],['credited','นับให้แอดมินแล้ว','n'],['page','เพจที่ทักมา (CNX/PTY/JB)'],['depAt','มัดจำเมื่อ','t'],['depAmt','ยอดมัดจำ','n'],['depRc','ใบเสร็จมัดจำ'],['depIn','มัดจำนับรวมยอดแอดมินแล้ว']],
   Ads:        [['name','ชื่อแอด/โปร'],['channel','channel'],['active','ใช้งาน','b']],
   Appointments:[['id','เลขนัด'],['branch','สาขา'],['date','วันที่'],['start','เริ่ม'],['end','จบ'],['room','ห้อง'],['cRoom','ห้องตรวจ (ปรึกษา)'],['cStart','ปรึกษาเริ่ม'],['cEnd','ปรึกษาจบ'],
                ['hn','HN'],['name','ชื่อ'],['phone','โทร'],['item','รายการ'],['itemName','ชื่อรายการ'],['courseId','ใช้คอร์ส'],['note','หมายเหตุ'],['status','สถานะ'],['vn','VN'],['leadId','ลีด'],['by','ผู้ลงนัด'],['created','เวลาลงนัด','t'],['ipdRoom','ห้องพักฟื้น'],['ipdEnd','พักฟื้นถึง'],['noConsult','ไม่ต้องตรวจก่อน']],
@@ -2221,7 +2221,7 @@ function makeCore(store) {
     var op = find('OPD', 'vn', v.vn);
     var ptw = find('Patients', 'hn', v.hn);
     var dl = adminDeal(v);
-    return { deal: dl ? { admin: dl.admin, closed: num(dl.closed), left: r2(num(dl.closed) - num(dl.credited)), note: dl.closedNote || dl.interest || '' } : null, email: ptw ? String(ptw.email || '') : '', wallet: num(ptw && ptw.wallet), visit: clean(v), orders: os, subtotal: sum(un, function (o) { return o.total; }), lineDisc: sum(un, function (o) { return o.disc; }),
+    return { deal: dl ? { admin: dl.admin, closed: num(dl.closed), left: dealLeft(dl), dep: on(dl.depIn) ? 0 : num(dl.depAmt), note: dl.closedNote || dl.interest || '' } : null, email: ptw ? String(ptw.email || '') : '', wallet: num(ptw && ptw.wallet), visit: clean(v), orders: os, subtotal: sum(un, function (o) { return o.total; }), lineDisc: sum(un, function (o) { return o.disc; }),
       pending: os.some(function (o) { return o.status === 'PENDING'; }), followDays: op ? num(op.followDays) : 0 };
   };
 
@@ -2264,9 +2264,11 @@ function makeCore(store) {
   }
 
   // ดีลที่แอดมินเพจปิดไว้: ยอดส่วนนี้เป็นของแอดมิน เซลได้เฉพาะส่วนที่ขายเกิน
+  // มัดจำที่แอดมินรับไว้ (ได้ค่าคอมตอนรับแล้ว) = นับเป็นส่วนหนึ่งของยอดที่แอดมินปิด ไม่ให้ได้ซ้ำตอนมาจ่าย
+  function dealLeft(l) { return Math.max(0, r2(num(l.closed) - num(l.credited) - (on(l.depIn) ? 0 : num(l.depAmt)))); }
   function adminDeal(v) {
     var pt = find('Patients', 'hn', v.hn), from = addDays(today(), -num(setting('adminDealDays', 60)));
-    var open = function (l) { return l && num(l.closed) > num(l.credited) && l.admin && String(l.date) >= from; };
+    var open = function (l) { return l && dealLeft(l) > 0 && l.admin && String(l.date) >= from; };
     var l = v.leadId ? find('Leads', 'id', v.leadId) : null; if (open(l)) return l;
     return rows('Leads').filter(function (x) { return open(x) && (x.hn === v.hn || (pt && pt.phone && String(x.phone) === String(pt.phone))); }).slice(-1)[0] || null;
   }
@@ -2351,10 +2353,10 @@ function makeCore(store) {
     var deal = dl0;
     if (man) { var mb = sum(os, function (o) { return num(o.cashNet); }), mg2 = Math.min(man.amount, mb), ac3 = 0, cd2 = os.filter(function (o) { return num(o.cashNet) > 0; });
       if (mg2 > 0) { cd2.forEach(function (o, i) { var g = i === cd2.length - 1 ? r2(mg2 - ac3) : r2(mg2 * num(o.cashNet) / mb); ac3 = r2(ac3 + g); upd('Orders', o, { adminShare: g, adminBy: man.admin }); }); log(u, 'adminShareManual', v.vn + ' ' + man.admin + ' ' + mg2); } }
-    if (deal) { var left0 = r2(num(deal.closed) - num(deal.credited)), base0 = sum(os, function (o) { return num(o.cashNet); }), give = Math.min(left0, base0), acc2 = 0;
+    if (deal) { var left0 = dealLeft(deal), base0 = sum(os, function (o) { return num(o.cashNet); }), give = Math.min(left0, base0), acc2 = 0;
       if (give > 0) { var cand = os.filter(function (o) { return num(o.cashNet) > 0; });
         cand.forEach(function (o, i) { var g = i === cand.length - 1 ? r2(give - acc2) : r2(give * num(o.cashNet) / base0); acc2 = r2(acc2 + g); upd('Orders', o, { adminShare: g, adminBy: deal.admin }); });
-        upd('Leads', deal, { credited: r2(num(deal.credited) + give), hn: v.hn }); } }
+        upd('Leads', deal, { credited: r2(num(deal.credited) + give + (on(deal.depIn) ? 0 : num(deal.depAmt))), depIn: true, hn: v.hn }); } }
     if (wal > 0) walletMove(pt0, -wal, 'ใช้จ่าย', rc, u);
     if (sal > 0) { var each = Math.floor(sal / salN * 100) / 100, accL = 0, m0 = addDays(today().slice(0, 8) + '28', 7).slice(0, 7);
       for (var k = 0; k < salN; k++) { var amtL = k === salN - 1 ? r2(sal - accL) : each; accL = r2(accL + amtL); var mk = new Date(Date.UTC(+m0.slice(0, 4), +m0.slice(5, 7) - 1 + k, 1)).toISOString().slice(0, 7);
@@ -2761,7 +2763,7 @@ function makeCore(store) {
       var sc = A.saleCommit({ hn: pt.hn, items: [{ topup: num(dp.amount), deposit: true, note: txt(p.closedNote || p.interest, 80) || 'จากแชท', surg: /ผ่าตัด|เสริม|จมูก|ตา|หน้าอก/.test(String(p.closedNote || p.interest || '')) }], sellers: [{ name: txt(p.admin, 60), pct: 100 }] }, ub);
       var dv = find('Visits', 'vn', sc.vn); upd('Visits', dv, { leadId: '' });
       var pr = A.pay({ vn: sc.vn, lines: [{ method: txt(dp.method), amount: num(dp.amount), ref: txt(dp.ref, 60) }] }, ub);
-      depo = { receipt: pr.receipt, amount: num(dp.amount) }; upd('Leads', l, { depAt: stamp(), depAmt: num(dp.amount), depRc: pr.receipt });
+      depo = { receipt: pr.receipt, amount: num(dp.amount) }; upd('Leads', l, { depAt: stamp(), depAmt: num(dp.amount), depRc: pr.receipt, depIn: true, credited: r2(num(l.credited) + num(dp.amount)) });
     }
     if (ap) {
       if (!pt) { var np = A.registerPatient({ name: txt(p.fbName, 80), phone: phone, gender: p.gender, noEmail: true, pre: true, note: 'ลงทะเบียนจากลีด #' + l.id }, ub); pt = find('Patients', 'hn', np.hn); upd('Patients', pt, { channel: txt(p.channel, 30), ad: txt(p.ad, 120) }); upd('Leads', l, { hn: pt.hn }); }
@@ -3463,6 +3465,13 @@ function makeCore(store) {
       var to = rows('Staff').filter(function (s) { return on(s.active) && s.lineId && String(s.branch) === b && rolesOf(s).indexOf('manager') >= 0; });
       if (to.length) to.forEach(function (s) { NOTIFY.push({ to: String(s.lineId), text: msg }); }); else adminNotify(msg); });
     return { ok: true, staff: Object.keys(by).length };
+  }
+  // แก้ข้อมูลครั้งเดียว (เจ้าของสั่ง) — ทำผ่าน cron แล้วจำไว้ไม่ทำซ้ำ
+  function dataFixes() {
+    var done = find('Settings', 'key', 'fix_tube1'); if (done) return { ok: true };
+    var n = 0; ['PD07', 'PD10', 'PD09', 'PD08'].forEach(function (c) { var it = find('Items', 'code', c); if (it && /\((2|3) หลอด\)/.test(String(it.name))) { upd('Items', it, { name: String(it.name).replace(/\((2|3) หลอด\)/, '(1 หลอด)') }); n++; } });
+    add('Settings', { key: 'fix_tube1', value: stamp() + ' เปลี่ยนชื่อยา AS/OO/AFE/ZE เป็น 1 หลอด (' + n + ')' });
+    log({ code: 'SYSTEM', name: 'ระบบ' }, 'dataFix', 'ยา 1 หลอด ' + n + ' รายการ'); return { ok: true, n: n };
   }
   A.feeClaimMine = function (p, u) {
     var open = rows('FeeClaims').filter(function (c) { return String(c.staff) === u.code && (c.status === 'SENT' || c.status === 'SUBMITTED'); }).map(function (c) {
@@ -4413,7 +4422,7 @@ function makeCore(store) {
   };
   PERM.countPreview = ['manager'];
 
-  return { saleDigestMsgs: saleDigestMsgs, saleSince: saleSince, takeNotify: takeNotify, saleDailyMsgs: saleDailyMsgs, api: api, login: login, branches: branchesPublic, schema: SCHEMA, version: CORE_VERSION, parseIdCard: parseIdCard, idValid: idValid, _A: A, lineLogin: lineLogin, lineBind: lineBind, receiptPreview: function (rc) { return receiptHtml(receiptData(rc)); }, beamHook: beamHook, chatHook: chatHook, ttLink: ttLink, offQueueTick: offQueueTick, feeClaimTick: feeClaimTick, adsExport: adsExport, countRemind: countRemind, offAutoFill: offAutoFill, pendingDigest: pendingDigest };
+  return { saleDigestMsgs: saleDigestMsgs, saleSince: saleSince, takeNotify: takeNotify, saleDailyMsgs: saleDailyMsgs, api: api, login: login, branches: branchesPublic, schema: SCHEMA, version: CORE_VERSION, parseIdCard: parseIdCard, idValid: idValid, _A: A, lineLogin: lineLogin, lineBind: lineBind, receiptPreview: function (rc) { return receiptHtml(receiptData(rc)); }, beamHook: beamHook, chatHook: chatHook, ttLink: ttLink, offQueueTick: offQueueTick, feeClaimTick: feeClaimTick, dataFixes: dataFixes, adsExport: adsExport, countRemind: countRemind, offAutoFill: offAutoFill, pendingDigest: pendingDigest };
 }
 
 /* ---------- อ่านบัตรประชาชน (ข้อความจาก OCR) ---------- */
