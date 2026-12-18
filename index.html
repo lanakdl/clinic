@@ -10144,12 +10144,13 @@ ACT.feeFix = function (el) {
       '<label>ค่ามือผู้ช่วย (บาท/ครั้ง · หารเท่ากันถ้าเลือกหลายคน)<input id="ffm" type="number" inputmode="decimal" min="0" value="' + (i.fee || '') + '"></label>'
     : '<label>ผู้ทำ / ผู้เตรียม (เลือกได้หลายคน · หารเท่ากัน)</label><div class="chips" id="ffs">' + r.staff.filter(function (s) { return !s.doctor; }).map(function (s) {
         return '<button type="button" data-c="' + esc(s.code) + '" class="' + (sel.indexOf(s.code) >= 0 ? 'on' : '') + '">' + esc(s.name) + '</button>'; }).join('') + '</div>' +
-      '<label>' + (i.prep ? 'ค่ามือตอนเตรียมให้หมอ' : 'ค่ามือ') + ' (บาท/ครั้ง)<input id="ffm" type="number" inputmode="decimal" min="0" value="' + i.fee + '"></label>' +
-      (i.qty > 1 ? '<p class="small muted">รายการนี้ ' + i.qty + ' หน่วย — ระบบคูณ/คิดหน่วยถัดไปให้ตามกติกาค่ามือ</p><label>หรือใส่ค่ามือรวมรายการนี้เอง (บาท · ไม่คูณ ' + i.qty + ')<input id="fft" type="number" inputmode="decimal" min="0" value="' + (i.feeTotal === '' || i.feeTotal == null ? '' : i.feeTotal) + '" placeholder="เช่น ทำวันนี้ 1 ครั้ง ใส่ ' + fm(i.fee) + '"></label><p class="xs muted">ใช้กรณีขายหลายครั้งในรายการเดียว แต่ทำวันนี้ไม่ครบ · เว้นว่าง = คิดตามจำนวนปกติ · ครั้งหน้าแนะนำขายเป็น "คอร์ส" แทน</p>' : ''));
+      (i.qty > 1 ? '<label class="b">ค่ามือที่ได้จากเคสนี้ (บาท · รวมทั้งเคส ไม่คูณ)<input id="fft" type="number" inputmode="decimal" min="0" value="' + (i.feeTotal === '' || i.feeTotal == null ? '' : i.feeTotal) + '" placeholder="เช่น 15"></label>' +
+        '<details class="small"><summary class="muted">หรือตั้งเป็นต่อหน่วย (รายการนี้ ' + i.qty + ' หน่วย · ระบบคูณให้)</summary><label>' + (i.prep ? 'ค่ามือตอนเตรียมให้หมอ' : 'ค่ามือ') + ' ต่อหน่วย<input id="ffm" type="number" inputmode="decimal" min="0" value="' + i.fee + '"></label></details>'
+       : '<label>' + (i.prep ? 'ค่ามือตอนเตรียมให้หมอ' : 'ค่ามือ') + ' (บาท/ครั้ง)<input id="ffm" type="number" inputmode="decimal" min="0" value="' + i.fee + '"></label>'));
   dialog({ title: 'แก้' + (r.kind === 'df' ? ' DF แพทย์' : 'ค่ามือ'), ok: 'บันทึก', body: body, noFocus: true,
     mount: function (b) { var c = b.querySelector('#ffs'); if (c) c.onclick = function (e) { var x = e.target.closest('[data-c]'); if (!x) return; var j = sel.indexOf(x.dataset.c); if (j >= 0) sel.splice(j, 1); else sel.push(x.dataset.c); x.classList.toggle('on', j < 0); }; },
     onOk: function (b) {
-      var fm2 = b.querySelector('#ffm').value; if (sel.length && !(Number(fm2) > 0)) throw new Error('เลือกผู้ช่วยแล้ว ใส่ค่ามือด้วย');
+      var fm2 = b.querySelector('#ffm').value, ft0 = b.querySelector('#fft'); if (sel.length && !(Number(fm2) > 0) && !(ft0 && Number(ft0.value) > 0)) throw new Error('เลือกผู้ช่วยแล้ว ใส่ค่ามือด้วย');
       var p = r.kind === 'df' ? { doctor: b.querySelector('#ffd').value, dfPct: b.querySelector('#ffp').value, dfFixed: b.querySelector('#fff').value } : { staffs: sel, fee: fm2 };
       var ftI = b.querySelector('#fft'); if (ftI && r.kind !== 'df') p.feeTotal = ftI.value.trim();
       p.kind = r.kind; p.oid = i.oid;
