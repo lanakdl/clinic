@@ -1668,6 +1668,7 @@ var SCHEMA = {
                ['start','วันเริ่ม'],['end','วันหมด'],['part','รายการในชุด'],['item','รหัสรายการ'],['qty','จำนวน','n'],['fullPrice','ราคาเต็ม','n'],['free','ของแถม'],['choice','ตัวเลือก'],['buffetDF','บุฟเฟต์ DF บาท/ครั้ง','n']],
   BOM:        [['item','รหัสรายการ'],['stock','รหัสของ'],['qty','จำนวนต่อครั้ง','n']],
   SaleFixes:  [['id','เลขคำขอ'],['receipt','ใบเสร็จ'],['branch','สาขา'],['before','ก่อนแก้'],['after','ขอแก้เป็น'],['data','ข้อมูล (JSON)'],['reason','เหตุผล'],['by','ผู้ขอ'],['byCode','รหัสผู้ขอ'],['at','ขอเมื่อ','t'],['status','สถานะ'],['decidedBy','ผู้อนุมัติ'],['decidedAt','อนุมัติเมื่อ','t'],['note','หมายเหตุ']],
+  FeeClaims:  [['id','เลข'],['branch','สาขา'],['date','วันที่'],['staff','รหัสพนักงาน'],['staffName','พนักงาน'],['status','สถานะ (SENT/SUBMITTED/AGREED/DISPUTE/RESOLVED)'],['items','รายการที่พนักงานยืนยัน (JSON)'],['extra','เคสที่พนักงานแจ้งเพิ่ม'],['claimTotal','ยอดที่พนักงานยืนยัน','n'],['finalTotal','ยอดสุดท้าย','n'],['diff','จุดที่ไม่ตรง'],['at','พนักงานส่งเมื่อ','t'],['doneBy','ตรวจโดย'],['doneAt','ส่งยอดเมื่อ','t']],
   FeeConfirm: [['branch','สาขา'],['date','วันที่'],['kind','ประเภท (df=แพทย์ · fee=พนักงาน)'],['status','สถานะ'],['by','ยืนยันโดย'],['at','ยืนยันเมื่อ','t'],['note','หมายเหตุ']],
   BranchFees: [['branch','สาขา'],['item','รหัสรายการ'],['name','ชื่อรายการ'],['staffFee','ค่ามือพนักงาน (บาท/ครั้ง)','n'],['prepFee','ค่ามือตอนเตรียมให้หมอ (บาท/ครั้ง)','n'],['feeNext','ค่ามือหน่วยถัดไป','n'],['feeTiers','ค่ามือตามจำนวน'],['why','ที่มา']],
   Stock:      [['branch','สาขา (CENTRAL=คลังกลาง)'],['code','รหัสของ'],['name','ชื่อ'],['category','หมวด'],['unit','หน่วย'],['qty','คงเหลือ (หน่วยเล็กสุด)','n'],['cost','ต้นทุน/หน่วย','n'],['pack','ขนาดบรรจุ (หน่วยต่อขวด/กล่อง)','n'],['packName','ชื่อหน่วยใหญ่ (ขวด/กล่อง/ปากกา)'],['useUnit','หน่วยตอนแบ่งใช้ (cc / shot · ว่าง=cc, หัว/tip=shot)'],['openDays','อายุหลังเปิดขวด (วัน · ว่าง=แบ่งไม่ได้)','n'],['min','จุดสั่งซื้อ','n'],['lot','Lot'],['expire','หมดอายุ']],
@@ -1873,7 +1874,7 @@ function makeCore(store) {
     leadCreate: 1, clock: 1, feeConfirm: 1, feeReopen: 1, feeEdit: 1, reqCreate: 1, reqApprove: 1, reqReceive: 1, centralReceive: 1, countSubmit: 1, countAddItem: 1 };
 
   /* ---------- LINE OA (พนักงานเช็คอิน/ดูค่ามือของตัวเอง ผ่าน LIFF) ---------- */
-  var LINE_ACTIONS = ['peerMine', 'peerSubmit', 'leaveBook', 'leavePhoto', 'lineQueue', 'lineVisits', 'photoAdd', 'upPrep', 'saleFeed', 'lineMe', 'clock', 'myDay', 'myEarnings', 'lineUnbind', 'offInfo', 'offBook', 'vacBook', 'offCancel', 'offPending', 'offDecide', 'offCalendar', 'myTasks', 'otInfo', 'otRequest', 'otCancel', 'otPending', 'otDecide', 'otPhoto', 'countSheet', 'countPreview', 'countSubmit', 'countAddItem'], LINE_ONLY = ['clock', 'myEarnings'];
+  var LINE_ACTIONS = ['feeClaimMine', 'feeClaimSubmit', 'feeClaimResolve', 'peerMine', 'peerSubmit', 'leaveBook', 'leavePhoto', 'lineQueue', 'lineVisits', 'photoAdd', 'upPrep', 'saleFeed', 'lineMe', 'clock', 'myDay', 'myEarnings', 'lineUnbind', 'offInfo', 'offBook', 'vacBook', 'offCancel', 'offPending', 'offDecide', 'offCalendar', 'myTasks', 'otInfo', 'otRequest', 'otCancel', 'otPending', 'otDecide', 'otPhoto', 'countSheet', 'countPreview', 'countSubmit', 'countAddItem'], LINE_ONLY = ['clock', 'myEarnings'];
   function lineUser(st, prof) {
     var br = find('Branches', 'code', String(st.branch)) || rows('Branches')[0] || {}, roles = rolesOf(st);
     return { code: String(st.code), name: String(st.nick || st.name), fullName: String(st.name), roles: roles, branch: String(br.code || ''), branchName: String(br.name || ''), brand: String(br.brand || ''),
@@ -4617,7 +4618,7 @@ function makeCore(store) {
     var from = isDate(p.from) ? p.from : today(), to = isDate(p.to) ? p.to : today();
     var e = earnings(from, to, null), me0 = e.people[u.code] || { df: 0, fee: 0, comm: 0, sales: 0, cases: 0, upsell: 0, salary: 0 }, me = {}, wait = 0;
     for (var mk in me0) me[mk] = me0[mk];
-    var mine = e.items.filter(function (i) { if (i.who !== u.code) return false; var k = feeKindOf(i); if (!k || feeConfirmed(i.branch, i.date, k)) return true; wait++; return false; });   // ค่ามือ/DF ที่ผู้จัดการยังไม่กดยืนยัน = ยังไม่โชว์
+    var mine = e.items.filter(function (i) { if (i.who !== u.code) return false; var k = feeKindOf(i); if (!k || (feeConfirmed(i.branch, i.date, k) && (k !== 'fee' || fcOk(i.branch, i.date, u.code)))) return true; wait++; return false; });   // ค่ามือ/DF ที่ผู้จัดการยังไม่กดยืนยัน = ยังไม่โชว์
     me.df = sum(mine.filter(function (i) { return i.kind === 'DF'; }), function (i) { return i.amount; }); me.fee = sum(mine.filter(function (i) { return feeKindOf(i) === 'fee'; }), function (i) { return i.amount; });
     var att = rows('Attendance').filter(function (a) { return a.staff === u.code && a.date >= from && a.date <= to; }).map(clean);
     var hours = sum(att, function (a) { return a.out ? (toMin(a.out) - toMin(a.in)) / 60 : 0; });
@@ -4659,13 +4660,90 @@ function makeCore(store) {
     return { branch: b, kind: k, date: d, from: feeFrom(), status: d < feeFrom() ? 'OLD' : c ? c.status : 'OPEN', by: c ? String(c.by || '') : '', at: c ? String(c.at || '') : '', note: c ? String(c.note || '') : '',
       total: sum(items, function (i) { return i.amount; }), items: items, staff: staff, history: hist, canEdit: has(u, ['manager']) };
   };
+  /* ---------- ยืนยันค่ามือพนักงาน 2 ฝั่ง: 20:00 ส่งให้พนักงาน (ตรวจ/แก้ของตัวเอง) + ผู้จัดการ (ยืนยันทั้งสาขา)
+   * ตรงกัน → LINE บอกยอดพนักงาน · ไม่ตรง → ส่งเจ้าของตรวจ → กดตรวจแล้ว → LINE บอกยอด · ไม่กดครบ 2 ฝั่ง = ยังไม่ขึ้นในรายได้ ---------- */
+  function fcFrom() { var v = String(setting('feeClaimFrom', '2026-12-18')).trim(); return isDate(v) ? v : '2026-12-18'; }
+  function fcGet(b, d, code) { return rows('FeeClaims').filter(function (c) { return c.branch === b && c.date === d && String(c.staff) === String(code); })[0]; }
+  function fcOk(b, d, code) { if (d < fcFrom()) return true; var c = fcGet(b, d, code); return !!c && (c.status === 'AGREED' || c.status === 'RESOLVED'); }
+  function fcItems(b, d, code) { return earnings(d, d, function (x) { return x === b; }).items.filter(function (i) { return String(i.who) === String(code) && feeKindOf(i) === 'fee'; })
+    .map(function (i) { return { oid: String(i.oid || ''), item: String(i.item || ''), name: String(i.name || ''), hn: String(i.hn || ''), amount: r2(num(i.amount)) }; }); }
+  function fcJson(c) { try { return JSON.parse(String(c.items || '[]')); } catch (e) { return []; } }
+  function fcOwners() { return rows('Staff').filter(function (s) { return on(s.active) && s.lineId && rolesOf(s).indexOf('owner') >= 0; }); }
+  function fcTell(c, tot, n, note) { var s = find('Staff', 'code', c.staff); if (!s || !s.lineId) return;
+    NOTIFY.push({ to: String(s.lineId), text: '💰 ค่ามือวันที่ ' + thD(c.date) + ': ' + fmt(tot) + ' บาท (' + n + ' รายการ)' + (note ? '\n' + note : '') + '\nดูรายละเอียดในเมนู รายได้ 👉 ' + liffLink('?p=pay') }); }
+  // เทียบที่พนักงานส่ง กับค่ามือหลังผู้จัดการยืนยัน
+  function fcEval(c) {
+    if (!c || c.status !== 'SUBMITTED' || !feeConfirmed(c.branch, c.date, 'fee')) return;
+    var fin = fcItems(c.branch, c.date, c.staff), cl = {}, diffs = [], seen = {};
+    fcJson(c).forEach(function (x) { cl[x.oid] = x; });
+    fin.forEach(function (i) { var x = cl[i.oid]; seen[i.oid] = 1; var lb = i.item + (i.name ? ' (' + i.name + ')' : '');
+      if (!x) diffs.push(lb + ': ผู้จัดการใส่ ' + fmt(i.amount) + ' · น้องไม่ได้ยืนยันรายการนี้');
+      else if (x.notMine) diffs.push(lb + ': ผู้จัดการใส่ ' + fmt(i.amount) + ' · น้องแจ้งว่าไม่ใช่เคสตัวเอง');
+      else if (Math.abs(num(x.amt) - i.amount) > 0.5) diffs.push(lb + ': ผู้จัดการ ' + fmt(i.amount) + ' · น้องแจ้ง ' + fmt(num(x.amt))); });
+    Object.keys(cl).forEach(function (k) { var x = cl[k]; if (!seen[k] && !x.notMine) diffs.push((x.item || k) + ': น้องแจ้ง ' + fmt(num(x.amt)) + ' · ผู้จัดการไม่ได้ใส่ให้'); });
+    if (String(c.extra || '').trim()) diffs.push('น้องแจ้งเคสเพิ่ม: ' + String(c.extra).trim());
+    var tot = r2(sum(fin, function (i) { return i.amount; }));
+    if (!diffs.length) { upd('FeeClaims', c, { status: 'AGREED', finalTotal: tot, diff: '', doneBy: 'ตรงกัน', doneAt: stamp() }); fcTell(c, tot, fin.length, '✅ ผู้จัดการกับคุณยืนยันตรงกัน'); return; }
+    upd('FeeClaims', c, { status: 'DISPUTE', finalTotal: tot, diff: diffs.join('\n').slice(0, 3000) });
+    var bn = (find('Branches', 'code', c.branch) || {}).name || c.branch, msg = '⚠️ ค่ามือไม่ตรง · ' + bn + ' · ' + c.staffName + ' · ' + thD(c.date) + '\nผู้จัดการ ' + fmt(tot) + ' / น้องแจ้ง ' + fmt(num(c.claimTotal)) + ' บาท\n' + diffs.slice(0, 8).map(function (x) { return '• ' + x; }).join('\n') + (diffs.length > 8 ? '\n… อีก ' + (diffs.length - 8) + ' จุด' : '') + '\nแก้ที่ ยืนยันค่ามือพนักงาน (เปิดแก้) แล้วกด "ตรวจแล้ว ส่งยอด" ในงานของฉัน 👉 ' + liffLink('?p=work');
+    var ow = fcOwners(); if (ow.length) ow.forEach(function (s) { NOTIFY.push({ to: String(s.lineId), text: msg }); }); else adminNotify(msg);
+  }
+  // 20:00 ส่งงานให้ทั้ง 2 ฝั่ง (cron ทุก 5 นาที)
+  function feeClaimTick() {
+    if (String(setting('feeClaim', 'on')) === 'off') return { ok: true };
+    var t = today(), hr = new Date(store.now().getTime() + 7 * 3600e3).getUTCHours(), at = +setting('feeClaimHour', 20) || 20;
+    if (t < fcFrom() || hr < at) return { ok: true };
+    var fl = find('Settings', 'key', 'feeClaimSent'); if (fl && String(fl.value) === t) return { ok: true };
+    if (fl) upd('Settings', fl, { value: t }); else add('Settings', { key: 'feeClaimSent', value: t });
+    var e = earnings(t, t, null), by = {};
+    e.items.filter(function (i) { return feeKindOf(i) === 'fee'; }).forEach(function (i) { var k = i.branch + '|' + i.who; (by[k] = by[k] || { b: i.branch, who: String(i.who), n: 0, tot: 0 }); by[k].n++; by[k].tot = r2(by[k].tot + num(i.amount)); });
+    var brs = {};
+    Object.keys(by).forEach(function (k) { var g = by[k], s = find('Staff', 'code', g.who); if (!s) return; brs[g.b] = (brs[g.b] || 0) + 1;
+      if (!fcGet(g.b, t, g.who)) add('FeeClaims', { id: nextId('FC', 'seq_FC', 6), branch: g.b, date: t, staff: g.who, staffName: String(s.nick || s.name), status: 'SENT', items: '', extra: '', claimTotal: '', finalTotal: '', diff: '', at: '', doneBy: '', doneAt: '' });
+      if (s.lineId) NOTIFY.push({ to: String(s.lineId), text: '💰 ยืนยันค่ามือวันนี้ (' + thD(t) + ')\n' + g.n + ' รายการ รวม ' + fmt(g.tot) + ' บาท\nตรวจว่าถูกไหม ไม่ถูกแก้ได้ แล้วกดส่ง — ต้องยืนยันทั้งคุณและผู้จัดการ ค่ามือถึงจะเข้า\n👉 ' + liffLink('?p=work') }); });
+    Object.keys(brs).forEach(function (b) { if (feeConfirmed(b, t, 'fee')) return; var bn = (find('Branches', 'code', b) || {}).name || b;
+      var msg = '💰 ยืนยันค่ามือพนักงานวันนี้ (' + thD(t) + ') · ' + bn + '\n' + brs[b] + ' คนมีค่ามือ — ตรวจแล้วกดยืนยัน (พนักงานยืนยันฝั่งตัวเองด้วย ตรงกันถึงจะเข้า)\n👉 ' + appLink() + '?fee=1';
+      var to = rows('Staff').filter(function (s) { return on(s.active) && s.lineId && String(s.branch) === b && rolesOf(s).indexOf('manager') >= 0; });
+      if (to.length) to.forEach(function (s) { NOTIFY.push({ to: String(s.lineId), text: msg }); }); else adminNotify(msg); });
+    return { ok: true, staff: Object.keys(by).length };
+  }
+  A.feeClaimMine = function (p, u) {
+    var open = rows('FeeClaims').filter(function (c) { return String(c.staff) === u.code && (c.status === 'SENT' || c.status === 'SUBMITTED'); }).map(function (c) {
+      var cur = fcItems(c.branch, c.date, c.staff), cl = {}; fcJson(c).forEach(function (x) { cl[x.oid] = x; });
+      return { id: c.id, date: c.date, branch: c.branch, status: c.status, managerDone: feeConfirmed(c.branch, c.date, 'fee'), extra: String(c.extra || ''),
+        items: cur.map(function (i) { var x = cl[i.oid]; return { oid: i.oid, item: i.item, name: i.name, amount: i.amount, amt: x ? num(x.amt) : i.amount, notMine: !!(x && x.notMine) }; }) }; });
+    var dis = has(u, ['owner', 'admin']) ? rows('FeeClaims').filter(function (c) { return c.status === 'DISPUTE'; }).map(function (c) { return { id: c.id, date: c.date, branch: c.branch, staffName: c.staffName, claimTotal: num(c.claimTotal), finalTotal: num(c.finalTotal), diff: String(c.diff || ''), extra: String(c.extra || '') }; }) : [];
+    return { open: open, disputes: dis };
+  };
+  A.feeClaimSubmit = function (p, u) {
+    var c = find('FeeClaims', 'id', p.id); if (!c || String(c.staff) !== u.code) err('ไม่พบรายการ');
+    if (c.status !== 'SENT' && c.status !== 'SUBMITTED') err('รายการนี้ปิดแล้ว');
+    var cur = fcItems(c.branch, c.date, c.staff), byId = {}; cur.forEach(function (i) { byId[i.oid] = i; });
+    var its = [].concat(p.items || []).filter(function (x) { return x && byId[String(x.oid)]; }).map(function (x) { var a = num(x.amt); if (a < 0) err('ค่ามือติดลบไม่ได้'); return { oid: String(x.oid), item: byId[String(x.oid)].item, amt: r2(a), notMine: !!x.notMine, sys: byId[String(x.oid)].amount }; });
+    cur.forEach(function (i) { if (!its.some(function (x) { return x.oid === i.oid; })) its.push({ oid: i.oid, item: i.item, amt: i.amount, notMine: false, sys: i.amount }); });
+    var ct = r2(sum(its.filter(function (x) { return !x.notMine; }), function (x) { return x.amt; }));
+    upd('FeeClaims', c, { status: 'SUBMITTED', items: JSON.stringify(its), extra: txt(p.extra, 500), claimTotal: ct, at: stamp() });
+    log(u, 'feeClaim', c.branch + ' ' + c.date + ' ส่ง ' + ct); fcEval(c);
+    return A.feeClaimMine({}, u);
+  };
+  A.feeClaimResolve = function (p, u) {
+    var c = find('FeeClaims', 'id', p.id); if (!c || c.status !== 'DISPUTE') err('ไม่พบรายการที่รอตรวจ');
+    if (!feeConfirmed(c.branch, c.date, 'fee')) err('วันนั้นยังไม่ได้ยืนยัน (หลังเปิดแก้ ต้องกดยืนยันอีกครั้ง)');
+    var fin = fcItems(c.branch, c.date, c.staff), tot = r2(sum(fin, function (i) { return i.amount; }));
+    upd('FeeClaims', c, { status: 'RESOLVED', finalTotal: tot, doneBy: u.name, doneAt: stamp() });
+    fcTell(c, tot, fin.length, '✅ เจ้าของตรวจแล้ว' + (txt(p.note, 200) ? ': ' + txt(p.note, 200) : ''));
+    log(u, 'feeClaimResolve', c.id + ' ' + c.staffName + ' ' + c.date + ' ' + tot); return A.feeClaimMine({}, u);
+  };
+  PERM.feeClaimMine = ALL; PERM.feeClaimSubmit = ALL; PERM.feeClaimResolve = ['owner', 'admin']; WRITES.feeClaimSubmit = 1; WRITES.feeClaimResolve = 1;
   A.feeConfirm = function (p, u) {
     var k = feeK(p), b = feeBranch(p, u), d = p.date; if (!isDate(d)) err('วันที่ไม่ถูกต้อง'); if (d > today()) err('ยังไม่ถึงวันนั้น'); if (d < feeFrom()) err('วันก่อน ' + feeFrom() + ' ไม่ต้องยืนยัน');
     var c = feeConf(b, d, k); if (c && c.status === 'CONFIRMED') err('วันนี้ยืนยันไปแล้ว');
     var tot = sum(earnings(d, d, function (x) { return x === b; }).items.filter(function (i) { return feeKindOf(i) === k; }), function (i) { return i.amount; });
     var o = { status: 'CONFIRMED', by: u.name, at: stamp(), note: txt(p.note, 200) };
     if (c) upd('FeeConfirm', c, o); else { o.branch = b; o.date = d; o.kind = k; add('FeeConfirm', o); }
-    log(u, 'feeConfirm', b + ' ' + d + ' ' + k + ' ยืนยัน รวม ' + tot + ' บาท'); return { total: tot };
+    log(u, 'feeConfirm', b + ' ' + d + ' ' + k + ' ยืนยัน รวม ' + tot + ' บาท');
+    if (k === 'fee') rows('FeeClaims').filter(function (x) { return x.branch === b && x.date === d && x.status === 'SUBMITTED'; }).forEach(fcEval);
+    return { total: tot };
   };
   A.feeReopen = function (p, u) {
     var k = feeK(p), b = feeBranch(p, u), d = p.date, why = txt(p.reason, 200); if (!isDate(d)) err('วันที่ไม่ถูกต้อง'); if (!why) err('ใส่เหตุผลที่เปิดแก้');
@@ -5578,7 +5656,7 @@ function makeCore(store) {
   };
   PERM.countPreview = ['manager'];
 
-  return { saleDigestMsgs: saleDigestMsgs, saleSince: saleSince, takeNotify: takeNotify, saleDailyMsgs: saleDailyMsgs, api: api, login: login, branches: branchesPublic, schema: SCHEMA, version: CORE_VERSION, parseIdCard: parseIdCard, idValid: idValid, _A: A, lineLogin: lineLogin, lineBind: lineBind, receiptPreview: function (rc) { return receiptHtml(receiptData(rc)); }, beamHook: beamHook, chatHook: chatHook, ttLink: ttLink, offQueueTick: offQueueTick, adsExport: adsExport, countRemind: countRemind, offAutoFill: offAutoFill, pendingDigest: pendingDigest };
+  return { saleDigestMsgs: saleDigestMsgs, saleSince: saleSince, takeNotify: takeNotify, saleDailyMsgs: saleDailyMsgs, api: api, login: login, branches: branchesPublic, schema: SCHEMA, version: CORE_VERSION, parseIdCard: parseIdCard, idValid: idValid, _A: A, lineLogin: lineLogin, lineBind: lineBind, receiptPreview: function (rc) { return receiptHtml(receiptData(rc)); }, beamHook: beamHook, chatHook: chatHook, ttLink: ttLink, offQueueTick: offQueueTick, feeClaimTick: feeClaimTick, adsExport: adsExport, countRemind: countRemind, offAutoFill: offAutoFill, pendingDigest: pendingDigest };
 }
 
 /* ---------- อ่านบัตรประชาชน (ข้อความจาก OCR) ---------- */
@@ -6314,6 +6392,7 @@ function loginScreen(step) {
 function start() {
   applyBrand(S.user && S.user.brand); S.stack = []; S.cur = { name: CHAT_ONLY ? 'chat' : 'home' };
   call('boot', {}, { spin: true }).then(function (b) { S.boot = b; S.bootAt = Date.now(); S.stock = null; show();
+    if (/[?&]fee=1\b/.test(location.search)) { try { history.replaceState(null, '', location.pathname); } catch (e) {} setTimeout(function () { go('feeConfFee'); }, 300); }
     if (/[?&]peer=1\b/.test(location.search) && S.user && (S.user.roles || []).some(function (r) { return r === 'owner' || r === 'admin'; })) { try { history.replaceState(null, '', location.pathname); } catch (e) {} setTimeout(function () { ACT.peerAdmin(); }, 400); }
     var bq = (location.search.match(/[?&]beam=([^&#]+)/) || [])[1]; if (bq && typeof beamWait === 'function') { try { history.replaceState(null, '', location.pathname); } catch (e) {} beamWait(decodeURIComponent(bq)); }
   }).catch(function (e) { fail(e); logout(true); });
