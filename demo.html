@@ -1671,7 +1671,7 @@ var SCHEMA = {
   FeeClaims:  [['id','เลข'],['branch','สาขา'],['date','วันที่'],['staff','รหัสพนักงาน'],['staffName','พนักงาน'],['status','สถานะ (SENT/SUBMITTED/AGREED/DISPUTE/RESOLVED)'],['items','รายการที่พนักงานยืนยัน (JSON)'],['extra','เคสที่พนักงานแจ้งเพิ่ม'],['claimTotal','ยอดที่พนักงานยืนยัน','n'],['finalTotal','ยอดสุดท้าย','n'],['diff','จุดที่ไม่ตรง'],['at','พนักงานส่งเมื่อ','t'],['doneBy','ตรวจโดย'],['doneAt','ส่งยอดเมื่อ','t']],
   FeeConfirm: [['branch','สาขา'],['date','วันที่'],['kind','ประเภท (df=แพทย์ · fee=พนักงาน)'],['status','สถานะ'],['by','ยืนยันโดย'],['at','ยืนยันเมื่อ','t'],['note','หมายเหตุ']],
   BranchFees: [['branch','สาขา'],['item','รหัสรายการ'],['name','ชื่อรายการ'],['staffFee','ค่ามือพนักงาน (บาท/ครั้ง)','n'],['prepFee','ค่ามือตอนเตรียมให้หมอ (บาท/ครั้ง)','n'],['feeNext','ค่ามือหน่วยถัดไป','n'],['feeTiers','ค่ามือตามจำนวน'],['why','ที่มา']],
-  Stock:      [['branch','สาขา (CENTRAL=คลังกลาง)'],['code','รหัสของ'],['name','ชื่อ'],['category','หมวด'],['unit','หน่วย'],['qty','คงเหลือ (หน่วยเล็กสุด)','n'],['cost','ต้นทุน/หน่วย','n'],['pack','ขนาดบรรจุ (หน่วยต่อขวด/กล่อง)','n'],['packName','ชื่อหน่วยใหญ่ (ขวด/กล่อง/ปากกา)'],['useUnit','หน่วยตอนแบ่งใช้ (cc / shot · ว่าง=cc, หัว/tip=shot)'],['openDays','อายุหลังเปิดขวด (วัน · ว่าง=แบ่งไม่ได้)','n'],['min','จุดสั่งซื้อ','n'],['lot','Lot'],['expire','หมดอายุ']],
+  Stock:      [['branch','สาขา (CENTRAL=คลังกลาง)'],['code','รหัสของ'],['name','ชื่อ'],['category','หมวด'],['unit','หน่วย'],['qty','คงเหลือ (หน่วยเล็กสุด)','n'],['cost','ต้นทุน/หน่วย','n'],['pack','ขนาดบรรจุ (หน่วยต่อขวด/กล่อง)','n'],['packName','ชื่อหน่วยใหญ่ (ขวด/กล่อง/ปากกา)'],['useUnit','หน่วยตอนแบ่งใช้ (cc / shot · ว่าง=cc, หัว/tip=shot)'],['openDays','อายุหลังเปิดขวด (วัน · ว่าง=แบ่งไม่ได้)','n'],['min','จุดสั่งซื้อ','n'],['lot','Lot'],['expire','หมดอายุ'],['hidden','ไม่มีที่สาขานี้ (ซ่อนจากใบนับ)','b']],
   StockMoves: [['time','เวลา','t'],['branch','สาขา'],['stock','รหัสของ'],['name','ชื่อ'],['qty','จำนวน(+/-)','n'],['type','ประเภท'],['ref','อ้างอิง'],['by','ผู้ทำรายการ'],['balance','คงเหลือหลังทำ','n']],
   Reqs:       [['id','เลขใบขอ'],['branch','สาขา'],['status','สถานะ'],['round','รอบ'],['note','หมายเหตุ'],['by','ผู้ขอ'],['created','วันที่ขอ','t'],['approvedBy','ผู้อนุมัติ'],['shippedAt','ส่งของ','t'],['receivedAt','รับของ','t']],
   ReqLines:   [['req','เลขใบขอ'],['stock','รหัสของ'],['name','ชื่อ'],['qty','ขอ','n'],['approved','อนุมัติ','n'],['received','รับจริง','n']],
@@ -1866,12 +1866,12 @@ function makeCore(store) {
     clock: ALL, myDay: ALL, myEarnings: ALL,
     ownerReport: ['account', 'manager'], feesReport: ['account', 'manager'], feeDays: ['account', 'manager'], feeDay: ['account', 'manager'], feeConfirm: ['manager'], feeReopen: ['manager'], feeEdit: ['manager'],
     stockList: STOCKV.concat(['front']), reqSuggest: STOCKR, reqCreate: STOCKR, reqList: STOCKV, reqApprove: ['central'], reqReceive: STOCKR, centralReceive: ['central'],
-    countSheet: ['manager'], countSubmit: ['manager'], countAddItem: ['manager']
+    countSheet: ['manager'], countSubmit: ['manager'], countAddItem: ['manager'], countHideItem: ['manager']
   };
   var STOCK_ACTIONS = ['roomIssue', 'stockWaste', 'vialOpen', 'vialDiscard', 'reqCreate', 'reqReceive', 'countSubmit', 'countSheet', 'countAddItem', 'recordSupplies', 'reqSuggest', 'branchReceive'];
   var WRITES = { arApprove: 1, registerPatient: 1, patientConsent: 1, setPhoto: 1, addLegacyCourse: 1, apptCreate: 1, apptCancel: 1, apptMove: 1, apptArrive: 1, apptNoShow: 1, createVisit: 1, cancelVisit: 1,
     callDoctor: 1, saveOPD: 1, startNumb: 1, claim: 1, moveRoom: 1, completeOrder: 1, sendBack: 1, saleCommit: 1, useCourse: 1, orderKeep: 1, removeOrder: 1, pay: 1, reviewConsent: 1,
-    leadCreate: 1, clock: 1, feeConfirm: 1, feeReopen: 1, feeEdit: 1, reqCreate: 1, reqApprove: 1, reqReceive: 1, centralReceive: 1, countSubmit: 1, countAddItem: 1 };
+    leadCreate: 1, clock: 1, feeConfirm: 1, feeReopen: 1, feeEdit: 1, reqCreate: 1, reqApprove: 1, reqReceive: 1, centralReceive: 1, countSubmit: 1, countAddItem: 1, countHideItem: 1 };
 
   /* ---------- LINE OA (พนักงานเช็คอิน/ดูค่ามือของตัวเอง ผ่าน LIFF) ---------- */
   var LINE_ACTIONS = ['feeClaimMine', 'feeClaimSubmit', 'feeClaimResolve', 'peerMine', 'peerSubmit', 'leaveBook', 'leavePhoto', 'lineQueue', 'lineVisits', 'photoAdd', 'upPrep', 'saleFeed', 'lineMe', 'clock', 'myDay', 'myEarnings', 'lineUnbind', 'offInfo', 'offBook', 'vacBook', 'offCancel', 'offPending', 'offDecide', 'offCalendar', 'myTasks', 'otInfo', 'otRequest', 'otCancel', 'otPending', 'otDecide', 'otPhoto', 'countSheet', 'countPreview', 'countSubmit', 'countAddItem'], LINE_ONLY = ['clock', 'myEarnings'];
@@ -5269,7 +5269,7 @@ function makeCore(store) {
   };
   A.countSheet = function (p, u) {
     var last = rows('Counts').filter(function (c) { return c.branch === u.branch; }).slice(-1)[0];
-    var items = rows('Stock').filter(function (s) { return s.branch === u.branch; }).map(function (s) { return { code: s.code, name: s.name, category: s.category, unit: s.unit, value: num(s.cost), pack: num(s.pack) > 1 ? num(s.pack) : 0, packName: String(s.packName || ''), split: splittable(s) }; })   /* มีขนาดบรรจุ → นับเป็นขวด/หัว/กล่อง แล้วคูณให้ */
+    var items = rows('Stock').filter(function (s) { return s.branch === u.branch && !(on(s.hidden) && Math.abs(num(s.qty)) < 0.0001); }).map(function (s) { return { code: s.code, name: s.name, category: s.category, unit: s.unit, value: num(s.cost), pack: num(s.pack) > 1 ? num(s.pack) : 0, packName: String(s.packName || ''), split: splittable(s) }; })   /* มีขนาดบรรจุ → นับเป็นขวด/หัว/กล่อง แล้วคูณให้ */
       .sort(function (a, b) { return b.value - a.value; });
     var here = {}, others = {}; items.forEach(function (s) { here[String(s.code)] = 1; });
     rows('Stock').forEach(function (r) { var k = String(r.code); if (!here[k] && !others[k]) others[k] = { code: k, name: String(r.name), category: String(r.category || ''), unit: String(r.unit || ''), pack: num(r.pack) > 1 ? num(r.pack) : 0, packName: String(r.packName || '') }; });
@@ -5287,10 +5287,21 @@ function makeCore(store) {
       var pk = num(p.pack), mx = 0; rows('Stock').forEach(function (r) { var m = String(r.code).match(/^S(\d+)$/); if (m) mx = Math.max(mx, +m[1]); }); code = 'S' + ('00' + (mx + 1)).slice(-3);
       src = { code: code, name: nm, category: txt(p.category, 40) || 'อื่นๆ', unit: un, cost: 0, pack: pk > 1 ? pk : '', packName: pk > 1 ? (txt(p.packName, 20) || 'กล่อง') : '', openDays: '', min: 0 };
     }
-    if (stockRow(u.branch, code)) err('"' + src.name + '" มีในใบนับของสาขานี้แล้ว');
+    var hid = stockRow(u.branch, code); if (hid && on(hid.hidden)) { upd('Stock', hid, { hidden: false }); log(u, 'countUnhide', u.branch + ' ' + code); return { code: code, name: String(hid.name) }; }
+    if (hid) err('"' + src.name + '" มีในใบนับของสาขานี้แล้ว');
     add('Stock', { branch: u.branch, code: code, name: String(src.name), category: String(src.category || ''), unit: String(src.unit || ''), qty: 0, cost: num(src.cost), pack: src.pack || '', packName: String(src.packName || ''), openDays: src.openDays === undefined ? '' : src.openDays, min: num(src.min), lot: '', expire: '' });
     log(u, 'countAddItem', u.branch + ' ' + code + ' ' + src.name);
     return { code: code, name: String(src.name) };
+  };
+  // ผู้จัดการกด ✕ เอาของที่สาขาไม่มีออกจากใบนับ (ซ่อนเฉพาะสาขานี้ · ถ้าระบบยังมียอดค้าง ปรับเป็น 0 + แจ้งแอดมิน · เพิ่มกลับได้จาก "+ เพิ่มของที่ไม่มีในใบ")
+  A.countHideItem = function (p, u) {
+    var s = stockRow(u.branch, txt(p.stock, 20)); if (!s) err('ไม่พบของในสาขานี้');
+    if (rows('OpenVials').some(function (v) { return v.branch === u.branch && String(v.stock) === String(s.code) && v.status === 'OPEN'; })) err('มีขวดแบ่งของ "' + s.name + '" เปิดอยู่ — ลบไม่ได้');
+    var q = r4(num(s.qty)), val = r2(q * num(s.cost));
+    if (Math.abs(q) >= 0.0001) add('StockMoves', { time: stamp(), branch: u.branch, stock: s.code, name: s.name, qty: -q, type: 'ไม่มีที่สาขา (ลบจากใบนับ)', ref: '', by: u.name, balance: 0 });
+    upd('Stock', s, { hidden: true, qty: 0 }); log(u, 'countHideItem', u.branch + ' ' + s.code + ' ' + s.name + (q ? ' ปรับ ' + q : ''));
+    if (Math.abs(q) >= 0.0001) adminNotify('🗑 ' + u.name + ' ลบ "' + s.name + '" ออกจากสต้อก ' + u.branch + ' (ไม่มีที่สาขา) · ระบบเคยมี ' + q + ' ' + (s.unit || '') + (val ? ' มูลค่า ' + val + ' บาท' : '') + ' → ปรับเป็น 0');
+    return { ok: true, adj: q };
   };
   // นับขวดแบ่งที่เปิดอยู่: ผู้จัดการนับเป็น cc/shot → แปลงเป็นหน่วยสต้อกที่ฝั่งแอพแล้ว · ต่างเล็กน้อยจากการปัดเศษ (≤0.2% ของขวด) ถือว่าตรง
   function countVial(l, u) { var v = find('OpenVials', 'id', txt(l.vial)); if (!v || v.branch !== u.branch) err('ไม่พบขวดแบ่ง ' + l.vial);
@@ -9126,7 +9137,7 @@ SCR.stock = function (tab) {
   if (tab === 'count') body = call('countSheet').then(function (c) {
     S.v.cnt = c;
     return '<div class="stack">' + (c.base ? '<div class="note w"><b>🔄 นับตั้งต้นใหม่</b> — นับของจริงทั้งหมด (ขวด/หัวเต็ม + ขวดแบ่งที่เปิดอยู่เป็น cc/shot) ครั้งนี้ไม่ต้องใส่เหตุผล ยอดที่นับเป็นยอดเริ่มต้นทันที · ของที่ไม่มีให้ใส่ 0</div>' : '') + '<div class="note small">นับประจำสัปดาห์ (ทุกวัน' + esc(c.dueDay) + ') · ของแบ่งใช้: ตารางบนนับเฉพาะขวดเต็มที่ยังไม่เปิด · ขวดแบ่งที่เปิดอยู่นับเป็น cc/shot ด้านล่าง · ระบบจะไม่โชว์ยอดในระบบระหว่างนับ เพื่อให้นับจริง' + (c.last ? ' · ครั้งล่าสุด ' + esc(c.last.time) + ' ต่าง ' + bt(c.last.diffValue) : '') + '</div>' +
-      '<div class="card tbl"><table><thead><tr><th>รายการ (ของแพงก่อน)</th><th class="n">นับได้</th></tr></thead><tbody>' + c.items.map(function (s, i) { var kv = (S.cntKeep || {})[s.code]; return '<tr' + (S.cntNew === s.code ? ' id="cnew"' : '') + '><td>' + esc(s.name) + (S.cntNew === s.code ? ' <span class="pill g">เพิ่งเพิ่ม</span>' : '') + ' <span class="xs muted">' + (s.pack ? 'นับเป็น' + esc(s.packName || 'ขวด') + (s.split ? ' (เฉพาะที่ยังไม่เปิด)' : '') + ' · 1 ' + esc(s.packName || 'ขวด') + ' = ' + fm(s.pack) + ' ' + esc(s.unit) : esc(s.unit)) + '</span></td><td class="n"><input data-ct="' + i + '" type="number" inputmode="decimal" step="any" value="' + esc(kv != null ? kv : '') + '" style="width:110px;min-height:38px"> <span class="xs muted">' + esc(s.pack ? (s.packName || 'ขวด') : '') + '</span></td></tr>'; }).join('') + '</tbody></table></div>' +
+      '<div class="card tbl"><table><thead><tr><th>รายการ (ของแพงก่อน)</th><th class="n">นับได้</th></tr></thead><tbody>' + c.items.map(function (s, i) { var kv = (S.cntKeep || {})[s.code]; return '<tr' + (S.cntNew === s.code ? ' id="cnew"' : '') + '><td>' + esc(s.name) + (S.cntNew === s.code ? ' <span class="pill g">เพิ่งเพิ่ม</span>' : '') + ' <span class="xs muted">' + (s.pack ? 'นับเป็น' + esc(s.packName || 'ขวด') + (s.split ? ' (เฉพาะที่ยังไม่เปิด)' : '') + ' · 1 ' + esc(s.packName || 'ขวด') + ' = ' + fm(s.pack) + ' ' + esc(s.unit) : esc(s.unit)) + '</span></td><td class="n"><input data-ct="' + i + '" type="number" inputmode="decimal" step="any" value="' + esc(kv != null ? kv : '') + '" style="width:110px;min-height:38px"> <span class="xs muted">' + esc(s.pack ? (s.packName || 'ขวด') : '') + '</span> <button type="button" class="btn q sm" data-a="countHide" data-i="' + i + '" aria-label="ลบ" title="สาขานี้ไม่มีของนี้">✕</button></td></tr>'; }).join('') + '</tbody></table></div>' +
       ((c.vials || []).length ? '<div class="card stack"><h3>ขวดแบ่งที่เปิดอยู่ · นับว่าเหลือเท่าไหร่</h3><p class="small muted">ดูขวด/หัวที่เปิดแบ่งใช้อยู่ แล้วใส่ที่เหลือจริงเป็น cc หรือ shot (หมดแล้วใส่ 0)</p><div class="list">' + c.vials.map(function (v, i) { var m = vMix(v), un = m ? uu(v) : (v.packName || 'ขวด');
         return '<div class="li" style="flex-wrap:wrap"><div class="main"><div class="t">' + esc(v.name) + ' <span class="muted small">' + esc(v.id) + '</span></div><div class="s">' + (m ? (uu(v) === 'cc' ? 'ผสม ' + fm(m) + ' cc' : 'เต็ม ' + fm(m) + ' ' + esc(uu(v))) : 'ยังไม่ได้ใส่ว่าผสมกี่ cc · นับเป็นส่วนของขวด เช่น ครึ่งขวด = 0.5') + ' · ' + openedTxt(v.openedAt) + '</div></div><input data-cv="' + i + '" type="number" inputmode="decimal" step="any" min="0" style="width:110px" placeholder="เหลือ"><span class="small">' + esc(un) + '</span></div>'; }).join('') + '</div></div>' : '') +
       '<div class="row" style="flex-wrap:wrap"><button class="btn lg" data-a="countAdd">+ เพิ่มของที่ไม่มีในใบ</button><button class="btn p lg sp" data-a="countCheck">ตรวจยอดกับระบบ</button></div></div>';
@@ -9235,6 +9246,11 @@ ACT.wasteSave = function () {
   var r = [$('#wr').value, $('#wr2').value.trim()].filter(String).join(' · ');
   var wx = (S.stock || []).filter(function (y) { return y.code === $('#ws').value; })[0], wq = nz($('#wq').value) * (wx && (wx.split || wx.pack > 1) ? (wx.pack || 1) : 1);
   call('stockWaste', { stock: $('#ws').value, qty: wq, lot: $('#wl').value, reason: r, pin: pinVal() }, { write: true }).then(function () { S.stock = null; toast('บันทึกแล้ว'); refresh(); }).catch(fail);
+};
+ACT.countHide = function (el) {
+  var hs = S.v.cnt.items[+el.dataset.i]; S.cntKeep = S.cntKeep || {}; $$('[data-ct]').forEach(function (i) { S.cntKeep[S.v.cnt.items[+i.dataset.ct].code] = i.value; });
+  dialog({ title: 'ลบออกจากใบนับ?', ok: 'ลบ · สาขานี้ไม่มี', danger: true, body: '<p><b>' + esc(hs.name) + '</b></p><p class="small">เอาออกจากใบนับของสาขานี้ (สาขาอื่นไม่เกี่ยว) · ถ้าในระบบยังมียอดค้าง จะปรับเป็น 0 และแจ้งแอดมิน · ถ้ากดผิด เพิ่มกลับได้ที่ "+ เพิ่มของที่ไม่มีในใบ"</p>',
+    onOk: function () { return call('countHideItem', { stock: hs.code }, { write: true }).then(function () { delete S.cntKeep[hs.code]; toast('ลบ ' + hs.name + ' แล้ว'); refresh(); }); } });
 };
 ACT.countAdd = function () {
   var keep = {}; $$('[data-ct]').forEach(function (i) { if (i.value !== '') keep[S.v.cnt.items[+i.dataset.ct].code] = i.value; });
