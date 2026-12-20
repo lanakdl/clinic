@@ -1662,7 +1662,7 @@ var SCHEMA = {
   Items:      [['code','รหัสรายการ'],['name','ชื่อรายการ'],['category','หมวด'],['type','ประเภท'],['performer','ผู้ทำ'],
                ['p_DTCM','ราคา Dr.tan เชียงใหม่'],['p_TCPY','ราคา Tan พัทยา'],['p_JBCM','ราคา Jungbin เชียงใหม่'],['p_JBMS','ราคา Jungbin แม่สอด'],['p_TCST','ราคา Tan สุทธิสาร'],
                ['dfPct','DF แพทย์ %','n'],['dfFixed','DF แพทย์ บาท/ครั้ง (แทน %)','n'],['staffFee','ค่ามือพนักงาน (บาท/ครั้ง)','n'],['prepFee','ค่ามือตอนเตรียมให้หมอ (บาท/ครั้ง)','n'],['scrubFee','ค่ามือ Scrub (บาท/เคส)','n'],['circFee','ค่ามือ Circulating (บาท/เคส)','n'],['sessions','จำนวนครั้ง (คอร์ส)','n'],['validDays','อายุคอร์ส (วัน)','n'],
-               ['minutes','ใช้เวลา (นาที)','n'],['numb','ทายาชา (นาที)','n'],['roomType','ห้องที่ใช้'],['noConsult','ไม่ต้องพบแพทย์ก่อน (ลูกค้าใหม่คุยเซลแล้วทำเลย)'],['unit','หน่วยขาย (แบ่งขาย เช่น U, mg, cc)'],['presets','ปุ่มจำนวนลัด (เช่น 10,20,50)'],['note','หมายเหตุ'],['active','ใช้งาน','b'],['addedBy','เพิ่มจากหน้าร้านโดย'],['addedAt','เพิ่มเมื่อ','t'],['reviewed','บัญชีตรวจแล้ว'],['feeNext','ค่ามือหน่วยถัดไป (เช่น Filler cc ที่ 2 ขึ้นไป)','n'],['feeGroup','กลุ่มเคสผ่าตัด (หลัก+ออฟชั่น)'],['tierAt','ขั้นราคาเคส (รวมออฟชั่น)','n'],['scrubHi','Scrub เมื่อเกินขั้น','n'],['circHi','Circ เมื่อเกินขั้น','n'],['dfHiAt','DF ขั้นสูงเมื่อจำนวนถึง','n'],['dfHi','DF ขั้นสูง %','n'],['feeTiers','ค่ามือตามจำนวน (เช่น 1:30,3:60)'],['staffPrice','ราคาพนักงาน','n'],['staffFree','สวัสดิการฟรีได้ (ใช่/ไม่)']],
+               ['minutes','ใช้เวลา (นาที)','n'],['numb','ทายาชา (นาที)','n'],['roomType','ห้องที่ใช้'],['noConsult','ไม่ต้องพบแพทย์ก่อน (ลูกค้าใหม่คุยเซลแล้วทำเลย)'],['unit','หน่วยขาย (แบ่งขาย เช่น U, mg, cc)'],['presets','ปุ่มจำนวนลัด (เช่น 10,20,50)'],['note','หมายเหตุ'],['active','ใช้งาน','b'],['addedBy','เพิ่มจากหน้าร้านโดย'],['addedAt','เพิ่มเมื่อ','t'],['reviewed','บัญชีตรวจแล้ว'],['feeNext','ค่ามือหน่วยถัดไป (เช่น Filler cc ที่ 2 ขึ้นไป)','n'],['feeGroup','กลุ่มเคสผ่าตัด (หลัก+ออฟชั่น)'],['tierAt','ขั้นราคาเคส (รวมออฟชั่น)','n'],['scrubHi','Scrub เมื่อเกินขั้น','n'],['circHi','Circ เมื่อเกินขั้น','n'],['dfHiAt','DF ขั้นสูงเมื่อจำนวนถึง','n'],['dfHi','DF ขั้นสูง %','n'],['feeTiers','ค่ามือตามจำนวน (เช่น 1:30,3:60)'],['staffPrice','ราคาพนักงาน','n'],['staffFree','สวัสดิการฟรีได้ (ใช่/ไม่)'],['noSplit','ไม่แยกทำในห้อง (ชื่อมี + )','b']],
   CourseItems:[['course','รหัสคอร์ส'],['courseName','ชื่อคอร์ส'],['item','รหัสรายการที่ใช้ได้'],['itemName','ชื่อรายการ'],['sessions','จำนวนครั้ง','n']],
   Promos:     [['code','รหัสโปร'],['name','ชื่อโปร'],['p_DTCM','ราคา Dr.tan เชียงใหม่'],['p_TCPY','ราคา Tan พัทยา'],['p_JBCM','ราคา Jungbin เชียงใหม่'],['p_JBMS','ราคา Jungbin แม่สอด'],['p_TCST','ราคา Tan สุทธิสาร'],
                ['start','วันเริ่ม'],['end','วันหมด'],['part','รายการในชุด'],['item','รหัสรายการ'],['qty','จำนวน','n'],['fullPrice','ราคาเต็ม','n'],['free','ของแถม'],['choice','ตัวเลือก'],['buffetDF','บุฟเฟต์ DF บาท/ครั้ง','n']],
@@ -3357,7 +3357,7 @@ function makeCore(store) {
         else if (!blank(it.staffPrice)) sp = { price: num(it.staffPrice), name: String(it.name) + ' (ราคาพนักงาน · ' + staffNick(stf) + ')' }; }
       var keep = !!l.keep && typeOf(it) === 'proc' && !(stf && l.perk);
       var ao = addOrder(v, it, l.qty, u, { disc: l.free ? 1e12 : l.disc, upsell: l.upsell || fromRoom, seller: p.seller, choice: l.choice, free: !!l.free, later: !!l.later, price: sp.price, name: keep ? keptName(sp.name || it.name) : sp.name, type: keep ? 'course' : undefined, forceStatus: keep ? '-' : undefined });
-      if (keep) upd('Orders', ao, { kept: true });
+      if (keep) upd('Orders', ao, { kept: true }); else if (!(stf && l.perk)) splitCombo(ao, it, v);
       if (stf && l.perk) { add('StaffPerks', { id: nextId('SP', 'seq_SP', 5), staff: String(stf.code), period: per, item: String(it.code), name: String(it.name), order: ao.id, vn: v.vn, branch: u.branch, at: stamp(), by: u.name, status: 'USED' }); usedPerk = true; }
       if (isMJ(it.name) && typeOf(it) === 'proc' && /ปากกาลูกค้า|ปากกาของลูกค้า|ฝากปากกา/.test(String(it.name))) addMjFee(v, ao, u);   // ฉีดจากปากกาที่ลูกค้าซื้อเหมาไว้ (เข็มเดี่ยวที่แบ่งขาย = DF % ปกติ ไม่เก็บ 50)
       return ao;
@@ -3369,6 +3369,22 @@ function makeCore(store) {
     return { vn: v.vn, queue: v.queue, stage: v.stage, orders: out.map(clean) };
   };
 
+  // โปรคู่ (ชื่อมี " + " เช่น Oligio 400 + Ultra 400) → แยกเป็นหลายรายการให้ห้องทรีตเมนต์ทำ/เก็บไว้ทีละอย่าง · ราคา/ส่วนลด/ค่ามือแบ่งตามราคาเต็มของแต่ละตัว (หาไม่เจอ = แบ่งเท่ากัน) · ยอดรวมเท่าเดิม
+  function splitCombo(o, it, v) {
+    if (typeOf(it) !== 'proc' || on(it.noSplit) || isMJ(it.name)) return;
+    var parts = String(it.name).split(/\s+\+\s+/).map(function (x) { return x.trim(); }).filter(String); if (parts.length < 2 || parts.length > 4) return;
+    var key = function (x) { return normName(x).replace(/shots?\.?$/, ''); };
+    var w = parts.map(function (pn) { var k = key(pn), m = rows('Items').filter(function (x) { return typeOf(x) === 'proc' && String(x.code) !== String(it.code) && key(x.name) === k && priceAt(x, v.branch) > 0; })[0]; return m ? num(priceAt(m, v.branch)) : 0; });
+    if (w.some(function (x) { return !(x > 0); })) w = parts.map(function () { return 1; });
+    var ws = sum(w, function (x) { return x; }), acc = { price: 0, disc: 0, total: 0, staffFee: 0 }, base = { price: num(o.price), disc: num(o.disc), total: num(o.total), staffFee: num(o.staffFee) }, sfx = ' · (' + String(it.name) + ')', oname = String(o.name);
+    parts.forEach(function (pn, k) {
+      var last = k === parts.length - 1, sh = {}; ['price', 'disc', 'total', 'staffFee'].forEach(function (f) { sh[f] = last ? r2(base[f] - acc[f]) : r2(base[f] * w[k] / ws); acc[f] = r2(acc[f] + sh[f]); });
+      var nm = oname.replace(String(it.name), pn + sfx); if (nm === oname) nm = pn + sfx;
+      if (k === 0) { upd('Orders', o, { name: nm, price: sh.price, disc: sh.disc, total: sh.total, staffFee: sh.staffFee }); return; }
+      var c = {}; Object.keys(o).forEach(function (f) { if (f.charAt(0) !== '_') c[f] = o[f]; });
+      c.id = nextId('OR', 'seq_OR', 7); c.name = nm; c.price = sh.price; c.disc = sh.disc; c.total = sh.total; c.staffFee = sh.staffFee; add('Orders', c);
+    });
+  }
   function restoreCourse(id) { var c = find('Courses', 'id', id); if (!c) return; upd('Courses', c, { used: Math.max(0, num(c.used) - 1), status: c.status === 'USED' ? 'ACTIVE' : c.status }); }
   function redeem(id, u, v) {
     var c = find('Courses', 'id', id); if (!c) err('ไม่พบคอร์ส');
