@@ -4711,11 +4711,24 @@ function makeCore(store) {
     return { ok: true, staff: Object.keys(by).length };
   }
   // แก้ข้อมูลครั้งเดียว (เจ้าของสั่ง) — ทำผ่าน cron แล้วจำไว้ไม่ทำซ้ำ
-  function dataFixes() {
+  function dataFixes() { fixMjPen();
     var done = find('Settings', 'key', 'fix_tube1'); if (done) return { ok: true };
     var n = 0; ['PD07', 'PD10', 'PD09', 'PD08'].forEach(function (c) { var it = find('Items', 'code', c); if (it && /\((2|3) หลอด\)/.test(String(it.name))) { upd('Items', it, { name: String(it.name).replace(/\((2|3) หลอด\)/, '(1 หลอด)') }); n++; } });
     add('Settings', { key: 'fix_tube1', value: stamp() + ' เปลี่ยนชื่อยา AS/OO/AFE/ZE เป็น 1 หลอด (' + n + ')' });
     log({ code: 'SYSTEM', name: 'ระบบ' }, 'dataFix', 'ยา 1 หลอด ' + n + ' รายการ'); return { ok: true, n: n };
+  }
+  // Mounjaro 15mg เปลี่ยนจากนับเป็น mg (1 ปากกา = 60) → นับเป็นปากกาเหมือนขนาดอื่น · เข็มฉีดตัดจากปากกาขนาดของตัวเอง (1 เข็ม = 1/4 ปากกา)
+  function fixMjPen() {
+    if (find('Settings', 'key', 'fix_mjpen')) return; var sys = { code: 'SYSTEM', name: 'ระบบ' }, nS = 0, nB = 0;
+    rows('Stock').filter(function (s) { return String(s.code) === 'S044' && String(s.unit) === 'mg'; }).forEach(function (s) {
+      var pk = num(s.pack) || 60, ov = rows('OpenVials').filter(function (v) { return v.branch === s.branch && String(v.stock) === 'S044' && v.status === 'OPEN'; }), extra = 0;
+      ov.forEach(function (v) { extra += num(v.left); upd('OpenVials', v, { status: 'EMPTY', left: 0 }); });
+      var q = r4((num(s.qty) + extra) / pk);
+      upd('Stock', s, { qty: q, cost: r2(num(s.cost) * pk), unit: 'ปากกา', pack: '', packName: 'ปากกา', openDays: 28 });
+      add('StockMoves', { time: stamp(), branch: s.branch, stock: 'S044', name: s.name, qty: 0, type: 'เปลี่ยนหน่วย mg → ปากกา', ref: 'เดิม ' + num(s.qty) + ' mg' + (extra ? ' + ขวดแบ่ง ' + extra + ' mg' : ''), by: 'ระบบ', balance: q }); nS++; });
+    var map = { MJ01: ['S040', 0.25], MJ02: ['S040', 0.25], MJ05: ['S041', 0.25], MJ07: ['S042', 0.25], MJ08: ['S043', 1], MJ10: ['S044', 1] };
+    rows('BOM').filter(function (b) { return map[String(b.item)] && String(b.stock) === 'S044'; }).forEach(function (b) { var m = map[String(b.item)]; upd('BOM', b, { stock: m[0], qty: m[1] }); nB++; });
+    add('Settings', { key: 'fix_mjpen', value: stamp() + ' Mounjaro 15mg → ปากกา (' + nS + ' สาขา · BOM ' + nB + ')' }); log(sys, 'dataFix', 'Mounjaro ปากกา ' + nS + '/' + nB);
   }
   A.feeClaimMine = function (p, u) {
     var open = rows('FeeClaims').filter(function (c) { return String(c.staff) === u.code && (c.status === 'SENT' || c.status === 'SUBMITTED'); }).map(function (c) {
@@ -5283,7 +5296,7 @@ function makeCore(store) {
     var code = txt(p.stock, 20), src = code ? rows('Stock').filter(function (r) { return String(r.code) === code; })[0] : null;
     if (code && !src) err('ไม่พบของรหัส ' + code);
     if (!src) {
-      var nm = txt(p.name, 120), un = txt(p.unit, 20); if (nm.length < 2) err('ใส่ชื่อของ'); if (!un) err('ใส่หน่วยเล็กสุด เช่น เม็ด, ชิ้น, หลอด, cc');
+      var nm = txt(p.name, 120), un = txt(p.unit, 20); if (nm.length < 2) err('ใส่ชื่อของ'); if (!un) err('เลือกว่านับเป็นอะไร เช่น ชิ้น, กล่อง, ปากกา, หลอด');
       var dup = rows('Stock').filter(function (r) { return String(r.name).trim().toLowerCase() === nm.toLowerCase(); })[0]; if (dup) err('มี "' + dup.name + '" อยู่แล้ว — เลือกจากรายการแทน');
       var pk = num(p.pack), mx = 0; rows('Stock').forEach(function (r) { var m = String(r.code).match(/^S(\d+)$/); if (m) mx = Math.max(mx, +m[1]); }); code = 'S' + ('00' + (mx + 1)).slice(-3);
       src = { code: code, name: nm, category: txt(p.category, 40) || 'อื่นๆ', unit: un, cost: 0, pack: pk > 1 ? pk : '', packName: pk > 1 ? (txt(p.packName, 20) || 'กล่อง') : '', openDays: '', min: 0 };
@@ -6686,15 +6699,16 @@ function cntAddDlg(c, done) {
   var dl = function (id, xs) { return '<datalist id="' + id + '">' + (xs || []).map(function (v) { return '<option value="' + esc(v) + '">'; }).join('') + '</datalist>'; };
   return dialog({ title: 'เพิ่มของที่ไม่มีในใบนับ', ok: 'เพิ่มเข้าใบนับ', noFocus: true,
     body: '<label>เลือกของที่มีในระบบ (สาขาอื่น/คลังกลาง)<select id="ca-s"><option value="">— ของใหม่ ยังไม่เคยมีในระบบ —</option>' + o + '</select></label>' +
-      '<div id="ca-new" class="stack"><div class="g2"><label>ชื่อของ *<input id="ca-n" placeholder="เช่น Roacta 10mg"></label><label>หน่วยเล็กสุด *<input id="ca-u" list="ca-ul" placeholder="เม็ด / ชิ้น / หลอด / cc"></label></div>' +
-      '<label>หมวด<input id="ca-c" list="ca-cl" placeholder="เช่น ยา, สินค้า"></label>' +
-      '<div class="g2"><label>นับเป็นกล่อง/ขวด? 1 กล่องมีกี่หน่วย<input id="ca-p" type="number" inputmode="decimal" min="0" placeholder="ว่าง = นับทีละหน่วย"></label><label>ชื่อหน่วยใหญ่<input id="ca-pn" placeholder="กล่อง / ขวด / หัว"></label></div></div>' +
+      '<div id="ca-new" class="stack"><label>ชื่อของ *<input id="ca-n" placeholder="เช่น Roacta 10mg"></label>' +
+      '<div class="small b">นับเป็น *</div><div class="chips" id="ca-uc">' + ['ชิ้น', 'กล่อง', 'ขวด', 'หลอด', 'ปากกา', 'แผง', 'เม็ด', 'ซอง'].map(function (x) { return '<button type="button" data-u="' + x + '">' + x + '</button>'; }).join('') + '</div>' +
+      '<input id="ca-u" list="ca-ul" placeholder="หรือพิมพ์เอง">' +
+      '<label>หมวด<input id="ca-c" list="ca-cl" placeholder="เช่น ยา, สินค้า"></label></div>' +
       dl('ca-ul', c.units) + dl('ca-cl', c.categories) +
       '<p class="xs muted">เพิ่มเข้าสต้อกสาขานี้ยอด 0 แล้วกรอกจำนวนที่นับได้ในใบ · ส่วนต่างรอบัญชีอนุมัติเหมือนรายการอื่น</p>',
-    mount: function (b) { var s = b.querySelector('#ca-s'), nw = b.querySelector('#ca-new'), tg = function () { nw.hidden = !!s.value; }; s.onchange = tg; tg(); if (typeof selSearch === 'function') selSearch(s, '🔍 ค้นหาของ'); },
+    mount: function (b) { var s = b.querySelector('#ca-s'), nw = b.querySelector('#ca-new'), tg = function () { nw.hidden = !!s.value; }; s.onchange = tg; tg(); var uc = b.querySelector('#ca-uc'), ui = b.querySelector('#ca-u'), mark = function () { Array.prototype.forEach.call(uc.children, function (x) { x.classList.toggle('on', x.dataset.u === ui.value.trim()); }); }; uc.onclick = function (e) { var x = e.target.closest('[data-u]'); if (!x) return; ui.value = x.dataset.u; mark(); }; ui.oninput = mark; if (typeof selSearch === 'function') selSearch(s, '🔍 ค้นหาของ'); },
     onOk: function (b) {
       var v = function (id) { var e = b.querySelector('#' + id); return e ? e.value.trim() : ''; };
-      return call('countAddItem', { stock: v('ca-s'), name: v('ca-n'), unit: v('ca-u'), category: v('ca-c'), pack: v('ca-p'), packName: v('ca-pn') }, { write: true }).then(function (r) { toast('เพิ่ม "' + r.name + '" เข้าใบนับแล้ว'); if (done) done(r); });
+      return call('countAddItem', { stock: v('ca-s'), name: v('ca-n'), unit: v('ca-u'), category: v('ca-c'), pack: '', packName: '' }, { write: true }).then(function (r) { toast('เพิ่ม "' + r.name + '" เข้าใบนับแล้ว'); if (done) done(r); });
     } });
 }
 
@@ -7555,7 +7569,7 @@ ACT.bomLinkDlg = function (el) {
     dialog({ title: 'ผูกสต้อก · ' + d.name, ok: 'บันทึก', noFocus: true,
       body: (d.bom.length ? '<div class="small">ผูกอยู่: ' + d.bom.map(function (b) { return esc(b.name) + ' ×' + fm(b.qty) + ' ' + esc(b.unit) + (b.inBranch ? ' <span class="pill g">มีที่สาขานี้ · เหลือ ' + fm(b.left) + '</span>' : ' <span class="pill d">ยังไม่มีที่สาขานี้</span>'); }).join('<br>') + '</div>' : '') +
         '<label>ของในสต้อก<select id="bl-s">' + opts(d.stock.map(function (x) { return [x.code, x.name + ' · ' + x.unit + (x.here ? '' : ' (ยังไม่มีที่สาขานี้)')]; }), d.bom[0] ? d.bom[0].stock : '', '— ของใหม่ (ยังไม่เคยมีในสต้อก) —') + '</select></label>' +
-        '<div id="bl-new" class="g2"><label>ชื่อของในสต้อก *<input id="bl-n" value="' + esc(d.name) + '"></label><label>หน่วยเล็กสุด *<input id="bl-u" placeholder="เม็ด / ชิ้น / หลอด"></label></div>' +
+        '<div id="bl-new" class="g2"><label>ชื่อของในสต้อก *<input id="bl-n" value="' + esc(d.name) + '"></label><label>นับเป็น (หน่วย) *<input id="bl-u" placeholder="ชิ้น / กล่อง / ปากกา / หลอด"></label></div>' +
         '<label>ขาย 1 ชิ้น ตัดสต้อกกี่หน่วย *<input id="bl-q" type="number" inputmode="decimal" min="0" step="any" value="' + (d.bom[0] ? d.bom[0].qty : 1) + '"></label>' +
         (mgr ? '' : '<label>รหัสผู้จัดการ (อนุมัติ) *<input id="bl-p" type="password" inputmode="numeric" autocomplete="off"></label>') +
         '<p class="xs muted">ของใหม่/ของที่ยังไม่มีที่สาขานี้ จะเพิ่มเข้าสต้อกสาขานี้ยอด 0 → เติมจำนวนที่ "รับของจากบริษัท" ก่อนรับเงิน</p>',
