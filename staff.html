@@ -1782,7 +1782,8 @@ function makeCore(store) {
   function issue(b, need, type, ref, u, who) {
     var codes = Object.keys(need).filter(function (c) { return need[c] > 0; }), short = [], lots = [];
     codes.forEach(function (c) { var s = stockRow(b, c); if (!s) { short.push(c + ' (ไม่มีในสต้อกสาขานี้)'); return; }
-      var pf0 = VPREF[c], avail = r4(num(s.qty) + (splittable(s) ? openLeft(b, c) + (pf0 && pf0.open && num(pf0.size) > 0 ? num(pf0.size) - Math.min(vpack(s), num(s.qty)) : 0) : 0)); if (avail < need[c]) short.push(s.name + ' เหลือ ' + avail + ' ต้องใช้ ' + need[c]); });
+      var pf0 = VPREF[c], avail = r4(num(s.qty) + (splittable(s) ? openLeft(b, c) + (pf0 && pf0.open && num(pf0.size) > 0 ? num(pf0.size) - Math.min(vpack(s), num(s.qty)) : 0) : 0)); if (avail < need[c]) { var pk = num(s.pack), pn = String(s.packName || 'ขวด'), un = String(s.unit || ''), pq = function (q) { return pk > 1 ? r2(q / pk) + ' ' + pn + ' (' + r4(q) + ' ' + un + ')' : r4(q) + (un ? ' ' + un : ''); };
+        short.push(s.name + ' เหลือ ' + pq(avail) + ' ต้องใช้ ' + pq(need[c]) + (avail <= 0 ? ' · สาขานี้ไม่มีของในระบบ — รับของ/นับสต้อกก่อน หรือกดบันทึกทีหลัง' : '')); } });
     if (short.length) err('ของไม่พอ: ' + short.join(', '));
     codes.forEach(function (c) {
       var s = stockRow(b, c), q = need[c], used = [];
