@@ -1866,7 +1866,7 @@ function makeCore(store) {
     clock: ALL, myDay: ALL, myEarnings: ALL,
     ownerReport: ['account', 'manager'], feesReport: ['account', 'manager'], feeDays: ['account', 'manager'], feeDay: ['account', 'manager'], feeConfirm: ['manager'], feeReopen: ['manager'], feeEdit: ['manager'],
     stockList: STOCKV.concat(['front']), reqSuggest: STOCKR, reqCreate: STOCKR, reqList: STOCKV, reqApprove: ['central'], reqReceive: STOCKR, centralReceive: ['central'],
-    countSheet: ['manager'], countSubmit: ['manager'], countAddItem: ['manager'], countHideItem: ['manager']
+    countSheet: ALL, countSubmit: ALL, countAddItem: ALL, countHideItem: ALL
   };
   var STOCK_ACTIONS = ['roomIssue', 'stockWaste', 'vialOpen', 'vialDiscard', 'reqCreate', 'reqReceive', 'countSubmit', 'countSheet', 'countAddItem', 'recordSupplies', 'reqSuggest', 'branchReceive'];
   var WRITES = { arApprove: 1, registerPatient: 1, patientConsent: 1, setPhoto: 1, addLegacyCourse: 1, apptCreate: 1, apptCancel: 1, apptMove: 1, apptArrive: 1, apptNoShow: 1, createVisit: 1, cancelVisit: 1,
@@ -2376,9 +2376,9 @@ function makeCore(store) {
     var tw = offWin(), tday = +today().slice(8, 10), tnm = monNext(today()), autoMine = rows('DayOffs').filter(function (x) { return String(x.staff) === u.code && x.kind === 'ระบบลงให้' && x.status === 'OK' && String(x.date) > today() && String(x.created).slice(0, 10) >= addD(today(), -7); }).map(function (x) { return String(x.date); }).sort(), out = { autoOff: autoMine, offWindow: (function () { var ro = offReopen(); return ro && ro.active ? { month: ro.month, used: offsOf(u.code, ro.month).length, quota: offQuotaFor(u.code, ro.month), hol: 0, until: +ro.until.slice(8, 10), reopen: ro.until } : null; })() || (tday >= tw.a && tday <= tw.b ? { month: tnm, used: offsOf(u.code, tnm).length, quota: offQuotaFor(u.code, tnm), hol: holExtra(offBr(u.code) || u.branch, tnm), until: tw.b } : null), otPending: A.otPending(p, u).length, offPending: A.offPending(p, u).length, myPending: rows('DayOffs').filter(function (x) { return String(x.staff) === u.code && x.status === 'PENDING'; }).length, count: null, vac: null, closed: [] };
     try { var hb = offBr(u.code) || u.branch, h14 = addD(today(), 14); out.closed = holList(hb).filter(function (h) { return /ปิด/.test(String(h.mode)) && String(h.date) >= today() && String(h.date) <= h14; }).map(function (h) { return { date: String(h.date), name: String(h.name || ''), deduct: /หัก/.test(String(h.mode)) }; }); } catch (e) {}
     try { var vi = vacInfo(u.code, today().slice(0, 4)); if (vi.left > 0) out.vac = { left: vi.left, days: vi.days, daysToEnd: Math.round((new Date(vi.until + 'T00:00:00Z') - new Date(today() + 'T00:00:00Z')) / 864e5) }; } catch (e) {}
-    if (roleIn(u, ['manager'])) {
-      var ws = weekStart(today()), last = rows('Counts').filter(function (c) { return c.branch === u.branch; }).slice(-1)[0], done = rows('Counts').some(function (c) { return c.branch === u.branch && String(c.time).slice(0, 10) >= ws; });
-      out.count = { done: done, weekStart: ws, last: last ? String(last.time) : '', dueDay: setting('countDay', 'จันทร์'), branch: u.branchName };
+    var cbr = cntBrs(u)[0]; if (cbr) {
+      var ws = weekStart(today()), last = rows('Counts').filter(function (c) { return c.branch === cbr; }).slice(-1)[0], done = rows('Counts').some(function (c) { return c.branch === cbr && String(c.time).slice(0, 10) >= ws; });
+      out.count = { done: done, weekStart: ws, last: last ? String(last.time) : '', dueDay: setting('countDay', 'จันทร์'), branch: cbr === u.branch ? u.branchName : brName(cbr), br: cbr };
     }
     return out;
   };
@@ -2440,7 +2440,8 @@ function makeCore(store) {
       var late = wd - cdi;
       var mg = rows('Staff').filter(function (s) { return on(s.active) && String(s.branch) === String(b.code) && rolesOf(s).indexOf('manager') >= 0; });
       // สาขาที่ไม่มีผู้จัดการ (เช่น Jungbin) → เตือนผู้ดูแลระบบที่เข้าสาขานั้นได้แทน
-      (mg.length ? mg : rows('Staff').filter(function (s) { return on(s.active) && rolesOf(s).indexOf('admin') >= 0 && canBranch(s, String(b.code)); })).filter(function (s) { return String(s.lineId || '') && !isDayOff(s, t); }).forEach(function (s) {
+      var cn = mg.length ? [] : rows('Staff').filter(function (s) { return on(s.active) && workBrs(s.code).indexOf(String(b.code)) >= 0 && rolesOf(s).some(function (r) { return ['assistant', 'nurse', 'therapist', 'front', 'manager'].indexOf(r) >= 0; }); });
+      (mg.length ? mg : cn.length ? cn : rows('Staff').filter(function (s) { return on(s.active) && rolesOf(s).indexOf('admin') >= 0 && canBranch(s, String(b.code)); })).filter(function (s) { return String(s.lineId || '') && !isDayOff(s, t); }).forEach(function (s) {
         out.push({ to: String(s.lineId), name: String(s.nick || s.name), branch: String(b.code), text: '📦 นับสต้อกประจำสัปดาห์ · ' + b.name + '\n' + (late > 0 ? 'เลยวันนับมา ' + late + ' วันแล้ว — ' : '') + 'สัปดาห์นี้ยังไม่ได้นับ' +
           (last ? '\nนับครั้งล่าสุด ' + last.time : '') + '\n\n⚠️ ถ้ายังไม่นับสต็อกให้ครบ ค่าคอมของคุณจะไม่ออก' + '\n\nกดเพื่อเริ่มนับ (เมนู งานของฉัน):\n' + link });
       });
@@ -4727,13 +4728,16 @@ function makeCore(store) {
     return { ok: true, staff: Object.keys(by).length };
   }
   // แก้ข้อมูลครั้งเดียว (เจ้าของสั่ง) — ทำผ่าน cron แล้วจำไว้ไม่ทำซ้ำ
-  function dataFixes() { fixMjPen();
+  function dataFixes() { fixMjPen(); fixJbStaff();
     var done = find('Settings', 'key', 'fix_tube1'); if (done) return { ok: true };
     var n = 0; ['PD07', 'PD10', 'PD09', 'PD08'].forEach(function (c) { var it = find('Items', 'code', c); if (it && /\((2|3) หลอด\)/.test(String(it.name))) { upd('Items', it, { name: String(it.name).replace(/\((2|3) หลอด\)/, '(1 หลอด)') }); n++; } });
     add('Settings', { key: 'fix_tube1', value: stamp() + ' เปลี่ยนชื่อยา AS/OO/AFE/ZE เป็น 1 หลอด (' + n + ')' });
     log({ code: 'SYSTEM', name: 'ระบบ' }, 'dataFix', 'ยา 1 หลอด ' + n + ' รายการ'); return { ok: true, n: n };
   }
   // Mounjaro 15mg เปลี่ยนจากนับเป็น mg (1 ปากกา = 60) → นับเป็นปากกาเหมือนขนาดอื่น · เข็มฉีดตัดจากปากกาขนาดของตัวเอง (1 เข็ม = 1/4 ปากกา)
+  function fixJbStaff() { if (find('Settings', 'key', 'fix_jbstaff')) return; var n = 0;
+    ['AS05', 'N01'].forEach(function (c) { var s = find('Staff', 'code', c); if (s) { upd('Staff', s, { branches: 'DTCM, JBCM' }); n++; } });
+    add('Settings', { key: 'fix_jbstaff', value: stamp() + ' ย้ง/สติ้กเกอร์ สาขาที่เข้าได้ = DTCM, JBCM (' + n + ')' }); log({ code: 'SYSTEM', name: 'ระบบ' }, 'dataFix', 'JB staff ' + n); }
   function fixMjPen() {
     if (find('Settings', 'key', 'fix_mjpen')) return; var sys = { code: 'SYSTEM', name: 'ระบบ' }, nS = 0, nB = 0;
     rows('Stock').filter(function (s) { return String(s.code) === 'S044' && String(s.unit) === 'mg'; }).forEach(function (s) {
@@ -5337,6 +5341,11 @@ function makeCore(store) {
   function countVial(l, u) { var v = find('OpenVials', 'id', txt(l.vial)); if (!v || v.branch !== u.branch) err('ไม่พบขวดแบ่ง ' + l.vial);
     var s = stockRow(u.branch, v.stock), sys = r4(num(v.left)), cnt = r4(Math.max(0, num(l.counted))), diff = r4(cnt - sys); if (Math.abs(diff) <= num(v.size) * 0.002) diff = 0;
     return { v: v, sys: sys, cnt: diff === 0 ? sys : cnt, diff: diff, val: r2(diff * num(s ? s.cost : 0)) }; }
+  // ใครนับสต้อกสาขาไหนได้: ผู้จัดการ = สาขาตัวเอง · สาขาที่ไม่มีผู้จัดการ (เช่น Jungbin) = ผู้ช่วย/พยาบาล/หน้าร้านที่ตั้ง "สาขาที่เข้าได้" ไว้ชัด ๆ ว่ามีสาขานั้น
+  function brHasMgr(b) { return rows('Staff').some(function (s) { return on(s.active) && String(s.branch) === String(b) && rolesOf(s).indexOf('manager') >= 0; }); }
+  function cntBrs(u) { var out = []; if (roleIn(u, ['manager'])) out.push(u.branch);
+    if (roleIn(u, ['assistant', 'nurse', 'therapist', 'front', 'manager'])) workBrs(u.code).forEach(function (b) { if (out.indexOf(b) < 0 && b !== 'CENTRAL' && !brHasMgr(b)) out.push(b); });
+    return out; }
   function setKV(k, v) { var f = find('Settings', 'key', k); if (f) upd('Settings', f, { value: v }); else add('Settings', { key: k, value: v }); }
   function applyCountLine(c, l, by) {
     if (l.vial) { var vv = find('OpenVials', 'id', String(l.vial)); if (!vv) return; var nl = r4(Math.max(0, num(vv.left) + num(l.diff)));
@@ -5430,6 +5439,11 @@ function makeCore(store) {
     if (out.length) adminNotify('📦 ผลนับสต้อกไม่ตรง · ' + brName(u.branch) + ' ' + c.id + '\nนับโดย ' + u.name + '\n' + out.slice(0, 10).map(function (x) { return '• ' + x.name + ' ' + (x.diff > 0 ? '+' : '') + x.diff + (x.value ? ' (' + fmt(x.value) + ' บาท)' : ''); }).join('\n') + (out.length > 10 ? '\n…อีก ' + (out.length - 10) + ' รายการ' : '') + '\nส่วนต่างรวม ' + fmt(r2(dv)) + ' บาท\n👉 อนุมัติในระบบ (เมนู อนุมัติผลนับสต้อก): ' + appLink());
     return { id: c.id, diffValue: r2(dv), diffs: out, pending: out.length > 0 };
   };
+  ['countSheet', 'countSubmit', 'countAddItem', 'countHideItem'].forEach(function (fn) { var orig = A[fn];
+    A[fn] = function (p, u) { var b = txt((p || {}).cntBr, 10) || u.branch, boss = roleIn(u, ['owner', 'admin']);
+      if (!boss && cntBrs(u).indexOf(b) < 0) err(b === u.branch ? 'นับสต้อกได้เฉพาะผู้จัดการ (หรือคนที่ดูแลสาขาที่ไม่มีผู้จัดการ)' : 'ไม่มีสิทธิ์นับสต้อกสาขา ' + brName(b));
+      if (fn === 'countHideItem' && !boss && !(roleIn(u, ['manager']) && b === u.branch) && brHasMgr(b)) err('ลบของออกจากใบนับได้เฉพาะผู้จัดการ');
+      return orig(p, b === u.branch ? u : Object.assign({}, u, { branch: b, branchName: brName(b) })); }; });
   // ผลนับที่ไม่ตรง: สต้อกยังไม่ถูกปรับจนกว่าบัญชีจะอนุมัติ (กันพนักงานปรับยอดเอง)
   A.countPending = function (p, u) {
     var inB = scopeFn('ALL', u);
