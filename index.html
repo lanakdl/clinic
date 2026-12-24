@@ -4736,7 +4736,7 @@ function makeCore(store) {
     return { ok: true, staff: Object.keys(by).length };
   }
   // แก้ข้อมูลครั้งเดียว (เจ้าของสั่ง) — ทำผ่าน cron แล้วจำไว้ไม่ทำซ้ำ
-  function dataFixes() { fixMjPen(); fixJbStaff(); fixAs07();
+  function dataFixes() { fixMjPen(); fixJbStaff(); fixAs07(); fixN172(); fixReview1224();
     var done = find('Settings', 'key', 'fix_tube1'); if (done) return { ok: true };
     var n = 0; ['PD07', 'PD10', 'PD09', 'PD08'].forEach(function (c) { var it = find('Items', 'code', c); if (it && /\((2|3) หลอด\)/.test(String(it.name))) { upd('Items', it, { name: String(it.name).replace(/\((2|3) หลอด\)/, '(1 หลอด)') }); n++; } });
     add('Settings', { key: 'fix_tube1', value: stamp() + ' เปลี่ยนชื่อยา AS/OO/AFE/ZE เป็น 1 หลอด (' + n + ')' });
@@ -4746,6 +4746,18 @@ function makeCore(store) {
   function fixJbStaff() { if (find('Settings', 'key', 'fix_jbstaff')) return; var n = 0;
     ['AS05', 'N01'].forEach(function (c) { var s = find('Staff', 'code', c); if (s) { upd('Staff', s, { branches: 'DTCM, JBCM' }); n++; } });
     add('Settings', { key: 'fix_jbstaff', value: stamp() + ' ย้ง/สติ้กเกอร์ สาขาที่เข้าได้ = DTCM, JBCM (' + n + ')' }); log({ code: 'SYSTEM', name: 'ระบบ' }, 'dataFix', 'JB staff ' + n); }
+  function fixReview1224() { if (find('Settings', 'key', 'fix_rev1224')) return; var n = 0, set = function (c, pt) { var it = find('Items', 'code', c); if (it) { upd('Items', it, pt); n++; } };
+    var ok = { N154: 0, N156: 0, N158: 0, N159: 0, N172: 0, N174: 0, N177: 0, N157: 'ยา / สินค้า', N162: 'อื่นๆ', N163: 'กำจัดขน', N168: 'Laser', N165: 'Filler', N175: 'ทรีทเม้นท์' };
+    Object.keys(ok).forEach(function (c) { var pt = { reviewed: 'ใช่' }; if (ok[c]) pt.category = ok[c]; set(c, pt); });
+    var off = { N155: 'N001', N160: 'N109', N161: 'มัดจำ/วงเงิน', N164: 'MJ04', N166: 'PD07', N167: 'FL05', N169: 'N080', N170: 'BT06', N171: 'BT07/N147', N173: 'SG46', N176: 'AC13', N178: 'PD01' };
+    Object.keys(off).forEach(function (c) { set(c, { reviewed: 'ใช่', active: false, note: 'ซ้ำ/ใช้ ' + off[c] + ' แทน (ตรวจ 24/12)' }); });
+    set('N109', { p_DTCM: 5999, category: 'Fat / สลายไขมัน' }); set('N080', { p_JBCM: 500 });
+    var cat = { N037: 'ยกกระชับ (HIFU/RF)', N049: 'ทรีทเม้นท์', N050: 'อื่นๆ', N059: 'กำจัดขน', N062: 'ผ่าตัด', N063: 'อื่นๆ', N068: 'อื่นๆ', N084: 'ทรีทเม้นท์', N108: 'อื่นๆ', N115: 'Laser', N150: 'Skin Booster' };
+    Object.keys(cat).forEach(function (c) { var it = find('Items', 'code', c); if (it && String(it.category) === 'Botox') { upd('Items', it, { category: cat[c] }); n++; } });
+    add('Settings', { key: 'fix_rev1224', value: stamp() + ' ตรวจรายการใหม่ 24/12 (' + n + ')' }); log({ code: 'SYSTEM', name: 'ระบบ' }, 'dataFix', 'review1224 ' + n); }
+  function fixN172() { if (find('Settings', 'key', 'fix_n172')) return; var it = find('Items', 'code', 'N172');
+    if (it) upd('Items', it, { type: 'คอร์ส', sessions: 2, validDays: num(it.validDays) || 365 });
+    add('Settings', { key: 'fix_n172', value: stamp() + ' N172 Neuramis ทอง 1แถม1 → คอร์ส 2 ครั้ง' }); log({ code: 'SYSTEM', name: 'ระบบ' }, 'dataFix', 'N172 คอร์ส 2 ครั้ง'); }
   function fixAs07() { if (find('Settings', 'key', 'fix_as07off')) return; var s = find('Staff', 'code', 'AS07'); if (s && on(s.active)) upd('Staff', s, { active: false });
     add('Settings', { key: 'fix_as07off', value: stamp() + ' AS07 ลาออก → ปิดใช้งาน' }); log({ code: 'SYSTEM', name: 'ระบบ' }, 'dataFix', 'AS07 ปิดใช้งาน'); }
   function fixMjPen() {
