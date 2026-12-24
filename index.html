@@ -1662,7 +1662,7 @@ var SCHEMA = {
   Items:      [['code','รหัสรายการ'],['name','ชื่อรายการ'],['category','หมวด'],['type','ประเภท'],['performer','ผู้ทำ'],
                ['p_DTCM','ราคา Dr.tan เชียงใหม่'],['p_TCPY','ราคา Tan พัทยา'],['p_JBCM','ราคา Jungbin เชียงใหม่'],['p_JBMS','ราคา Jungbin แม่สอด'],['p_TCST','ราคา Tan สุทธิสาร'],
                ['dfPct','DF แพทย์ %','n'],['dfFixed','DF แพทย์ บาท/ครั้ง (แทน %)','n'],['staffFee','ค่ามือพนักงาน (บาท/ครั้ง)','n'],['prepFee','ค่ามือตอนเตรียมให้หมอ (บาท/ครั้ง)','n'],['scrubFee','ค่ามือ Scrub (บาท/เคส)','n'],['circFee','ค่ามือ Circulating (บาท/เคส)','n'],['sessions','จำนวนครั้ง (คอร์ส)','n'],['validDays','อายุคอร์ส (วัน)','n'],
-               ['minutes','ใช้เวลา (นาที)','n'],['numb','ทายาชา (นาที)','n'],['roomType','ห้องที่ใช้'],['noConsult','ไม่ต้องพบแพทย์ก่อน (ลูกค้าใหม่คุยเซลแล้วทำเลย)'],['unit','หน่วยขาย (แบ่งขาย เช่น U, mg, cc)'],['presets','ปุ่มจำนวนลัด (เช่น 10,20,50)'],['note','หมายเหตุ'],['active','ใช้งาน','b'],['addedBy','เพิ่มจากหน้าร้านโดย'],['addedAt','เพิ่มเมื่อ','t'],['reviewed','บัญชีตรวจแล้ว'],['feeNext','ค่ามือหน่วยถัดไป (เช่น Filler cc ที่ 2 ขึ้นไป)','n'],['feeGroup','กลุ่มเคสผ่าตัด (หลัก+ออฟชั่น)'],['tierAt','ขั้นราคาเคส (รวมออฟชั่น)','n'],['scrubHi','Scrub เมื่อเกินขั้น','n'],['circHi','Circ เมื่อเกินขั้น','n'],['dfHiAt','DF ขั้นสูงเมื่อจำนวนถึง','n'],['dfHi','DF ขั้นสูง %','n'],['feeTiers','ค่ามือตามจำนวน (เช่น 1:30,3:60)'],['staffPrice','ราคาพนักงาน','n'],['staffFree','สวัสดิการฟรีได้ (ใช่/ไม่)'],['noSplit','ไม่แยกทำในห้อง (ชื่อมี + )','b']],
+               ['minutes','ใช้เวลา (นาที)','n'],['numb','ทายาชา (นาที)','n'],['roomType','ห้องที่ใช้'],['noConsult','ไม่ต้องพบแพทย์ก่อน (ลูกค้าใหม่คุยเซลแล้วทำเลย)'],['unit','หน่วยขาย (แบ่งขาย เช่น U, mg, cc)'],['presets','ปุ่มจำนวนลัด (เช่น 10,20,50)'],['note','หมายเหตุ'],['active','ใช้งาน','b'],['addedBy','เพิ่มจากหน้าร้านโดย'],['addedAt','เพิ่มเมื่อ','t'],['reviewed','บัญชีตรวจแล้ว'],['feeNext','ค่ามือหน่วยถัดไป (เช่น Filler cc ที่ 2 ขึ้นไป)','n'],['feeGroup','กลุ่มเคสผ่าตัด (หลัก+ออฟชั่น)'],['tierAt','ขั้นราคาเคส (รวมออฟชั่น)','n'],['scrubHi','Scrub เมื่อเกินขั้น','n'],['circHi','Circ เมื่อเกินขั้น','n'],['dfHiAt','DF ขั้นสูงเมื่อจำนวนถึง','n'],['dfHi','DF ขั้นสูง %','n'],['feeTiers','ค่ามือตามจำนวน (เช่น 1:30,3:60)'],['staffPrice','ราคาพนักงาน','n'],['staffFree','สวัสดิการฟรีได้ (ใช่/ไม่)'],['noSplit','ไม่แยกทำในห้อง (ชื่อมี + )','b'],['noStock','ไม่ต้องตัดสต้อก (ขายแล้วไม่ต้องเบิกของ)','b']],
   CourseItems:[['course','รหัสคอร์ส'],['courseName','ชื่อคอร์ส'],['item','รหัสรายการที่ใช้ได้'],['itemName','ชื่อรายการ'],['sessions','จำนวนครั้ง','n']],
   Promos:     [['code','รหัสโปร'],['name','ชื่อโปร'],['p_DTCM','ราคา Dr.tan เชียงใหม่'],['p_TCPY','ราคา Tan พัทยา'],['p_JBCM','ราคา Jungbin เชียงใหม่'],['p_JBMS','ราคา Jungbin แม่สอด'],['p_TCST','ราคา Tan สุทธิสาร'],
                ['start','วันเริ่ม'],['end','วันหมด'],['part','รายการในชุด'],['item','รหัสรายการ'],['qty','จำนวน','n'],['fullPrice','ราคาเต็ม','n'],['free','ของแถม'],['choice','ตัวเลือก'],['buffetDF','บุฟเฟต์ DF บาท/ครั้ง','n']],
@@ -3162,7 +3162,12 @@ function makeCore(store) {
     var need = {}; (p.supplies || []).forEach(function (s) { if (s.stock && num(s.qty) > 0) need[s.stock] = r4((need[s.stock] || 0) + num(s.qty)); });
     var over = controlUse(o, need, u.branch, p), who = byPin(p, u), lots = issueP(p.supplies, u.branch, need, 'ใช้ในหัตถการ', o.vn + ' ' + o.id, u, who); flagOver(over, o, u.branch, p, who);
     upd('Orders', o, { stockPending: false, lot: txt(p.lot, 120) || o.lot || lots.join(', ') });
-    log(u, 'recordSupplies', o.id + ' โดย ' + who.code); return true;
+    var rit = itemByCode(o.item), learned = '';
+    if (p.remember && rit && o.type === 'product' && !rows('BOM').some(function (b) { return String(b.item) === String(o.item); })) {   // จำไว้: ครั้งหน้าขายรายการนี้ ตัดของชุดนี้เอง
+      var per = Math.max(1, num(o.qty)); Object.keys(need).forEach(function (k) { add('BOM', { item: o.item, stock: k, qty: r4(need[k] / per) }); });
+      if (!Object.keys(need).length) upd('Items', rit, { noStock: true });
+      learned = Object.keys(need).length ? ' · ผูก BOM ' + Object.keys(need).join(',') : ' · ตั้งไม่ต้องตัดสต้อก'; }
+    log(u, 'recordSupplies', o.id + ' โดย ' + who.code + learned); return true;
   };
   // ของที่ตัดไปแล้วของรายการนี้ (สุทธิ ใช้ − คืน)
   function usedOf(o) {
@@ -3212,7 +3217,7 @@ function makeCore(store) {
   PERM.supplyFix = STOCKR.concat(['account', 'owner']); PERM.supplyFixList = ['account', 'manager', 'owner']; PERM.supplyFixCands = STOCKR.concat(['account', 'owner']); WRITES.supplyFix = 1;
   A.stockPendingList = function (p, u) {
     var since = addDays(today(), -30), vs = {}; rows('Visits').forEach(function (v) { if (v.branch === u.branch) vs[v.vn] = v; });
-    return rows('Orders').filter(function (o) { return on(o.stockPending) && vs[o.vn] && String(o.doneAt || o.time).slice(0, 10) >= since; }).map(function (o) { var v = vs[o.vn]; return { id: o.id, vn: o.vn, name: o.name + (on(o.issueLater) ? ' ×' + num(o.qty) : ''), later: on(o.issueLater), qty: num(o.qty), hn: v.hn, patient: v.name, doctor: staffName(o.doctor), doneAt: o.doneAt || o.time, doneAtFull: o.doneAt, opNote: '', bom: rows('BOM').filter(function (x) { return String(x.item) === String(o.item); }).map(function (x) { return { stock: x.stock, qty: r2(num(x.qty) * (on(o.issueLater) ? Math.max(1, num(o.qty)) : 1)) }; }) }; }).reverse();
+    return rows('Orders').filter(function (o) { return on(o.stockPending) && vs[o.vn] && String(o.doneAt || o.time).slice(0, 10) >= since; }).map(function (o) { var v = vs[o.vn]; return { id: o.id, vn: o.vn, name: o.name + (on(o.issueLater) ? ' ×' + num(o.qty) : ''), later: on(o.issueLater), noBom: o.type === 'product' && !rows('BOM').some(function (x) { return String(x.item) === String(o.item); }), qty: num(o.qty), hn: v.hn, patient: v.name, doctor: staffName(o.doctor), doneAt: o.doneAt || o.time, doneAtFull: o.doneAt, opNote: '', bom: rows('BOM').filter(function (x) { return String(x.item) === String(o.item); }).map(function (x) { return { stock: x.stock, qty: r2(num(x.qty) * (on(o.issueLater) ? Math.max(1, num(o.qty)) : 1)) }; }) }; }).reverse();
   };
   PERM.recordSupplies = STOCKR; PERM.stockPendingList = STOCKV; WRITES.recordSupplies = 1;
 
@@ -3256,7 +3261,7 @@ function makeCore(store) {
     return add('Orders', { id: nextId('OR', 'seq_OR', 7), vn: v.vn, item: String(it.code), name: o2.name || String(it.name), type: o2.type || type, category: String(it.category || ''),
       qty: qty, price: price, disc: disc, total: r2(gross - disc), paidNet: 0, upsell: !!o2.upsell, seller: txt(o2.seller || u.name, 60), receipt: '', status: proc,
       courseRef: o2.courseRef || '', promo: o2.promo || '', choice: txt(o2.choice, 120), perVal: num(o2.perVal), dfPct: o2.dfPct != null ? num(o2.dfPct) : (num(it.dfHiAt) > 0 && num(qty) >= num(it.dfHiAt) ? num(it.dfHi) : num(it.dfPct)),
-      free: !!o2.free, issueLater: !!(o2.later && type === 'product'), stockPending: !!(o2.later && type === 'product' && rows('BOM').some(function (b) { return String(b.item) === String(it.code); })), staffFee: num(feeOf(it, v.branch).staffFee), dfFixed: num(o2.dfFixed) || num(it.dfFixed), doctor: '', staffs: '', opNote: '', lot: '', doneAt: '', time: stamp(), by: u.name });
+      free: !!o2.free, issueLater: !!(o2.later && type === 'product'), stockPending: !!(o2.later && type === 'product' && (rows('BOM').some(function (b) { return String(b.item) === String(it.code); }) || !on(it.noStock))), staffFee: num(feeOf(it, v.branch).staffFee), dfFixed: num(o2.dfFixed) || num(it.dfFixed), doctor: '', staffs: '', opNote: '', lot: '', doneAt: '', time: stamp(), by: u.name });
   }
 
   /* ---------- หน้าร้านเพิ่มรายการขายเองได้ (ใช้ทันทีที่สาขานี้ · บัญชีตรวจ DF/ค่ามือทีหลัง) ---------- */
@@ -3601,7 +3606,10 @@ function makeCore(store) {
     var stockLater = [];
     os.filter(function (o) { return o.type === 'product' && !on(o.issueLater); }).forEach(function (o) {
       var need = {}; rows('BOM').filter(function (b) { return String(b.item) === String(o.item); }).forEach(function (b) { need[b.stock] = r4((need[b.stock] || 0) + num(b.qty) * num(o.qty)); });
-      if (!Object.keys(need).length) return;
+      var pit = itemByCode(o.item); if (pit && on(pit.noStock)) return;
+      if (String(setting('productIssue', 'pending')) !== 'auto') { upd('Orders', o, { issueLater: true, stockPending: true }); return; }   // ยา/สินค้า: ขายแล้วไปรอ "บันทึกของที่ใช้" ให้คนจ่ายยาเลือกของจริงแล้วตัดสต้อก (ของที่ผูกไว้ขึ้นให้ก่อน) · Settings productIssue=auto = ตัดตอนจ่ายเงินแบบเดิม
+      if (!Object.keys(need).length) { if (!pit) return;   // รายการขายที่ยังไม่ผูกกับของในสต้อก (เซลเพิ่มเอง/ชื่อไม่ตรง) → ไปรอ "บันทึกของที่ใช้" ให้เลือกของจริงที่จ่าย
+        upd('Orders', o, { issueLater: true, stockPending: true }); stockLater.push(String(o.name) + ' (ยังไม่ผูกกับของในสต้อก)'); return; }
       try { issue(u.branch, need, 'จ่ายยา/ขาย', v.vn, u); }
       catch (e) { if (!/^ของไม่พอ/.test(String(e && e.message))) throw e; upd('Orders', o, { issueLater: true, stockPending: true }); stockLater.push(String(o.name) + ' (' + String(e.message).replace(/^ของไม่พอ:\s*/, '') + ')'); }
     });
@@ -8563,9 +8571,10 @@ ACT.recSup = function (el) {
   stockCache().then(function () {
     dialog({ title: 'บันทึกของที่ใช้ · ' + o.name, ok: 'บันทึก · ตัดสต้อก', wide: true, noFocus: true,
       body: '<div class="small muted">' + (o.later ? 'ยากลับบ้าน · สั่งเมื่อ ' : 'ทำโดย ' + esc(o.doctor || '') + ' ') + esc(o.doneAt || '') + (o.opNote ? ' · ' + esc(o.opNote) : '') + '</div><div id="sup" class="stack" style="gap:.4rem"></div><button type="button" class="btn q sm" id="addsup">+ เพิ่มของ</button>' +
+        (o.noBom ? '<div class="note w small">รายการขายนี้ยังไม่ผูกกับของในสต้อก — กด "+ เพิ่มของ" เลือกของที่จ่ายจริง</div><label class="ck small"><input type="checkbox" id="rem" checked> จำไว้: ครั้งหน้าขาย "' + esc(o.name.replace(/ ×[\d.]+$/, '')) + '" ให้ขึ้นของชุดนี้ให้เลย (ไม่เลือกของเลย = รายการนี้ไม่ต้องเบิกของ)</label>' : '') +
         '<label>Lot (ว่าง = ใช้ล็อตจากขวด)<input id="lot"></label>' + pinField('ผู้เบิกของ: รหัสพนักงาน *'),
       mount: function (b) { bindSupplies(b, list); },
-      onOk: function (b) { return call('recordSupplies', { id: o.id, supplies: supOut(list), lot: b.querySelector('#lot').value, pin: pinVal(b), overReason: ovr(b) }, { write: true }).catch(function (e) { return overHandle(b, e); }).then(function () { S.stock = null; toast('บันทึกของแล้ว'); refresh(); }); } });
+      onOk: function (b) { return call('recordSupplies', { id: o.id, supplies: supOut(list), remember: !!(b.querySelector('#rem') && b.querySelector('#rem').checked), lot: b.querySelector('#lot').value, pin: pinVal(b), overReason: ovr(b) }, { write: true }).catch(function (e) { return overHandle(b, e); }).then(function () { S.stock = null; toast('บันทึกของแล้ว'); refresh(); }); } });
   });
 };
 ACT.supFix = function (el) {
