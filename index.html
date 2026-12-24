@@ -3258,7 +3258,7 @@ function makeCore(store) {
     var price = o2.price != null ? num(o2.price) : num(priceAt(it, v.branch));
     var gross = r2(price * qty), disc = Math.min(gross, Math.max(0, r2(num(o2.disc))));
     var proc = o2.forceStatus || ((type === 'proc' || type === 'lab') ? 'PENDING' : '-');
-    return add('Orders', { id: nextId('OR', 'seq_OR', 7), vn: v.vn, item: String(it.code), name: o2.name || String(it.name), type: o2.type || type, category: String(it.category || ''),
+    return add('Orders', { id: nextId('OR', 'seq_OR', 7), vn: v.vn, item: String(it.code), name: (o2.name || String(it.name)) + (o2.free && !/\(แถม\)/.test(String(o2.name || it.name)) ? ' (แถม)' : ''), type: o2.type || type, category: String(it.category || ''),
       qty: qty, price: price, disc: disc, total: r2(gross - disc), paidNet: 0, upsell: !!o2.upsell, seller: txt(o2.seller || u.name, 60), receipt: '', status: proc,
       courseRef: o2.courseRef || '', promo: o2.promo || '', choice: txt(o2.choice, 120), perVal: num(o2.perVal), dfPct: o2.dfPct != null ? num(o2.dfPct) : (num(it.dfHiAt) > 0 && num(qty) >= num(it.dfHiAt) ? num(it.dfHi) : num(it.dfPct)),
       free: !!o2.free, issueLater: !!(o2.later && type === 'product'), stockPending: !!(o2.later && type === 'product' && (rows('BOM').some(function (b) { return String(b.item) === String(it.code); }) || !on(it.noStock))), staffFee: num(feeOf(it, v.branch).staffFee), dfFixed: num(o2.dfFixed) || num(it.dfFixed), doctor: '', staffs: '', opNote: '', lot: '', doneAt: '', time: stamp(), by: u.name });
@@ -3408,7 +3408,7 @@ function makeCore(store) {
     }
     var used = num(c.used) + 1;
     upd('Courses', c, { used: used, status: !buffet && used >= num(c.total) ? 'USED' : 'ACTIVE' });
-    var o = addOrder(v, it, num(c.unitQty) || 1, u, { price: 0, name: 'ใช้คอร์ส: ' + c.itemName + (c.choice ? ' (' + c.choice + ')' : ''), type: 'redeem', courseRef: c.id, perVal: num(c.perVal), dfPct: num(c.dfPct), dfFixed: num(c.dfFixed), seller: '-', forceStatus: 'PENDING' });
+    var o = addOrder(v, it, num(c.unitQty) || 1, u, { price: 0, name: 'ใช้คอร์ส: ' + c.itemName + (c.choice ? ' (' + c.choice + ')' : '') + (/\(แถม\)/.test(String(c.srcName)) ? ' (แถม)' : ''), free: /\(แถม\)/.test(String(c.srcName)), type: 'redeem', courseRef: c.id, perVal: num(c.perVal), dfPct: num(c.dfPct), dfFixed: num(c.dfFixed), seller: '-', forceStatus: 'PENDING' });
     if (isMJ(c.itemName) || isMJ(it.name)) addMjFee(v, o, u);
     return { vn: v.vn, queue: v.queue, queued: queued, left: buffet ? 'ไม่จำกัด' : num(c.total) - used, order: clean(o) };
   }
@@ -3425,7 +3425,7 @@ function makeCore(store) {
   };
   function preMake(o, x, v, u) {
     var it = itemByCode(x.item) || { code: x.item, name: x.name, category: '', type: 'หัตถการ', dfPct: x.dfPct, staffFee: 0, performer: 'แพทย์' };
-    var no = addOrder(v, it, 1, u, { price: 0, name: 'ใช้คอร์ส: ' + x.name + (x.choice ? ' (' + x.choice + ')' : '') + ' (ยังไม่จ่าย)', type: 'redeem', courseRef: preKey(o, x.item), dfPct: num(x.dfPct), dfFixed: num(x.dfFixed), seller: '-', forceStatus: 'PENDING' });
+    var no = addOrder(v, it, 1, u, { price: 0, name: 'ใช้คอร์ส: ' + x.name + (x.choice ? ' (' + x.choice + ')' : '') + (on(o.free) ? ' (แถม)' : ' (ยังไม่จ่าย)'), free: on(o.free), type: 'redeem', courseRef: preKey(o, x.item), dfPct: num(x.dfPct), dfFixed: num(x.dfFixed), seller: '-', forceStatus: 'PENDING' });
     if (isMJ(x.name) || isMJ(it.name)) addMjFee(v, no, u);
     if (v.stage === 'SALE') setStage(v, 'WAIT_TX');
     return no;
@@ -5233,7 +5233,7 @@ function makeCore(store) {
     var o = find('Orders', 'id', txt(p.id, 30)); if (!o) err('ไม่พบรายการ'); var v = visitOf(o.vn, u);
     if (o.receipt) err('รายการนี้เก็บเงินไปแล้ว — ต้องยกเลิกบิลก่อน'); if (['wallet'].indexOf(String(o.type)) >= 0 || o.item === 'MJFEE') err('รายการนี้แถมไม่ได้');
     var gross = r2(num(o.price) * num(o.qty)), fr = !!p.on;
-    upd('Orders', o, fr ? { free: true, disc: gross, total: 0 } : { free: false, disc: 0, total: gross });
+    var bn = String(o.name).replace(/ \(แถม\)$/, ''); upd('Orders', o, fr ? { free: true, disc: gross, total: 0, name: bn + ' (แถม)' } : { free: false, disc: 0, total: gross, name: bn });
     log(u, 'orderFree', o.id + ' ' + o.name + (fr ? ' → แถม' : ' → ยกเลิกแถม ' + gross)); return { total: num(o.total), free: fr };
   };
   PERM.orderFree = FRONTISH; WRITES.orderFree = 1;
