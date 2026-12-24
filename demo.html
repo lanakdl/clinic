@@ -3355,7 +3355,7 @@ function makeCore(store) {
       if (l.promo) {
         var pr = cat.promos.filter(function (x) { return x.code === l.promo; })[0]; if (!pr) err('โปรนี้หมดเขตหรือไม่มีที่สาขานี้');
         var fake = { code: pr.code, name: pr.name, category: 'โปร', type: 'คอร์ส', dfPct: 0, staffFee: 0 };
-        return addOrder(v, fake, l.qty, u, { price: pr.price, type: 'promo', promo: pr.code, disc: l.disc, upsell: l.upsell || fromRoom, seller: p.seller, choice: l.choice, forceStatus: '-' });
+        return addOrder(v, fake, l.qty, u, { price: pr.price, type: 'promo', promo: pr.code, disc: l.free ? 1e12 : l.disc, free: !!l.free, upsell: l.upsell || fromRoom, seller: p.seller, choice: l.choice, forceStatus: '-' });
       }
       var it = itemByCode(l.item); if (!it || priceAt(it, u.branch) === null) err('รายการ ' + l.item + ' ไม่มีขายที่สาขานี้');
       var sp = {};
@@ -6939,7 +6939,7 @@ SCR.patient = function (hn) {
     if (has(FRONT.concat(['sales']))) {
       if (!o || o.stage === 'SALE') {
         act.push('<button class="btn p lg" data-a="toDoctor">' + ic('steth', 20) + ' ส่งพบแพทย์</button>');
-        if (d.seenDoctor) act.push('<button class="btn lg" data-a="toTreat">' + ic('bed', 20) + ' ส่งทำทรีตเมนต์เลย</button>');
+        act.push('<button class="btn lg" data-a="toTreat">' + ic('bed', 20) + ' ส่งห้องทรีตเมนต์</button>');
       }
       act.push('<button class="btn lg" data-go="bookNew" data-arg="' + esc(p.hn) + '">' + ic('cal', 20) + ' ลงนัด</button>');
     }
@@ -7097,7 +7097,7 @@ ACT.consult = function (el) {
 function routeVisit(route) {
   var p = S.v.pt.patient;
   dialog({ title: route === 'doctor' ? 'ส่งพบแพทย์' : 'ส่งทำทรีตเมนต์', ok: 'ส่งเข้าคิว',
-    body: '<label>อาการ/สิ่งที่มาทำวันนี้<input id="cc" placeholder="เช่น ปรึกษา Botox กราม"></label>' + vitalsHtml() + healthHtml(p.allergy, p.chronic),
+    body: (route === 'treat' && !S.v.pt.seenDoctor ? '<div class="note w small">คนไข้ยังไม่เคยพบแพทย์ — รายการที่ต้องให้แพทย์ประเมิน แจ้งแพทย์ก่อนเริ่มทำ</div>' : '') + '<label>อาการ/สิ่งที่มาทำวันนี้<input id="cc" placeholder="' + (route === 'treat' ? 'เช่น เลเซอร์ขนรักแร้, ทรีตเมนต์หน้า' : 'เช่น ปรึกษา Botox กราม') + '"></label>' + vitalsHtml() + healthHtml(p.allergy, p.chronic),
     mount: vitalsMount,
     onOk: function (b) { return call('createVisit', { hn: p.hn, cc: b.querySelector('#cc').value, bp: b.querySelector('#vbp').value.trim(), pr: b.querySelector('#vpr').value, route: route }, { write: true }).then(function (v) {
       var al = b.querySelector('#hal').value.trim(), ch = b.querySelector('#hch').value.trim();
@@ -7460,7 +7460,7 @@ function cartHtml() {
       '<div class="row">' + (l.unit ? '' : '<div class="qty"><button data-q="-1" data-i="' + i + '">−</button><span>' + l.qty + '</span><button data-q="1" data-i="' + i + '">+</button></div>') +
       (l.free ? '<span class="pill w">🎁 แถมฟรี</span>' : '<input data-d="' + i + '" type="number" inputmode="decimal" placeholder="ส่วนลด" value="' + (l.disc || '') + '" style="width:92px;min-height:36px;padding:.3rem .5rem">' +
       '<button class="btn sm ' + (l.dpct ? 'p' : '') + '" data-dp="' + i + '" style="min-width:42px">' + (l.dpct ? '%' : '฿') + '</button>') +
-      (l.promo ? '' : '<button class="btn sm ' + (l.free ? 'w' : 'q') + '" data-fr="' + i + '" title="ให้ฟรี (แถม) · พนักงานได้ค่ามือแบบแถม">🎁 แถม</button>') + '</div></div>' +
+      ('<button class="btn sm ' + (l.free ? 'w' : 'q') + '" data-fr="' + i + '" title="ให้ฟรี (แถม) · พนักงานได้ค่ามือแบบแถม">🎁 แถม</button>') + '</div></div>' +
       '<div class="stack r" style="gap:.2rem"><span class="num">' + bt(lineTotal(l)) + '</span><button class="btn q sm" data-rm="' + i + '" aria-label="ลบ">✕</button></div></div>';
   }).join('') : '<div class="empty">แตะรายการด้านซ้ายเพื่อเพิ่ม</div>';
 }
@@ -7622,7 +7622,7 @@ function cmCalc() {
 function cmDraw() {
   var el = $('#cmt'); if (!el) return; var c = cmCalc(), R = function (l, v, cls) { return '<div class="row small' + (cls ? ' ' + cls : '') + '"><span class="sp' + (cls ? '' : ' muted') + '">' + l + '</span><span class="num">' + v + '</span></div>'; };
   el.innerHTML = R('ยอดบิล', bt(c.net)) + (c.wl ? R('− ใช้มัดจำ/วงเงิน <span class="xs">(คิดค่าคอมไปแล้วตอนรับมัดจำ)</span>', '−' + bt(c.wl)) : '') + (c.arl ? R('− ค้างชำระ/ผ่อน <span class="xs">(คิดตอนลูกค้าจ่ายงวด)</span>', '−' + bt(c.arl)) : '') +
-    ((c.wl || c.arl) ? R('= เงินจริงที่รับวันนี้', bt(c.base)) : '') + (c.adm ? R('− โปรต้นของแอดมิน ' + esc(c.by) + (P.bill.deal && P.bill.deal.dep ? ' <span class="xs">(หักมัดจำ ' + bt(P.bill.deal.dep) + ' ที่นับให้แอดมินแล้ว)</span>' : ''), '−' + bt(c.adm)) : '') + R('<b>แบ่งให้ผู้ขาย</b>', '<b>' + bt(c.rest) + '</b>', 'b');
+    ((c.wl || c.arl) ? R('= เงินจริงที่รับวันนี้', bt(c.base)) : '') + (c.adm ? R('− โปรต้นของแอดมิน ' + esc(c.by) + (S.v.pay && S.v.pay.bill && S.v.pay.bill.deal && S.v.pay.bill.deal.dep ? ' <span class="xs">(หักมัดจำ ' + bt(S.v.pay.bill.deal.dep) + ' ที่นับให้แอดมินแล้ว)</span>' : ''), '−' + bt(c.adm)) : '') + R('<b>แบ่งให้ผู้ขาย</b>', '<b>' + bt(c.rest) + '</b>', 'b');
   var P = S.v.pay; if (P.sellers.sync) P.sellers.sync();
 }
 function refNeeded(m) { return !!(m && m.needRef && !/QR|พร้อมเพย์|promptpay|สแกน/i.test(m.name)); }
