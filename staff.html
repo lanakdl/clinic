@@ -3485,7 +3485,7 @@ function makeCore(store) {
     return { ok: true, staff: Object.keys(by).length };
   }
   // แก้ข้อมูลครั้งเดียว (เจ้าของสั่ง) — ทำผ่าน cron แล้วจำไว้ไม่ทำซ้ำ
-  function dataFixes() { fixMjPen(); fixJbStaff();
+  function dataFixes() { fixMjPen(); fixJbStaff(); fixAs07();
     var done = find('Settings', 'key', 'fix_tube1'); if (done) return { ok: true };
     var n = 0; ['PD07', 'PD10', 'PD09', 'PD08'].forEach(function (c) { var it = find('Items', 'code', c); if (it && /\((2|3) หลอด\)/.test(String(it.name))) { upd('Items', it, { name: String(it.name).replace(/\((2|3) หลอด\)/, '(1 หลอด)') }); n++; } });
     add('Settings', { key: 'fix_tube1', value: stamp() + ' เปลี่ยนชื่อยา AS/OO/AFE/ZE เป็น 1 หลอด (' + n + ')' });
@@ -3495,6 +3495,8 @@ function makeCore(store) {
   function fixJbStaff() { if (find('Settings', 'key', 'fix_jbstaff')) return; var n = 0;
     ['AS05', 'N01'].forEach(function (c) { var s = find('Staff', 'code', c); if (s) { upd('Staff', s, { branches: 'DTCM, JBCM' }); n++; } });
     add('Settings', { key: 'fix_jbstaff', value: stamp() + ' ย้ง/สติ้กเกอร์ สาขาที่เข้าได้ = DTCM, JBCM (' + n + ')' }); log({ code: 'SYSTEM', name: 'ระบบ' }, 'dataFix', 'JB staff ' + n); }
+  function fixAs07() { if (find('Settings', 'key', 'fix_as07off')) return; var s = find('Staff', 'code', 'AS07'); if (s && on(s.active)) upd('Staff', s, { active: false });
+    add('Settings', { key: 'fix_as07off', value: stamp() + ' AS07 ลาออก → ปิดใช้งาน' }); log({ code: 'SYSTEM', name: 'ระบบ' }, 'dataFix', 'AS07 ปิดใช้งาน'); }
   function fixMjPen() {
     if (find('Settings', 'key', 'fix_mjpen')) return; var sys = { code: 'SYSTEM', name: 'ระบบ' }, nS = 0, nB = 0;
     rows('Stock').filter(function (s) { return String(s.code) === 'S044' && String(s.unit) === 'mg'; }).forEach(function (s) {
