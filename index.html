@@ -3092,7 +3092,7 @@ function makeCore(store) {
   PERM.vialList = STOCKV; PERM.vialOpen = STOCKR; PERM.vialDiscard = STOCKR; WRITES.vialOpen = 1; WRITES.vialDiscard = 1;
 
   // ยา/ฟิลเลอร์ (ของควบคุม) เบิกได้เฉพาะในรายการที่ขายของนั้น และไม่เกินที่ขาย — เกินต้องมีเหตุผลและแจ้งบัญชี
-  function freeCat(srow) { return String(setting('freeCategories', 'ของสิ้นเปลือง,ยาชา')).split(/\s*,\s*/).indexOf(String(srow.category)) >= 0; }
+  function freeCat(srow) { var c = String(srow.category || '').trim(); return !c || c === 'อื่นๆ' || String(setting('freeCategories', 'ของสิ้นเปลือง,ยาชา')).split(/\s*,\s*/).indexOf(c) >= 0; }   // หมวด อื่นๆ/ว่าง (เช่น แรป) = ของใช้ทั่วไป เบิกเข้าห้องได้
   // ของที่ใช้แทนกันได้ (เช่น Exquiller 4 สี): Settings stockAlternates = "S010:S015,S016,S017" → เบิกสีไหนก็นับในโควต้าของรายการเดียวกัน
   function altBase() { var m = {}; String(setting('stockAlternates', 'S010:S015,S016,S017')).split(/\s*;\s*/).forEach(function (g) { var q = g.split(':'); if (q.length < 2) return; var b = q[0].trim(); m[b] = b; q[1].split(/\s*,\s*/).forEach(function (x) { if (x) m[x.trim()] = b; }); }); return m; }
   function controlUse(o, need, branch, p) {
@@ -3555,7 +3555,7 @@ function makeCore(store) {
   A.pay = function (p, u) {
     var v = visitOf(p.vn, u);
     if (['DONE', 'CANCEL'].indexOf(v.stage) >= 0) err('บิลนี้ปิดแล้ว');
-    var os = ordersOf(v.vn).filter(function (o) { return !o.receipt && num(o.total) > 0 && (!p.only || p.only.indexOf(String(o.id)) >= 0); });
+    var os = ordersOf(v.vn).filter(function (o) { return !o.receipt && (num(o.total) > 0 || (on(o.free) && sellsCourse(o))) && (!p.only || p.only.indexOf(String(o.id)) >= 0); });   // คอร์ส/โปรแถม (0 บาท) ต้องผ่านการรับเงินด้วย ถึงจะเปิดคอร์สให้
     if (!os.length) err('ไม่มีรายการค้างชำระ');
     var ssel = sellersCheck(p, u), dl0 = adminDeal(v), man = dl0 ? null : adminManualOf(p);
     var sub = sum(os, function (o) { return o.total; });
@@ -5228,6 +5228,15 @@ function makeCore(store) {
   };
   PERM.voidRequest = FRONTISH; PERM.voidList = ['account']; PERM.voidApprove = ['account']; PERM.orderReprice = FRONTISH;
   WRITES.voidRequest = 1; WRITES.voidApprove = 1; WRITES.orderReprice = 1;
+  // หน้ารับเงิน: กด 🎁 แถม / ยกเลิกแถม ทีละรายการ (ก่อนเก็บเงิน)
+  A.orderFree = function (p, u) {
+    var o = find('Orders', 'id', txt(p.id, 30)); if (!o) err('ไม่พบรายการ'); var v = visitOf(o.vn, u);
+    if (o.receipt) err('รายการนี้เก็บเงินไปแล้ว — ต้องยกเลิกบิลก่อน'); if (['wallet'].indexOf(String(o.type)) >= 0 || o.item === 'MJFEE') err('รายการนี้แถมไม่ได้');
+    var gross = r2(num(o.price) * num(o.qty)), fr = !!p.on;
+    upd('Orders', o, fr ? { free: true, disc: gross, total: 0 } : { free: false, disc: 0, total: gross });
+    log(u, 'orderFree', o.id + ' ' + o.name + (fr ? ' → แถม' : ' → ยกเลิกแถม ' + gross)); return { total: num(o.total), free: fr };
+  };
+  PERM.orderFree = FRONTISH; WRITES.orderFree = 1;
   A.feesReport = function (p, u) {
     var from = isDate(p.from) ? p.from : today(), to = isDate(p.to) ? p.to : today();
     var e = earnings(from, to, scopeFn(p.scope, u));
@@ -7050,8 +7059,10 @@ function orderRow(o, canRemove) {
     (o.voidOf && !o.receipt && has(FRONT) ? '<button class="btn sm" data-a="reprice" data-id="' + esc(o.id) + '" data-n="' + esc(o.name) + '" data-p="' + o.price + '" data-d="' + (o.disc || 0) + '" data-q="' + o.qty + '">แก้ราคา</button>' : '') +
     (o.status === 'PENDING' && !o.courseRef && !o.kept && o.type === 'proc' && has(['front', 'manager', 'sales', 'owner', 'admin']) ? '<button class="btn q sm" data-a="keepOrder" data-id="' + esc(o.id) + '" data-n="' + esc(o.name) + '">ไม่ทำวันนี้ · เก็บเป็นคอร์ส</button>' : '') +
     (o.kept && !o.receipt ? '<button class="btn sm" data-a="unkeep" data-id="' + esc(o.id) + '" data-n="' + esc(o.name) + '">ทำวันนี้</button>' : '') +
+    (canRemove && !o.receipt && o.type !== 'wallet' && o.item !== 'MJFEE' && (o.total > 0 || o.free) && has(FRONT.concat(['sales'])) ? '<button class="btn sm ' + (o.free ? 'w' : 'q') + '" data-a="freeOrder" data-id="' + esc(o.id) + '" data-on="' + (o.free ? '' : '1') + '" title="ให้ฟรี (แถม)">🎁 ' + (o.free ? 'ยกเลิกแถม' : 'แถม') + '</button>' : '') +
     (canRemove ? '<button class="btn q sm" data-a="rmOrder" data-id="' + esc(o.id) + '" data-n="' + esc(o.name) + '" aria-label="ลบ">✕</button>' : '') + '</div>';
 }
+ACT.freeOrder = function (el) { var on1 = !!el.dataset.on; call('orderFree', { id: el.dataset.id, on: on1 }, { write: true }).then(function () { toast(on1 ? '🎁 แถมแล้ว' : 'ยกเลิกแถมแล้ว'); refresh(); }).catch(fail); };
 ACT.toDoctor = function () { routeVisit('doctor'); };
 ACT.toTreat = function () { routeVisit('treat'); };
 var CONCERNS = ['ฝ้า กระ จุดด่างดำ', 'สิว / รอยสิว', 'ริ้วรอย', 'หน้าหย่อนคล้อย', 'กรอบหน้า/กราม', 'ผิวหมองคล้ำ', 'รูขุมขน', 'ไขมัน/สัดส่วน', 'ปาก / คาง / จมูก', 'ตา / ใต้ตา'];
