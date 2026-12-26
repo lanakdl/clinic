@@ -2861,7 +2861,7 @@ function makeCore(store) {
     store.msgAdd({ chat: c.id, dir: inc ? 'in' : 'out', text: text || '(ข้อความ)', att: att, imgs: [], at: stamp(), by: inc ? '' : 'ตอบจากแอพ TikTok', mid: mid });
     var p = { lastAt: stamp(), lastText: String(text || '(ข้อความ)').slice(0, 120), lastDir: inc ? 'in' : 'out' };
     if (!inc) { p.outRun = num(c.outRun) + 1; p.unread = 0; } else { p.unread = num(c.unread) + 1; p.lastIn = stamp(); p.lastInMs = store.now().getTime(); p.outRun = 0; }
-    upd('Chats', c, p); return { ok: true, n: 1 };
+    upd('Chats', c, p); if (inc) chatPushIn(c, text); return { ok: true, n: 1 };
   }
   // หลังเจ้าของบัญชี TikTok กดอนุญาต (Worker แลก token แล้วส่งมา) → เก็บ token ไว้ใน DO + เพิ่มบัญชีในตั้งค่าแชท
   function ttLink(b) {
@@ -2896,7 +2896,7 @@ function makeCore(store) {
         store.msgAdd({ chat: c.id, dir: echo ? 'out' : 'in', text: text, att: String(att).slice(0, 1000), imgs: imgs, at: stamp(), by: echo ? 'ตอบจากเพจ' : '', mid: String(msg.mid || '') });
         var p = { lastAt: stamp(), lastText: text.slice(0, 120), lastDir: echo ? 'out' : 'in' };
         if (echo) { p.outRun = num(c.outRun) + 1; p.unread = 0; } else { p.unread = num(c.unread) + 1; p.lastIn = stamp(); p.lastInMs = store.now().getTime(); p.outRun = 0; }
-        upd('Chats', c, p); n++;
+        upd('Chats', c, p); if (!echo) chatPushIn(c, text); n++;
       });
     });
     return { ok: true, n: n };
@@ -3481,6 +3481,18 @@ function makeCore(store) {
   }
   // 20:00 ส่งงานให้ทั้ง 2 ฝั่ง (cron ทุก 5 นาที)
   // แชทค้าง: ทุกชั่วโมง (เวลาทำการ) LINE หาแอดมินเพจ/คนที่ดูแลเพจ ว่ามีแชทยังไม่ได้อ่านกี่แชท · Settings chatRemind=off ปิด · chatRemindHours=9-21
+  // แจ้งเตือนเด้งจอ (Web Push) ข้อความลูกค้าเข้า → คนที่ดูแลเพจนั้น + เจ้าของ/แอดมิน (ส่งเฉพาะเครื่องที่กดเปิดแจ้งเตือนไว้)
+  function chatPushIn(c, text) {
+    try { var k = chatKey(c), to = rows('Staff').filter(function (s) { if (!on(s.active)) return false; var rs = staffRoles(s.code); if (rs.some(function (r) { return r === 'owner' || r === 'admin'; })) return true; var ps = String(s.chatPages || '').split(/\s*[,|]\s*/); return ps.indexOf(k) >= 0; }).map(function (s) { return String(s.code); });
+      if (to.length) NOTIFY.push({ push: to, title: '💬 ' + String(c.name || 'ลูกค้า').slice(0, 40) + ' · ' + String(c.pageName || '').slice(0, 30), body: String(text || '').slice(0, 140), url: '/chat.html?open=' + encodeURIComponent(c.id), tag: 'ch-' + c.id }); } catch (e) {}
+  }
+  A.pushSub = function (p, u) {
+    var sb = p.sub || {}, ep = String(sb.endpoint || ''), k = sb.keys || {};
+    if (!/^https:\/\/[^\s]{10,600}$/.test(ep) || !/^[A-Za-z0-9_-]{40,120}$/.test(String(k.p256dh || '')) || !/^[A-Za-z0-9_-]{10,40}$/.test(String(k.auth || ''))) err('ข้อมูลแจ้งเตือนไม่ถูกต้อง');
+    NOTIFY.push({ sub: { endpoint: ep, p256dh: String(k.p256dh), auth: String(k.auth) }, code: u.code }); return { ok: true };
+  };
+  A.pushTest = function (p, u) { NOTIFY.push({ push: [u.code], title: '🔔 แจ้งเตือนใช้ได้แล้ว', body: 'เครื่องนี้จะได้รับแจ้งเตือนแชทใหม่ของเพจที่คุณดูแล', url: '/chat.html', tag: 'test' }); return { ok: true }; };
+  PERM.pushSub = ALL; PERM.pushTest = ALL;
   function chatRemindTick() {
     if (String(setting('chatRemind', 'on')) === 'off') return; var now = bkk(), hr = now.getUTCHours(), hh = String(setting('chatRemindHours', '9-21')).split('-');
     if (hr < num(hh[0] || 9) || hr > num(hh[1] || 21)) return;
@@ -3489,13 +3501,14 @@ function makeCore(store) {
     var un = rows('Chats').filter(function (c) { return num(c.unread) > 0 && String(c.lastDir || 'in') === 'in'; }); if (!un.length) return;
     var link = 'https://app.kandarlin789.com/chat.html', sent = 0;
     rows('Staff').forEach(function (s) {
-      if (!on(s.active) || !s.lineId) return; var rs = staffRoles(s.code);
+      if (!on(s.active)) return; var rs = staffRoles(s.code);
       var ps = rs.some(function (r) { return r === 'owner' || r === 'admin'; }) ? (String(setting('chatRemindOwner', 'off')) === 'on' ? null : false) : (String(s.chatPages || '').trim() ? String(s.chatPages).split(/\s*[,|]\s*/).filter(String) : false);
       if (ps === false) return;
       var mine = un.filter(function (c) { return ps === null || ps.indexOf(chatKey(c)) >= 0; }); if (!mine.length) return;
       mine.sort(function (a, b) { return String(a.lastAt).localeCompare(String(b.lastAt)); });
       var lines = mine.slice(0, 5).map(function (c) { return '• ' + String(c.name || 'ลูกค้า').slice(0, 24) + ' (' + String(c.pageName || '').slice(0, 20) + ') ' + String(c.lastAt).slice(11, 16); });
-      NOTIFY.push({ to: String(s.lineId), text: '💬 แชทยังไม่ได้อ่าน ' + mine.length + ' แชท\n' + lines.join('\n') + (mine.length > 5 ? '\n… อีก ' + (mine.length - 5) + ' แชท' : '') + '\nเปิดตอบ: ' + link }); sent++; });
+      var body = lines.join('\n') + (mine.length > 5 ? '\n… อีก ' + (mine.length - 5) + ' แชท' : ''), lt = {}; lt[String(s.code)] = String(s.lineId);
+      NOTIFY.push({ push: [String(s.code)], title: '💬 แชทยังไม่ได้อ่าน ' + mine.length + ' แชท', body: body, url: '/chat.html', tag: 'remind', lineTo: lt, lineText: '💬 แชทยังไม่ได้อ่าน ' + mine.length + ' แชท\n' + body + '\nเปิดตอบ: ' + link }); sent++; });
     log({ code: 'SYSTEM', name: 'ระบบ' }, 'chatRemind', key + ' ' + un.length + ' แชท → ' + sent + ' คน');
   }
   function feeClaimTick() {

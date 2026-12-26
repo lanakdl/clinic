@@ -4104,7 +4104,7 @@ function makeCore(store) {
     store.msgAdd({ chat: c.id, dir: inc ? 'in' : 'out', text: text || '(ข้อความ)', att: att, imgs: [], at: stamp(), by: inc ? '' : 'ตอบจากแอพ TikTok', mid: mid });
     var p = { lastAt: stamp(), lastText: String(text || '(ข้อความ)').slice(0, 120), lastDir: inc ? 'in' : 'out' };
     if (!inc) { p.outRun = num(c.outRun) + 1; p.unread = 0; } else { p.unread = num(c.unread) + 1; p.lastIn = stamp(); p.lastInMs = store.now().getTime(); p.outRun = 0; }
-    upd('Chats', c, p); return { ok: true, n: 1 };
+    upd('Chats', c, p); if (inc) chatPushIn(c, text); return { ok: true, n: 1 };
   }
   // หลังเจ้าของบัญชี TikTok กดอนุญาต (Worker แลก token แล้วส่งมา) → เก็บ token ไว้ใน DO + เพิ่มบัญชีในตั้งค่าแชท
   function ttLink(b) {
@@ -4139,7 +4139,7 @@ function makeCore(store) {
         store.msgAdd({ chat: c.id, dir: echo ? 'out' : 'in', text: text, att: String(att).slice(0, 1000), imgs: imgs, at: stamp(), by: echo ? 'ตอบจากเพจ' : '', mid: String(msg.mid || '') });
         var p = { lastAt: stamp(), lastText: text.slice(0, 120), lastDir: echo ? 'out' : 'in' };
         if (echo) { p.outRun = num(c.outRun) + 1; p.unread = 0; } else { p.unread = num(c.unread) + 1; p.lastIn = stamp(); p.lastInMs = store.now().getTime(); p.outRun = 0; }
-        upd('Chats', c, p); n++;
+        upd('Chats', c, p); if (!echo) chatPushIn(c, text); n++;
       });
     });
     return { ok: true, n: n };
@@ -4724,6 +4724,18 @@ function makeCore(store) {
   }
   // 20:00 ส่งงานให้ทั้ง 2 ฝั่ง (cron ทุก 5 นาที)
   // แชทค้าง: ทุกชั่วโมง (เวลาทำการ) LINE หาแอดมินเพจ/คนที่ดูแลเพจ ว่ามีแชทยังไม่ได้อ่านกี่แชท · Settings chatRemind=off ปิด · chatRemindHours=9-21
+  // แจ้งเตือนเด้งจอ (Web Push) ข้อความลูกค้าเข้า → คนที่ดูแลเพจนั้น + เจ้าของ/แอดมิน (ส่งเฉพาะเครื่องที่กดเปิดแจ้งเตือนไว้)
+  function chatPushIn(c, text) {
+    try { var k = chatKey(c), to = rows('Staff').filter(function (s) { if (!on(s.active)) return false; var rs = staffRoles(s.code); if (rs.some(function (r) { return r === 'owner' || r === 'admin'; })) return true; var ps = String(s.chatPages || '').split(/\s*[,|]\s*/); return ps.indexOf(k) >= 0; }).map(function (s) { return String(s.code); });
+      if (to.length) NOTIFY.push({ push: to, title: '💬 ' + String(c.name || 'ลูกค้า').slice(0, 40) + ' · ' + String(c.pageName || '').slice(0, 30), body: String(text || '').slice(0, 140), url: '/chat.html?open=' + encodeURIComponent(c.id), tag: 'ch-' + c.id }); } catch (e) {}
+  }
+  A.pushSub = function (p, u) {
+    var sb = p.sub || {}, ep = String(sb.endpoint || ''), k = sb.keys || {};
+    if (!/^https:\/\/[^\s]{10,600}$/.test(ep) || !/^[A-Za-z0-9_-]{40,120}$/.test(String(k.p256dh || '')) || !/^[A-Za-z0-9_-]{10,40}$/.test(String(k.auth || ''))) err('ข้อมูลแจ้งเตือนไม่ถูกต้อง');
+    NOTIFY.push({ sub: { endpoint: ep, p256dh: String(k.p256dh), auth: String(k.auth) }, code: u.code }); return { ok: true };
+  };
+  A.pushTest = function (p, u) { NOTIFY.push({ push: [u.code], title: '🔔 แจ้งเตือนใช้ได้แล้ว', body: 'เครื่องนี้จะได้รับแจ้งเตือนแชทใหม่ของเพจที่คุณดูแล', url: '/chat.html', tag: 'test' }); return { ok: true }; };
+  PERM.pushSub = ALL; PERM.pushTest = ALL;
   function chatRemindTick() {
     if (String(setting('chatRemind', 'on')) === 'off') return; var now = bkk(), hr = now.getUTCHours(), hh = String(setting('chatRemindHours', '9-21')).split('-');
     if (hr < num(hh[0] || 9) || hr > num(hh[1] || 21)) return;
@@ -4732,13 +4744,14 @@ function makeCore(store) {
     var un = rows('Chats').filter(function (c) { return num(c.unread) > 0 && String(c.lastDir || 'in') === 'in'; }); if (!un.length) return;
     var link = 'https://app.kandarlin789.com/chat.html', sent = 0;
     rows('Staff').forEach(function (s) {
-      if (!on(s.active) || !s.lineId) return; var rs = staffRoles(s.code);
+      if (!on(s.active)) return; var rs = staffRoles(s.code);
       var ps = rs.some(function (r) { return r === 'owner' || r === 'admin'; }) ? (String(setting('chatRemindOwner', 'off')) === 'on' ? null : false) : (String(s.chatPages || '').trim() ? String(s.chatPages).split(/\s*[,|]\s*/).filter(String) : false);
       if (ps === false) return;
       var mine = un.filter(function (c) { return ps === null || ps.indexOf(chatKey(c)) >= 0; }); if (!mine.length) return;
       mine.sort(function (a, b) { return String(a.lastAt).localeCompare(String(b.lastAt)); });
       var lines = mine.slice(0, 5).map(function (c) { return '• ' + String(c.name || 'ลูกค้า').slice(0, 24) + ' (' + String(c.pageName || '').slice(0, 20) + ') ' + String(c.lastAt).slice(11, 16); });
-      NOTIFY.push({ to: String(s.lineId), text: '💬 แชทยังไม่ได้อ่าน ' + mine.length + ' แชท\n' + lines.join('\n') + (mine.length > 5 ? '\n… อีก ' + (mine.length - 5) + ' แชท' : '') + '\nเปิดตอบ: ' + link }); sent++; });
+      var body = lines.join('\n') + (mine.length > 5 ? '\n… อีก ' + (mine.length - 5) + ' แชท' : ''), lt = {}; lt[String(s.code)] = String(s.lineId);
+      NOTIFY.push({ push: [String(s.code)], title: '💬 แชทยังไม่ได้อ่าน ' + mine.length + ' แชท', body: body, url: '/chat.html', tag: 'remind', lineTo: lt, lineText: '💬 แชทยังไม่ได้อ่าน ' + mine.length + ' แชท\n' + body + '\nเปิดตอบ: ' + link }); sent++; });
     log({ code: 'SYSTEM', name: 'ระบบ' }, 'chatRemind', key + ' ' + un.length + ' แชท → ' + sent + ' คน');
   }
   function feeClaimTick() {
@@ -8830,7 +8843,21 @@ function chatAlert(r) {
   try { if (window.Notification && Notification.permission === 'granted') nw.slice(0, 3).forEach(function (x) { new Notification('💬 ' + (x.name || 'ลูกค้า') + ' · ' + (x.pageName || ''), { body: String(x.lastText || '').slice(0, 120), tag: 'ch-' + x.id, renotify: true }); }); } catch (e) {}
   if (!document.hidden) toast('💬 ข้อความใหม่ ' + nw.map(function (x) { return x.name || 'ลูกค้า'; }).slice(0, 2).join(', ') + (nw.length > 2 ? ' +' + (nw.length - 2) : ''));
 }
-ACT.chatPerm = function () { try { Notification.requestPermission().then(function () { refresh(); }); } catch (e) {} };
+// แจ้งเตือนเด้งจอ (Web Push): ขอสิทธิ์ → สมัครรับกับ Apple/Google → ส่งที่อยู่เครื่องให้ระบบ
+function pushB64(s) { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; var b = atob(s), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
+function pushSetup(test) {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || DEMO) return Promise.resolve(false);
+  return navigator.serviceWorker.getRegistration().then(function (reg) { if (!reg) return navigator.serviceWorker.register('chat-sw.js').then(function () { return navigator.serviceWorker.ready; }); return navigator.serviceWorker.ready; })
+    .then(function (reg) { return fetch(API_URL + '/push/key').then(function (r) { return r.text(); }).then(function (k) {
+      return reg.pushManager.getSubscription().then(function (sb) { return sb || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: pushB64(k.trim()) }); }); }); })
+    .then(function (sb) { return call('pushSub', { sub: sb.toJSON() }); })
+    .then(function () { if (test) return call('pushTest', {}).then(function () { toast('🔔 เปิดแจ้งเตือนแล้ว — กำลังส่งข้อความทดสอบ'); }); return true; })
+    .catch(function (e) { if (test) toast('เปิดแจ้งเตือนไม่ได้: ' + ((e && e.message) || e) + (/iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone ? ' · iPhone ต้องเพิ่มไปยังหน้าจอโฮมจาก Safari แล้วเปิดจากไอคอน' : '')); return false; });
+}
+ACT.chatPerm = function () {
+  if (!window.Notification) return toast(/iPhone|iPad/.test(navigator.userAgent) ? 'iPhone: กดแชร์ ⬆︎ → เพิ่มไปยังหน้าจอโฮม แล้วเปิดแอปจากไอคอน ค่อยกด 🔔 อีกครั้ง' : 'เครื่องนี้ไม่รองรับแจ้งเตือน — เปิดใน Chrome แทน');
+  try { Notification.requestPermission().then(function (p) { if (p === 'granted') pushSetup(true).then(function () { refresh(); }); else toast('ยังไม่ได้อนุญาตแจ้งเตือน — เปิดได้ที่การตั้งค่าของเครื่อง'); }); } catch (e) {}
+};
 function chatLoad(quiet) {
   var C = S.v.chat;
   return call('chatList', { brand: C.brand, q: C.q, unread: C.unread }).then(function (r) { C.r = r; chatAlert(r);
@@ -8854,11 +8881,12 @@ function chatOpenConv(id, quiet) {
   }).catch(fail);
 }
 SCR.chat = function () {
-  var C = S.v.chat = S.v.chat || { brand: '', q: '', unread: false, id: '' };
+  var C = S.v.chat = S.v.chat || { brand: '', q: '', unread: false, id: (/[?&]open=([^&]+)/.exec(location.search) || [])[1] ? decodeURIComponent(/[?&]open=([^&]+)/.exec(location.search)[1]) : '' };
+  if (!S.pushTried && window.Notification && Notification.permission === 'granted') { S.pushTried = 1; pushSetup(false); }
   return call('chatList', { brand: C.brand, q: C.q, unread: C.unread }).then(function (r) { C.r = r;
     var chips = '<div class="chips"><button type="button" data-a="chatBrand" data-b=""' + (!C.brand ? ' class="on"' : '') + '>ทั้งหมด</button>' + r.brands.map(function (b) { return '<button type="button" data-a="chatBrand" data-b="' + esc(b) + '" data-chb="' + esc(b) + '"' + (C.brand === b ? ' class="on"' : '') + '>' + chBadge(b.split(':')[0]) + ' ' + esc(chatShort(r.names[b] || b)) + '<i>' + (r.unread[b] ? ' ' + r.unread[b] : '') + '</i></button>'; }).join('') + '</div>';
     return (r.ready ? '' : '<div class="note w small">ยังไม่ได้ต่อ Facebook — ' + (DEMO ? 'โหมดทดลองใช้ข้อมูลตัวอย่าง ส่งได้แต่ไม่ออกจริง' : 'ข้อความจะเข้ามาเมื่อตั้งค่า Meta เสร็จ') + '</div>') +
-      '<div class="chw' + (C.id ? ' conv' : '') + '" id="chw"><div class="chside card"><div class="row" style="gap:.4rem"><input id="chq" placeholder="ค้นหาชื่อ / HN / ข้อความ" value="' + esc(C.q) + '" style="flex:1">' + (CHAT_ONLY ? '<button class="btn q sm" data-a="chatSched" title="ตารางนัด">📅 นัด</button>' : '') + (window.Notification && Notification.permission === 'default' ? '<button class="btn q sm" data-a="chatPerm" title="เปิดแจ้งเตือนบนจอ">🔔</button>' : '') + (r.manage ? '<button class="btn q sm" data-a="chatSetup" aria-label="ตั้งค่าเพจ">' + ic('gear', 18) + '</button>' : '') + '</div>' + chips +
+      '<div class="chw' + (C.id ? ' conv' : '') + '" id="chw"><div class="chside card"><div class="row" style="gap:.4rem"><input id="chq" placeholder="ค้นหาชื่อ / HN / ข้อความ" value="' + esc(C.q) + '" style="flex:1">' + (CHAT_ONLY ? '<button class="btn q sm" data-a="chatSched" title="ตารางนัด">📅 นัด</button>' : '') + ((window.Notification ? Notification.permission === 'default' : CHAT_ONLY) ? '<button class="btn q sm" data-a="chatPerm" title="เปิดแจ้งเตือนบนจอ">🔔 แจ้งเตือน</button>' : '') + (r.manage ? '<button class="btn q sm" data-a="chatSetup" aria-label="ตั้งค่าเพจ">' + ic('gear', 18) + '</button>' : '') + '</div>' + chips +
       '<label class="ck small"><input type="checkbox" id="chun"' + (C.unread ? ' checked' : '') + '> เฉพาะที่ยังไม่อ่าน <b class="dn" id="chtot">' + (r.total ? r.total + ' ยังไม่อ่าน' : '') + '</b></label>' +
       '<div class="chlist" id="chl">' + chatListHtml(r) + '</div></div>' +
       '<div class="chmain card" id="chc">' + (C.id ? '<div class="empty"><div class="spin"></div></div>' : '<div class="empty">เลือกแชททางซ้าย</div>') + '</div></div>';
