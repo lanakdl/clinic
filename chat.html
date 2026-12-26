@@ -4600,9 +4600,19 @@ function chatConvHtml(d) {
       '<div class="chqr" id="chqr" hidden></div><div class="chsend"><button class="btn q" data-a="chatQr" aria-label="ข้อความด่วน" title="ข้อความด่วน (หรือพิมพ์ / ในช่องพิมพ์)">⚡</button><button class="btn q" data-a="chatPic" aria-label="ส่งรูป" title="ส่งรูป (หรือวางรูปในช่องพิมพ์)">📷</button><input type="file" id="chfile" accept="image/*" hidden><textarea id="chtx" rows="2" placeholder="พิมพ์ข้อความ… (Enter ส่ง · / ข้อความด่วน · วางรูปได้)"></textarea><button class="btn p" data-a="chatSend">ส่ง</button></div>'
       : '<div class="note d small">' + esc(w.why || 'ส่งข้อความไม่ได้') + '</div>');
 }
+// แจ้งเตือนข้อความใหม่ในแอป: เสียง + สั่น + แจ้งเตือนบนจอ (ถ้าอนุญาต) — ไม่เตือนแชทที่เปิดดูอยู่
+function chatAlert(r) {
+  var C = S.v.chat, seen = S.chSeen, first = !seen, nw = []; S.chSeen = seen = seen || {};
+  (r.list || []).forEach(function (x) { if (x.lastDir !== 'in' || !x.unread) return; var k = x.id + '@' + x.lastAt; if (seen[k]) return; seen[k] = 1; if (!first && !(x.id === C.id && !document.hidden)) nw.push(x); });
+  if (!nw.length) return;
+  try { qaChime(); } catch (e) {} try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (e) {}
+  try { if (window.Notification && Notification.permission === 'granted') nw.slice(0, 3).forEach(function (x) { new Notification('💬 ' + (x.name || 'ลูกค้า') + ' · ' + (x.pageName || ''), { body: String(x.lastText || '').slice(0, 120), tag: 'ch-' + x.id, renotify: true }); }); } catch (e) {}
+  if (!document.hidden) toast('💬 ข้อความใหม่ ' + nw.map(function (x) { return x.name || 'ลูกค้า'; }).slice(0, 2).join(', ') + (nw.length > 2 ? ' +' + (nw.length - 2) : ''));
+}
+ACT.chatPerm = function () { try { Notification.requestPermission().then(function () { refresh(); }); } catch (e) {} };
 function chatLoad(quiet) {
   var C = S.v.chat;
-  return call('chatList', { brand: C.brand, q: C.q, unread: C.unread }).then(function (r) { C.r = r;
+  return call('chatList', { brand: C.brand, q: C.q, unread: C.unread }).then(function (r) { C.r = r; chatAlert(r);
     var l = $('#chl'); if (l) l.innerHTML = chatListHtml(r);
     var t = $('#chtot'); if (t) t.textContent = r.total ? r.total + ' ยังไม่อ่าน' : '';
     $$('[data-chb]').forEach(function (b) { var n = r.unread[b.dataset.chb]; b.querySelector('i').textContent = n ? ' ' + n : ''; });
@@ -4627,7 +4637,7 @@ SCR.chat = function () {
   return call('chatList', { brand: C.brand, q: C.q, unread: C.unread }).then(function (r) { C.r = r;
     var chips = '<div class="chips"><button type="button" data-a="chatBrand" data-b=""' + (!C.brand ? ' class="on"' : '') + '>ทั้งหมด</button>' + r.brands.map(function (b) { return '<button type="button" data-a="chatBrand" data-b="' + esc(b) + '" data-chb="' + esc(b) + '"' + (C.brand === b ? ' class="on"' : '') + '>' + chBadge(b.split(':')[0]) + ' ' + esc(chatShort(r.names[b] || b)) + '<i>' + (r.unread[b] ? ' ' + r.unread[b] : '') + '</i></button>'; }).join('') + '</div>';
     return (r.ready ? '' : '<div class="note w small">ยังไม่ได้ต่อ Facebook — ' + (DEMO ? 'โหมดทดลองใช้ข้อมูลตัวอย่าง ส่งได้แต่ไม่ออกจริง' : 'ข้อความจะเข้ามาเมื่อตั้งค่า Meta เสร็จ') + '</div>') +
-      '<div class="chw' + (C.id ? ' conv' : '') + '" id="chw"><div class="chside card"><div class="row" style="gap:.4rem"><input id="chq" placeholder="ค้นหาชื่อ / HN / ข้อความ" value="' + esc(C.q) + '" style="flex:1">' + (CHAT_ONLY ? '<button class="btn q sm" data-a="chatSched" title="ตารางนัด">📅 นัด</button>' : '') + (r.manage ? '<button class="btn q sm" data-a="chatSetup" aria-label="ตั้งค่าเพจ">' + ic('gear', 18) + '</button>' : '') + '</div>' + chips +
+      '<div class="chw' + (C.id ? ' conv' : '') + '" id="chw"><div class="chside card"><div class="row" style="gap:.4rem"><input id="chq" placeholder="ค้นหาชื่อ / HN / ข้อความ" value="' + esc(C.q) + '" style="flex:1">' + (CHAT_ONLY ? '<button class="btn q sm" data-a="chatSched" title="ตารางนัด">📅 นัด</button>' : '') + (window.Notification && Notification.permission === 'default' ? '<button class="btn q sm" data-a="chatPerm" title="เปิดแจ้งเตือนบนจอ">🔔</button>' : '') + (r.manage ? '<button class="btn q sm" data-a="chatSetup" aria-label="ตั้งค่าเพจ">' + ic('gear', 18) + '</button>' : '') + '</div>' + chips +
       '<label class="ck small"><input type="checkbox" id="chun"' + (C.unread ? ' checked' : '') + '> เฉพาะที่ยังไม่อ่าน <b class="dn" id="chtot">' + (r.total ? r.total + ' ยังไม่อ่าน' : '') + '</b></label>' +
       '<div class="chlist" id="chl">' + chatListHtml(r) + '</div></div>' +
       '<div class="chmain card" id="chc">' + (C.id ? '<div class="empty"><div class="spin"></div></div>' : '<div class="empty">เลือกแชททางซ้าย</div>') + '</div></div>';
@@ -4643,7 +4653,8 @@ SCR.chat.after = function () {
   var rsT = 0;
   S.chatT = setInterval(function () {   // ดึงข้อความใหม่ทุก 15 วิ ระหว่างเปิดหน้านี้
     if (!document.hidden && $('#chw') && ++rsT % 2 === 0) call('chatReadSync', {}).then(function (x) { if (x && x.n) chatLoad(true); }).catch(function () {});
-    if (!$('#chw') || document.hidden) { if (!$('#chw')) clearInterval(S.chatT); return; }
+    if (!$('#chw')) { clearInterval(S.chatT); return; }
+    if (document.hidden) { if (++rsT % 4 === 0) chatLoad(true).catch(function () {}); return; }   // พับแอปไว้: เช็คทุก 1 นาที เพื่อแจ้งเตือน
     var before = C.r && C.r.list.filter(function (x) { return x.id === C.id; })[0];
     chatLoad(true).then(function (r) { var now = r.list.filter(function (x) { return x.id === C.id; })[0];
       if (C.id && now && (!before || now.lastAt !== before.lastAt || now.unread)) chatOpenConv(C.id, true); }).catch(function () {});
@@ -4960,7 +4971,7 @@ function noPack(s) { return !(Number(s.pack) > 1) && CC_RE.test(String(s.unit ||
 function packTxt(s, q) { q = q == null ? s.qty : q; return s.pack > 1 ? fm(Math.round(q / s.pack * 100) / 100) + ' ' + esc(s.packName || 'ขวด') + ' <span class="xs muted">(' + fm(q) + ' ' + esc(s.unit) + ')</span>' : fm(q) + ' ' + esc(s.unit) + (noPack(s) ? ' <span class="pill w xs" title="ตั้งขนาดขวดที่ จัดการรายการของ → แก้">ยังไม่ตั้งขนาดขวด</span>' : ''); }
 SCR.stock = function (tab) {
   tab = tab || 'list'; S.v.stab = tab;
-  var tabs = STAB.filter(function (t) { return (t[0] !== 'count' || has(['manager'])) && (S.user.stock || t[0] === 'list' || t[0] === 'recv'); }).concat(has(['admin', 'central']) ? [['add', '+ เพิ่มรายการของ']] : []).concat(has(['owner']) ? [['manage', '✏️ จัดการรายการ']] : []);
+  var tabs = STAB.filter(function (t) { return (t[0] !== 'count' || has(['manager'])) && (S.user.stock || t[0] === 'list' || t[0] === 'recv'); }).concat(has(['admin', 'central']) ? [['add', '+ เพิ่มรายการของ']] : []).concat(has(['owner', 'manager']) ? [['manage', '✏️ จัดการรายการ']] : []);
   var head = '<div class="tabs" style="margin-bottom:.8rem">' + tabs.map(function (t) { return '<button class="' + (t[0] === tab ? 'on' : '') + '" data-a="stab" data-t="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>';
   var body;
   if (tab === 'list') body = stockCache(true).then(function (st) {
@@ -5925,13 +5936,19 @@ function smRows(items, q) {
     var info = (noPack(x) ? '<span class="pill w" style="white-space:normal;line-height:1.35;padding:.25rem .6rem">⚠ ยังไม่ตั้งขนาดขวด — กด "แก้" แล้วใส่ขนาดบรรจุ (cc ต่อขวด)</span><br>' : '') + esc(x.unit) + (x.pack > 1 ? ' · ' + esc(x.packName || 'ขวด') + 'ละ ' + fm(x.pack) + ' ' + esc(x.unit) : '') + (x.openDays !== '' && x.openDays > 0 ? ' · เปิดแล้วใช้ได้ ' + (x.openDays >= 3650 ? 'ไม่หมดอายุ' : x.openDays + ' วัน') : '') + (x.bom ? ' · ผูกรายการขาย ' + x.bom : '');
     return '<div class="card flat row" style="flex-wrap:wrap;gap:.5rem"><div class="sp" style="min-width:12rem"><b>' + esc(x.name) + '</b> <span class="xs muted">' + esc(x.code) + ' · ' + esc(x.category || '-') + '</span><div class="xs muted">' + info + '</div>' +
       '<div class="chips" style="margin-top:.3rem">' + x.branches.map(function (b) { return '<span class="pill">' + esc(b) + ' ' + (x.pack > 1 ? fm(Math.round((x.qtys[b] || 0) / x.pack * 100) / 100) + ' ' + esc(x.packName || 'ขวด') : fm(x.qtys[b] || 0)) + (x.open[b] ? ' +เปิด ' + fm(x.open[b]) + ' ' + esc(x.unit) : '') + '</span>'; }).join('') + '</div></div>' +
-      '<div class="row" style="gap:.4rem;flex-wrap:wrap"><button class="btn sm" data-a="smEdit" data-c="' + esc(x.code) + '">แก้</button><button class="btn sm" data-a="smQty" data-c="' + esc(x.code) + '">ปรับยอด</button><button class="btn sm d" data-a="smDel" data-c="' + esc(x.code) + '">ลบ</button></div></div>';
+      '<div class="row" style="gap:.4rem;flex-wrap:wrap"><button class="btn sm" data-a="smEdit" data-c="' + esc(x.code) + '">แก้</button>' + (smBoss() ? '<button class="btn sm" data-a="smQty" data-c="' + esc(x.code) + '">ปรับยอด</button><button class="btn sm d" data-a="smDel" data-c="' + esc(x.code) + '">ลบ</button>' : '') + '</div></div>';
   }).join('') || '<div class="empty">ไม่เจอ</div>';
 }
 function smOf(c) { return S.v.sm.items.filter(function (x) { return x.code === c; })[0]; }
 function smDone(msg) { S.stock = null; toast(msg); refresh(); }
+function smBoss() { return (S.user.roles || []).some(function (r) { return r === 'owner' || r === 'admin'; }); }
 ACT.smEdit = function (el) {
   var x = smOf(el.dataset.c), m = S.v.sm, V = function (v) { return ' value="' + esc(v === undefined || v === null ? '' : v) + '"'; };
+  if (!smBoss()) return dialog({ title: 'แก้รายการ · ' + x.name, ok: 'บันทึก',
+    body: '<div class="note small">ผู้จัดการแก้ได้: ชื่อ · หมวด · จุดสั่งซื้อ (แก้แล้วเปลี่ยนทุกสาขา)</div><label>ชื่อ<input id="se-n"' + V(x.name) + '></label><label>หมวด<input id="se-c" list="se-cl"' + V(x.category) + '></label><label>จุดสั่งซื้อ<input id="se-m" type="number" inputmode="decimal" step="any"' + V(x.min) + '></label>' +
+      '<datalist id="se-cl">' + m.categories.map(function (c) { return '<option value="' + esc(c) + '">'; }).join('') + '</datalist>',
+    onOk: function (b) { var g = function (id) { return b.querySelector('#' + id).value.trim(); };
+      return call('stockManage', { op: 'edit', code: x.code, set: { name: g('se-n'), category: g('se-c'), min: g('se-m') } }, { write: true }).then(function () { smDone('บันทึกแล้ว · ' + x.name); }); } });
   dialog({ title: 'แก้รายการ · ' + x.name, ok: 'บันทึก', wide: true,
     body: '<div class="g2"><label>ชื่อ<input id="se-n"' + V(x.name) + '></label><label>หมวด<input id="se-c" list="se-cl"' + V(x.category) + '></label></div>' +
       '<div class="g3"><label>หน่วยเล็กสุด<input id="se-u" list="se-ul"' + V(x.unit) + '></label><label>1 ขวด/กล่อง = กี่หน่วย<input id="se-p" type="number" inputmode="decimal" step="any"' + V(x.pack > 1 ? x.pack : '') + ' placeholder="ว่าง = นับทีละหน่วย"></label><label>ชื่อหน่วยใหญ่<input id="se-pn"' + V(x.packName) + ' placeholder="ขวด / กล่อง / หัว"></label></div>' +

@@ -3480,6 +3480,24 @@ function makeCore(store) {
     var ow = fcOwners(); if (ow.length) ow.forEach(function (s) { NOTIFY.push({ to: String(s.lineId), text: msg }); }); else adminNotify(msg);
   }
   // 20:00 ส่งงานให้ทั้ง 2 ฝั่ง (cron ทุก 5 นาที)
+  // แชทค้าง: ทุกชั่วโมง (เวลาทำการ) LINE หาแอดมินเพจ/คนที่ดูแลเพจ ว่ามีแชทยังไม่ได้อ่านกี่แชท · Settings chatRemind=off ปิด · chatRemindHours=9-21
+  function chatRemindTick() {
+    if (String(setting('chatRemind', 'on')) === 'off') return; var now = bkk(), hr = now.getUTCHours(), hh = String(setting('chatRemindHours', '9-21')).split('-');
+    if (hr < num(hh[0] || 9) || hr > num(hh[1] || 21)) return;
+    var key = today() + 'T' + ('0' + hr).slice(-2), last = find('Settings', 'key', 'chatRemind_last'); if (last && String(last.value) === key) return;
+    if (last) upd('Settings', last, { value: key }); else add('Settings', { key: 'chatRemind_last', value: key });
+    var un = rows('Chats').filter(function (c) { return num(c.unread) > 0 && String(c.lastDir || 'in') === 'in'; }); if (!un.length) return;
+    var link = 'https://app.kandarlin789.com/chat.html', sent = 0;
+    rows('Staff').forEach(function (s) {
+      if (!on(s.active) || !s.lineId) return; var rs = staffRoles(s.code);
+      var ps = rs.some(function (r) { return r === 'owner' || r === 'admin'; }) ? (String(setting('chatRemindOwner', 'off')) === 'on' ? null : false) : (String(s.chatPages || '').trim() ? String(s.chatPages).split(/\s*[,|]\s*/).filter(String) : false);
+      if (ps === false) return;
+      var mine = un.filter(function (c) { return ps === null || ps.indexOf(chatKey(c)) >= 0; }); if (!mine.length) return;
+      mine.sort(function (a, b) { return String(a.lastAt).localeCompare(String(b.lastAt)); });
+      var lines = mine.slice(0, 5).map(function (c) { return '• ' + String(c.name || 'ลูกค้า').slice(0, 24) + ' (' + String(c.pageName || '').slice(0, 20) + ') ' + String(c.lastAt).slice(11, 16); });
+      NOTIFY.push({ to: String(s.lineId), text: '💬 แชทยังไม่ได้อ่าน ' + mine.length + ' แชท\n' + lines.join('\n') + (mine.length > 5 ? '\n… อีก ' + (mine.length - 5) + ' แชท' : '') + '\nเปิดตอบ: ' + link }); sent++; });
+    log({ code: 'SYSTEM', name: 'ระบบ' }, 'chatRemind', key + ' ' + un.length + ' แชท → ' + sent + ' คน');
+  }
   function feeClaimTick() {
     if (String(setting('feeClaim', 'on')) === 'off') return { ok: true };
     var t = today(), hr = new Date(store.now().getTime() + 7 * 3600e3).getUTCHours(), at = +setting('feeClaimHour', 20) || 20;
@@ -4517,7 +4535,7 @@ function makeCore(store) {
   };
   PERM.countPreview = ['manager'];
 
-  return { saleDigestMsgs: saleDigestMsgs, saleSince: saleSince, takeNotify: takeNotify, saleDailyMsgs: saleDailyMsgs, api: api, login: login, branches: branchesPublic, schema: SCHEMA, version: CORE_VERSION, parseIdCard: parseIdCard, idValid: idValid, _A: A, lineLogin: lineLogin, lineBind: lineBind, receiptPreview: function (rc) { return receiptHtml(receiptData(rc)); }, beamHook: beamHook, chatHook: chatHook, ttLink: ttLink, offQueueTick: offQueueTick, feeClaimTick: feeClaimTick, dataFixes: dataFixes, adsExport: adsExport, countRemind: countRemind, offAutoFill: offAutoFill, pendingDigest: pendingDigest };
+  return { chatRemindTick: chatRemindTick, saleDigestMsgs: saleDigestMsgs, saleSince: saleSince, takeNotify: takeNotify, saleDailyMsgs: saleDailyMsgs, api: api, login: login, branches: branchesPublic, schema: SCHEMA, version: CORE_VERSION, parseIdCard: parseIdCard, idValid: idValid, _A: A, lineLogin: lineLogin, lineBind: lineBind, receiptPreview: function (rc) { return receiptHtml(receiptData(rc)); }, beamHook: beamHook, chatHook: chatHook, ttLink: ttLink, offQueueTick: offQueueTick, feeClaimTick: feeClaimTick, dataFixes: dataFixes, adsExport: adsExport, countRemind: countRemind, offAutoFill: offAutoFill, pendingDigest: pendingDigest };
 }
 
 /* ---------- อ่านบัตรประชาชน (ข้อความจาก OCR) ---------- */
