@@ -4399,11 +4399,14 @@ function makeCore(store) {
     return { item: String(it.code), stock: code, made: made, bom: bomOf(it.code, u.branch) };
   };
   PERM.bomInfo = ALL; PERM.bomLink = ALL; WRITES.bomLink = 1;
-  PERM.stockMeta = ['admin', 'central']; PERM.stockItemAdd = ['admin', 'central']; WRITES.stockItemAdd = 1;
+  PERM.stockMeta = ['admin', 'central', 'manager']; PERM.stockItemAdd = ['admin', 'central']; WRITES.stockItemAdd = 1;
   /* ---------- Owner จัดการรายการของเอง: แก้ข้อมูล · ปรับยอด · แปลงหน่วย · ลบ (ทุกครั้งบันทึกประวัติ) ---------- */
   A.stockManage = function (p, u) {
     var code = txt(p.code, 20), all = rows('Stock').filter(function (r) { return String(r.code) === code; }); if (!all.length) err('ไม่พบรายการ ' + code);
     var nm = String(all[0].name), why = txt(p.reason, 120);
+    if (!roleIn(u, ['owner', 'admin'])) {   // ผู้จัดการ: แก้ได้แค่ ชื่อ / หมวด / จุดสั่งซื้อ (ไม่ปรับยอด ไม่ลบ ไม่แปลงหน่วย)
+      if (p.op !== 'edit') err('ผู้จัดการแก้ได้เฉพาะชื่อ/หมวด/จุดสั่งซื้อ — ปรับยอดหรือลบ ให้เจ้าของทำ');
+      var s0 = p.set || {}; p.set = {}; ['name', 'category', 'min'].forEach(function (k) { if (s0[k] !== undefined) p.set[k] = s0[k]; }); p.conv = 0; }
     if (p.op === 'edit') {
       var f = p.set || {}, ch = {};
       if (f.name !== undefined) { var n2 = txt(f.name, 120); if (n2.length < 2) err('ใส่ชื่อ'); ch.name = n2; }
@@ -4438,7 +4441,7 @@ function makeCore(store) {
     }
     err('คำสั่งไม่ถูกต้อง');
   };
-  PERM.stockManage = ['owner', 'admin']; WRITES.stockManage = 1;
+  PERM.stockManage = ['owner', 'admin', 'manager']; WRITES.stockManage = 1;
   A.roomIssueLog = function (p, u) {
     var since = addDays(today(), -num(p.days || 14));
     return rows('StockMoves').filter(function (m) { return m.branch === u.branch && String(m.type).indexOf('เบิกใช้ในห้อง') === 0 && String(m.time).slice(0, 10) >= since; }).slice(-80).reverse().map(clean);

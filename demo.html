@@ -5642,11 +5642,14 @@ function makeCore(store) {
     return { item: String(it.code), stock: code, made: made, bom: bomOf(it.code, u.branch) };
   };
   PERM.bomInfo = ALL; PERM.bomLink = ALL; WRITES.bomLink = 1;
-  PERM.stockMeta = ['admin', 'central']; PERM.stockItemAdd = ['admin', 'central']; WRITES.stockItemAdd = 1;
+  PERM.stockMeta = ['admin', 'central', 'manager']; PERM.stockItemAdd = ['admin', 'central']; WRITES.stockItemAdd = 1;
   /* ---------- Owner จัดการรายการของเอง: แก้ข้อมูล · ปรับยอด · แปลงหน่วย · ลบ (ทุกครั้งบันทึกประวัติ) ---------- */
   A.stockManage = function (p, u) {
     var code = txt(p.code, 20), all = rows('Stock').filter(function (r) { return String(r.code) === code; }); if (!all.length) err('ไม่พบรายการ ' + code);
     var nm = String(all[0].name), why = txt(p.reason, 120);
+    if (!roleIn(u, ['owner', 'admin'])) {   // ผู้จัดการ: แก้ได้แค่ ชื่อ / หมวด / จุดสั่งซื้อ (ไม่ปรับยอด ไม่ลบ ไม่แปลงหน่วย)
+      if (p.op !== 'edit') err('ผู้จัดการแก้ได้เฉพาะชื่อ/หมวด/จุดสั่งซื้อ — ปรับยอดหรือลบ ให้เจ้าของทำ');
+      var s0 = p.set || {}; p.set = {}; ['name', 'category', 'min'].forEach(function (k) { if (s0[k] !== undefined) p.set[k] = s0[k]; }); p.conv = 0; }
     if (p.op === 'edit') {
       var f = p.set || {}, ch = {};
       if (f.name !== undefined) { var n2 = txt(f.name, 120); if (n2.length < 2) err('ใส่ชื่อ'); ch.name = n2; }
@@ -5681,7 +5684,7 @@ function makeCore(store) {
     }
     err('คำสั่งไม่ถูกต้อง');
   };
-  PERM.stockManage = ['owner', 'admin']; WRITES.stockManage = 1;
+  PERM.stockManage = ['owner', 'admin', 'manager']; WRITES.stockManage = 1;
   A.roomIssueLog = function (p, u) {
     var since = addDays(today(), -num(p.days || 14));
     return rows('StockMoves').filter(function (m) { return m.branch === u.branch && String(m.type).indexOf('เบิกใช้ในห้อง') === 0 && String(m.time).slice(0, 10) >= since; }).slice(-80).reverse().map(clean);
@@ -9160,7 +9163,7 @@ function noPack(s) { return !(Number(s.pack) > 1) && CC_RE.test(String(s.unit ||
 function packTxt(s, q) { q = q == null ? s.qty : q; return s.pack > 1 ? fm(Math.round(q / s.pack * 100) / 100) + ' ' + esc(s.packName || 'ขวด') + ' <span class="xs muted">(' + fm(q) + ' ' + esc(s.unit) + ')</span>' : fm(q) + ' ' + esc(s.unit) + (noPack(s) ? ' <span class="pill w xs" title="ตั้งขนาดขวดที่ จัดการรายการของ → แก้">ยังไม่ตั้งขนาดขวด</span>' : ''); }
 SCR.stock = function (tab) {
   tab = tab || 'list'; S.v.stab = tab;
-  var tabs = STAB.filter(function (t) { return (t[0] !== 'count' || has(['manager'])) && (S.user.stock || t[0] === 'list' || t[0] === 'recv'); }).concat(has(['admin', 'central']) ? [['add', '+ เพิ่มรายการของ']] : []).concat(has(['owner']) ? [['manage', '✏️ จัดการรายการ']] : []);
+  var tabs = STAB.filter(function (t) { return (t[0] !== 'count' || has(['manager'])) && (S.user.stock || t[0] === 'list' || t[0] === 'recv'); }).concat(has(['admin', 'central']) ? [['add', '+ เพิ่มรายการของ']] : []).concat(has(['owner', 'manager']) ? [['manage', '✏️ จัดการรายการ']] : []);
   var head = '<div class="tabs" style="margin-bottom:.8rem">' + tabs.map(function (t) { return '<button class="' + (t[0] === tab ? 'on' : '') + '" data-a="stab" data-t="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>';
   var body;
   if (tab === 'list') body = stockCache(true).then(function (st) {
@@ -10125,13 +10128,19 @@ function smRows(items, q) {
     var info = (noPack(x) ? '<span class="pill w" style="white-space:normal;line-height:1.35;padding:.25rem .6rem">⚠ ยังไม่ตั้งขนาดขวด — กด "แก้" แล้วใส่ขนาดบรรจุ (cc ต่อขวด)</span><br>' : '') + esc(x.unit) + (x.pack > 1 ? ' · ' + esc(x.packName || 'ขวด') + 'ละ ' + fm(x.pack) + ' ' + esc(x.unit) : '') + (x.openDays !== '' && x.openDays > 0 ? ' · เปิดแล้วใช้ได้ ' + (x.openDays >= 3650 ? 'ไม่หมดอายุ' : x.openDays + ' วัน') : '') + (x.bom ? ' · ผูกรายการขาย ' + x.bom : '');
     return '<div class="card flat row" style="flex-wrap:wrap;gap:.5rem"><div class="sp" style="min-width:12rem"><b>' + esc(x.name) + '</b> <span class="xs muted">' + esc(x.code) + ' · ' + esc(x.category || '-') + '</span><div class="xs muted">' + info + '</div>' +
       '<div class="chips" style="margin-top:.3rem">' + x.branches.map(function (b) { return '<span class="pill">' + esc(b) + ' ' + (x.pack > 1 ? fm(Math.round((x.qtys[b] || 0) / x.pack * 100) / 100) + ' ' + esc(x.packName || 'ขวด') : fm(x.qtys[b] || 0)) + (x.open[b] ? ' +เปิด ' + fm(x.open[b]) + ' ' + esc(x.unit) : '') + '</span>'; }).join('') + '</div></div>' +
-      '<div class="row" style="gap:.4rem;flex-wrap:wrap"><button class="btn sm" data-a="smEdit" data-c="' + esc(x.code) + '">แก้</button><button class="btn sm" data-a="smQty" data-c="' + esc(x.code) + '">ปรับยอด</button><button class="btn sm d" data-a="smDel" data-c="' + esc(x.code) + '">ลบ</button></div></div>';
+      '<div class="row" style="gap:.4rem;flex-wrap:wrap"><button class="btn sm" data-a="smEdit" data-c="' + esc(x.code) + '">แก้</button>' + (smBoss() ? '<button class="btn sm" data-a="smQty" data-c="' + esc(x.code) + '">ปรับยอด</button><button class="btn sm d" data-a="smDel" data-c="' + esc(x.code) + '">ลบ</button>' : '') + '</div></div>';
   }).join('') || '<div class="empty">ไม่เจอ</div>';
 }
 function smOf(c) { return S.v.sm.items.filter(function (x) { return x.code === c; })[0]; }
 function smDone(msg) { S.stock = null; toast(msg); refresh(); }
+function smBoss() { return (S.user.roles || []).some(function (r) { return r === 'owner' || r === 'admin'; }); }
 ACT.smEdit = function (el) {
   var x = smOf(el.dataset.c), m = S.v.sm, V = function (v) { return ' value="' + esc(v === undefined || v === null ? '' : v) + '"'; };
+  if (!smBoss()) return dialog({ title: 'แก้รายการ · ' + x.name, ok: 'บันทึก',
+    body: '<div class="note small">ผู้จัดการแก้ได้: ชื่อ · หมวด · จุดสั่งซื้อ (แก้แล้วเปลี่ยนทุกสาขา)</div><label>ชื่อ<input id="se-n"' + V(x.name) + '></label><label>หมวด<input id="se-c" list="se-cl"' + V(x.category) + '></label><label>จุดสั่งซื้อ<input id="se-m" type="number" inputmode="decimal" step="any"' + V(x.min) + '></label>' +
+      '<datalist id="se-cl">' + m.categories.map(function (c) { return '<option value="' + esc(c) + '">'; }).join('') + '</datalist>',
+    onOk: function (b) { var g = function (id) { return b.querySelector('#' + id).value.trim(); };
+      return call('stockManage', { op: 'edit', code: x.code, set: { name: g('se-n'), category: g('se-c'), min: g('se-m') } }, { write: true }).then(function () { smDone('บันทึกแล้ว · ' + x.name); }); } });
   dialog({ title: 'แก้รายการ · ' + x.name, ok: 'บันทึก', wide: true,
     body: '<div class="g2"><label>ชื่อ<input id="se-n"' + V(x.name) + '></label><label>หมวด<input id="se-c" list="se-cl"' + V(x.category) + '></label></div>' +
       '<div class="g3"><label>หน่วยเล็กสุด<input id="se-u" list="se-ul"' + V(x.unit) + '></label><label>1 ขวด/กล่อง = กี่หน่วย<input id="se-p" type="number" inputmode="decimal" step="any"' + V(x.pack > 1 ? x.pack : '') + ' placeholder="ว่าง = นับทีละหน่วย"></label><label>ชื่อหน่วยใหญ่<input id="se-pn"' + V(x.packName) + ' placeholder="ขวด / กล่อง / หัว"></label></div>' +
