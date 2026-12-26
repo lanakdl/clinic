@@ -1232,8 +1232,12 @@ function makeCore(store) {
     return store.lock(function () {
       var key = rid ? 'rid_' + u.code + '_' + rid : '';
       if (key) { var prev = store.cacheGet(key); if (prev) return JSON.parse(prev); }
+      // กันกดซ้ำแบบเนื้อหาเดียวกัน: คนเดิม คำสั่งเดิม ข้อมูลเดิม ภายใน 4 วินาที = ได้ผลเดิม ไม่บันทึกซ้ำ (แม้รหัสคำขอจะต่างกัน)
+      var dk = ''; try { dk = 'dup_' + u.code + '_' + action + '_' + store.hash(JSON.stringify(p || {})); } catch (e) { dk = ''; }
+      if (dk) { var dp = store.cacheGet(dk); if (dp) return JSON.parse(dp); }
       var out = A[action](p, u);
       if (key) store.cachePut(key, JSON.stringify(out === undefined ? true : out), 900);
+      if (dk) store.cachePut(dk, JSON.stringify(out === undefined ? true : out), 4);
       return out === undefined ? true : out;
     });
   }
@@ -1851,7 +1855,7 @@ function makeCore(store) {
   PERM.vialList = STOCKV; PERM.vialOpen = STOCKR; PERM.vialDiscard = STOCKR; WRITES.vialOpen = 1; WRITES.vialDiscard = 1;
 
   // ยา/ฟิลเลอร์ (ของควบคุม) เบิกได้เฉพาะในรายการที่ขายของนั้น และไม่เกินที่ขาย — เกินต้องมีเหตุผลและแจ้งบัญชี
-  function freeCat(srow) { var c = String(srow.category || '').trim(); return !c || c === 'อื่นๆ' || String(setting('freeCategories', 'ของสิ้นเปลือง,ยาชา')).split(/\s*,\s*/).indexOf(c) >= 0; }   // หมวด อื่นๆ/ว่าง (เช่น แรป) = ของใช้ทั่วไป เบิกเข้าห้องได้
+  function freeCat(srow) { var c = String(srow.category || '').trim(); if (String(setting('freeCategories', 'ของสิ้นเปลือง,ยาชา')).split(/\s*,\s*/).indexOf(c) >= 0) return true; return String(setting('roomBlockCategories', 'Botox,Filler,Skin Booster,Fat / สลายไขมัน,Fat,ลดน้ำหนัก,ร้อยไหม,สินค้า,ยา,IV / วิตามิน,Vitamin,Treatment,ยกกระชับ (HIFU/RF)')).split(/\s*,\s*/).indexOf(c) < 0; }   // เบิกเข้าห้องได้ทุกหมวด ยกเว้นยา/ฟิลเลอร์/ของขาย (ต้องเบิกในเคส) · Settings roomBlockCategories แก้รายการได้
   // ของที่ใช้แทนกันได้ (เช่น Exquiller 4 สี): Settings stockAlternates = "S010:S015,S016,S017" → เบิกสีไหนก็นับในโควต้าของรายการเดียวกัน
   function altBase() { var m = {}; String(setting('stockAlternates', 'S010:S015,S016,S017')).split(/\s*;\s*/).forEach(function (g) { var q = g.split(':'); if (q.length < 2) return; var b = q[0].trim(); m[b] = b; q[1].split(/\s*,\s*/).forEach(function (x) { if (x) m[x.trim()] = b; }); }); return m; }
   function controlUse(o, need, branch, p) {
@@ -5027,7 +5031,16 @@ function call(action, p, opt) {
     throw e;
   });
 }
+var INFLIGHT = {};
+// กดซ้ำระหว่างรอ: คำสั่งเดิม+ข้อมูลเดิมที่ยังส่งไม่เสร็จ ใช้คำตอบเดียวกัน ไม่ยิงซ้ำ
 function call0(action, p, opt) {
+  var fk = ''; try { fk = action + '|' + JSON.stringify(p || {}); } catch (e) {}
+  if (fk && INFLIGHT[fk]) return INFLIGHT[fk];
+  var pr = call00(action, p, opt);
+  if (fk) { INFLIGHT[fk] = pr; var clr = function () { delete INFLIGHT[fk]; }; pr.then(clr, clr); }
+  return pr;
+}
+function call00(action, p, opt) {
   opt = opt || {};
   if (S.bd && action !== 'backdateOn') { var p2 = {}; for (var k in (p || {})) p2[k] = p[k]; p2.__bd = S.bd.token; p = p2; }
   var write = !!opt.write;
@@ -6084,5 +6097,5 @@ function leaveDlg(kind) {
 
 </script>
 
-</body>
+<script>/* กันกดปุ่มรัว: ปุ่มเดิมกดซ้ำภายใน 0.8 วินาทีไม่นับ */(function(){var last=null,t=0;document.addEventListener('click',function(e){var b=e.target&&e.target.closest&&e.target.closest('button,[data-a],a.btn,[role=button]');if(!b)return;if(b.matches('#pin button,.pin button,[data-k],[data-pin],input,select,textarea'))return;var n=Date.now();if(b===last&&n-t<800){e.stopImmediatePropagation();e.preventDefault();return;}last=b;t=n;},true);})();</script></body>
 </html>
