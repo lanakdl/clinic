@@ -2084,8 +2084,8 @@ function branches() {
 }
 function loginScreen(step) {
   S.user = null; renderTop();
-  var br = LS.get('hs_br', '');
-  if (step !== 'pin' || !br) {
+  var br = CHAT_ONLY && !DEMO ? '*' : LS.get('hs_br', '');   // แอปแชท: ใส่รหัสอย่างเดียว ไม่ต้องเลือกสาขา (ระบบใช้สาขาหลักของพนักงาน)
+  if (br !== '*' && (step !== 'pin' || !br)) {
     applyBrand('');
     paint('<div class="login-hero"><div class="row"><span class="brand-pair">' + logo('Dr.tan') + logo('Jungbin') + '</span><div class="sp"><h1>ระบบคลินิก</h1><div class="muted">Dr.tan · Tan · Jungbin</div></div>' +
       '<button class="btn q sm" data-a="settings" aria-label="ตั้งค่า">' + ic('gear') + '</button></div><h2>เลือกสาขา</h2><div class="brcards" id="brs"><div class="spin"></div></div>' +
@@ -2096,8 +2096,8 @@ function loginScreen(step) {
     return;
   }
   var pin = ''; applyBrand(LS.get('hs_brand', ''));
-  paint('<div class="login-hero" style="max-width:420px"><button class="btn q sm" style="align-self:flex-start" data-a="changeBranch">' + ic('back', 18) + ' เปลี่ยนสาขา</button>' +
-    '<div style="text-align:center" class="stack"><div class="rc-logo">' + logo(LS.get('hs_brand', ''), 'full') + '</div><div class="muted small">' + esc(LS.get('hs_brn', br)) + '</div><h1>ใส่รหัสพนักงาน</h1></div><div class="dots" id="dots"></div>' +
+  paint('<div class="login-hero" style="max-width:420px">' + (br === '*' ? '' : '<button class="btn q sm" style="align-self:flex-start" data-a="changeBranch">' + ic('back', 18) + ' เปลี่ยนสาขา</button>') +
+    '<div style="text-align:center" class="stack"><div class="rc-logo">' + (br === '*' ? '<span class="brand-pair">' + logo('Dr.tan') + logo('Jungbin') + '</span>' : logo(LS.get('hs_brand', ''), 'full')) + '</div><div class="muted small">' + esc(br === '*' ? 'แชทคลินิก' : LS.get('hs_brn', br)) + '</div><h1>ใส่รหัสพนักงาน</h1></div><div class="dots" id="dots"></div>' +
     '<div class="pin" id="pin">' + [1, 2, 3, 4, 5, 6, 7, 8, 9, 'ล้าง', 0, '⌫'].map(function (k) { return '<button data-k="' + k + '">' + k + '</button>'; }).join('') + '</div>' +
     '<button class="btn p lg blk" id="go" disabled>เข้าระบบ</button>' +
     (DEMO ? '<div class="card flat"><div class="small b" style="margin-bottom:.3rem">รหัสทดลอง (แตะเพื่อใส่)</div><div class="demo-pins">' + DEMO_PINS.map(function (p) { return '<button data-pin="' + p[0] + '"><b>' + p[0] + '</b>' + p[1] + '</button>'; }).join('') + '</div></div>' : '') + '</div>');
@@ -4618,12 +4618,13 @@ SCR.chat = function () {
   return call('chatList', { brand: C.brand, q: C.q, unread: C.unread }).then(function (r) { C.r = r;
     var chips = '<div class="chips"><button type="button" data-a="chatBrand" data-b=""' + (!C.brand ? ' class="on"' : '') + '>ทั้งหมด</button>' + r.brands.map(function (b) { return '<button type="button" data-a="chatBrand" data-b="' + esc(b) + '" data-chb="' + esc(b) + '"' + (C.brand === b ? ' class="on"' : '') + '>' + chBadge(b.split(':')[0]) + ' ' + esc(chatShort(r.names[b] || b)) + '<i>' + (r.unread[b] ? ' ' + r.unread[b] : '') + '</i></button>'; }).join('') + '</div>';
     return (r.ready ? '' : '<div class="note w small">ยังไม่ได้ต่อ Facebook — ' + (DEMO ? 'โหมดทดลองใช้ข้อมูลตัวอย่าง ส่งได้แต่ไม่ออกจริง' : 'ข้อความจะเข้ามาเมื่อตั้งค่า Meta เสร็จ') + '</div>') +
-      '<div class="chw' + (C.id ? ' conv' : '') + '" id="chw"><div class="chside card"><div class="row" style="gap:.4rem"><input id="chq" placeholder="ค้นหาชื่อ / HN / ข้อความ" value="' + esc(C.q) + '" style="flex:1">' + (r.manage ? '<button class="btn q sm" data-a="chatSetup" aria-label="ตั้งค่าเพจ">' + ic('gear', 18) + '</button>' : '') + '</div>' + chips +
+      '<div class="chw' + (C.id ? ' conv' : '') + '" id="chw"><div class="chside card"><div class="row" style="gap:.4rem"><input id="chq" placeholder="ค้นหาชื่อ / HN / ข้อความ" value="' + esc(C.q) + '" style="flex:1">' + (CHAT_ONLY ? '<button class="btn q sm" data-a="chatSched" title="ตารางนัด">📅 นัด</button>' : '') + (r.manage ? '<button class="btn q sm" data-a="chatSetup" aria-label="ตั้งค่าเพจ">' + ic('gear', 18) + '</button>' : '') + '</div>' + chips +
       '<label class="ck small"><input type="checkbox" id="chun"' + (C.unread ? ' checked' : '') + '> เฉพาะที่ยังไม่อ่าน <b class="dn" id="chtot">' + (r.total ? r.total + ' ยังไม่อ่าน' : '') + '</b></label>' +
       '<div class="chlist" id="chl">' + chatListHtml(r) + '</div></div>' +
       '<div class="chmain card" id="chc">' + (C.id ? '<div class="empty"><div class="spin"></div></div>' : '<div class="empty">เลือกแชททางซ้าย</div>') + '</div></div>';
   });
 };
+ACT.chatSched = function () { go('sched'); };
 SCR.chat.after = function () {
   var C = S.v.chat, tq;
   $('#chq').oninput = function (e) { clearTimeout(tq); tq = setTimeout(function () { C.q = e.target.value.trim(); chatLoad(); }, 300); };
@@ -5998,5 +5999,5 @@ if (location.protocol === 'http:' && /github\.io$/.test(location.hostname)) loca
 
 </script>
 
-<script>if('serviceWorker' in navigator){addEventListener('load',function(){navigator.serviceWorker.register('chat-sw.js').catch(function(){});});}</script><script>(function(){try{if(!/Android/i.test(navigator.userAgent)||/[?&]app=android/.test(location.search)||matchMedia('(display-mode: standalone)').matches||localStorage.getItem('apk_x'))return;var d=document.createElement('div');d.id='apkbar';d.style.cssText='position:fixed;left:8px;right:8px;bottom:8px;z-index:9999;background:#1f5f5b;color:#fff;border-radius:14px;padding:10px 12px;display:flex;gap:8px;align-items:center;box-shadow:0 6px 20px rgba(0,0,0,.25);font-size:14px';d.innerHTML='<span style="flex:1">📱 <b>แอปแชทสำหรับ Android</b><br><span style="font-size:12px;opacity:.85">เปิดเร็วกว่า · ส่งรูปได้</span></span><a href="kandarlin-chat.apk" download style="background:#fff;color:#1f5f5b;padding:8px 12px;border-radius:10px;font-weight:700;text-decoration:none">โหลด .apk</a><button type="button" aria-label="ปิด" style="background:none;border:0;color:#fff;font-size:20px;padding:0 4px">×</button>';d.querySelector('button').onclick=function(){try{localStorage.setItem('apk_x','1')}catch(e){}d.remove();};document.body.appendChild(d);}catch(e){}})();</script></body>
+<script>if('serviceWorker' in navigator){addEventListener('load',function(){navigator.serviceWorker.register('chat-sw.js').catch(function(){});});}</script><script>(function(){try{if(!/Android/i.test(navigator.userAgent)||/[?&]app=android/.test(location.search)||matchMedia('(display-mode: standalone)').matches||localStorage.getItem('apk_x'))return;var d=document.createElement('div');d.id='apkbar';d.style.cssText='position:fixed;left:8px;right:8px;bottom:8px;z-index:9999;background:#1f5f5b;color:#fff;border-radius:14px;padding:10px 12px;display:flex;gap:8px;align-items:center;box-shadow:0 6px 20px rgba(0,0,0,.25);font-size:14px';d.innerHTML='<span style="flex:1">📱 <b>แอปแชทสำหรับ Android</b><br><span style="font-size:12px;opacity:.85">เปิดเร็วกว่า · ส่งรูปได้</span></span><a href="kandarlin-chat.apk" download style="background:#fff;color:#1f5f5b;padding:8px 12px;border-radius:10px;font-weight:700;text-decoration:none">โหลด .apk</a><button type="button" aria-label="ปิด" style="background:none;border:0;color:#fff;font-size:20px;padding:0 4px">×</button>';d.querySelector('button').onclick=function(){try{localStorage.setItem('apk_x','1')}catch(e){}d.remove();};document.body.appendChild(d);}catch(e){}})();</script><script>(function(){try{var ua=navigator.userAgent;if(!/iPhone|iPad|iPod/i.test(ua)||navigator.standalone||localStorage.getItem('ios_x'))return;var d=document.createElement('div');d.style.cssText='position:fixed;left:8px;right:8px;bottom:8px;z-index:9999;background:#1f5f5b;color:#fff;border-radius:14px;padding:10px 12px;display:flex;gap:8px;align-items:center;box-shadow:0 6px 20px rgba(0,0,0,.25);font-size:14px';d.innerHTML='<span style="flex:1">📱 <b>ติดตั้งเป็นแอปบน iPhone</b><br><span style="font-size:12px;opacity:.9">ใน Safari กดปุ่มแชร์ <b>⬆︎</b> → <b>เพิ่มไปยังหน้าจอโฮม</b> → เพิ่ม</span></span><button type="button" aria-label="ปิด" style="background:none;border:0;color:#fff;font-size:20px;padding:0 4px">×</button>';d.querySelector('button').onclick=function(){try{localStorage.setItem('ios_x','1')}catch(e){}d.remove();};document.body.appendChild(d);}catch(e){}})();</script></body>
 </html>
