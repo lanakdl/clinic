@@ -162,7 +162,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .chsend{display:flex;gap:.5rem;align-items:flex-end;padding-top:.5rem;border-top:1px solid var(--line)}
 .chqr{flex:none;border:1px solid var(--line);border-radius:12px;background:var(--surface,#fff);max-height:260px;overflow:auto;margin-top:.4rem;padding:.3rem}.chqr[hidden]{display:none}.chqr .qri{display:block;width:100%;text-align:left;border:0;background:none;padding:.45rem .55rem;border-radius:8px;cursor:pointer;font:inherit;color:inherit}.chqr .qri:hover,.chqr .qri.on{background:var(--surface-2,#eef1f0)}.chqr .qri b{display:block;font-size:.9rem}.chqr .qri span{display:block;font-size:.8rem;color:var(--muted,#667);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.qrrow{display:flex;gap:.4rem;align-items:flex-start;padding:.45rem 0;border-bottom:1px solid var(--line)}.qrrow .sp{min-width:0}.qrrow .sp div{white-space:pre-wrap;word-break:break-word}
 .chimg{display:block;max-width:min(240px,60vw);max-height:300px;border-radius:12px;margin:.15rem 0;background:var(--surface-2,#eef1f0)}.chimgs{display:flex;flex-wrap:wrap;gap:.3rem}.chsend textarea{flex:1;min-height:44px;resize:vertical}
-@media (max-width:760px){.chw{grid-template-columns:1fr}.chw.conv .chside{display:none}.chw:not(.conv) .chmain{display:none}.chback{display:inline-flex}.chside,.chmain{height:calc(100vh - var(--chtop,170px));height:calc(100dvh - var(--chtop,170px));max-height:none;min-height:0}.chmain .chmsgs{min-height:0}.chlist,.chmsgs{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}}
+@media (max-width:760px){.chw{grid-template-columns:1fr}.chw.conv .chside{display:none}.chw:not(.conv) .chmain{display:none}.chback{display:inline-flex}.chside,.chmain{height:calc(100vh - var(--chtop,170px));height:calc(100dvh - var(--chtop,170px) - env(safe-area-inset-bottom,0px));max-height:none;min-height:0}.chmain .chmsgs{min-height:0}.chlist,.chmsgs{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}}
 .board{display:grid;gap:.8rem;grid-template-columns:repeat(4,minmax(0,1fr))}
 @media (max-width:980px){.board{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:560px){.board{grid-template-columns:1fr}}
@@ -2078,7 +2078,7 @@ function renderTop() {
     '<div class="ttl">' + esc(isHome ? S.user.branchName : (TITLES[c.name] || '')) + '</div>' +
     (isHome ? '' : '<button class="btn q sm hide-sm" onclick="home()" aria-label="หน้าแรก">' + ic('home') + '</button>') +
     '<div class="who"' + (isHome ? ' data-a="logout" role="button" title="แตะเพื่อออกจากระบบ"' : '') + '><b>' + esc(S.user.name) + '</b><br>' + esc(S.user.roles.map(function (r) { return ROLE_TH[r] || r; }).join(' · ')) + '</div>' +
-    (isHome ? '<button class="btn q sm" data-a="theme" aria-label="สลับสีพื้น" title="สลับพื้นขาว/ดำ">' + (document.documentElement.getAttribute('data-theme') === 'dark' ? '☀️' : '🌙') + '</button><button class="btn sm outbtn" data-a="logout" aria-label="ออกจากระบบ">' + ic('out') + '<span>ออก</span></button>' : '') + '</div>';
+    (CHAT_ONLY ? '<button class="btn q sm" onclick="location.reload()" aria-label="รีเฟรช" title="รีเฟรช">🔄</button>' : '') + (isHome ? '<button class="btn q sm" data-a="theme" aria-label="สลับสีพื้น" title="สลับพื้นขาว/ดำ">' + (document.documentElement.getAttribute('data-theme') === 'dark' ? '☀️' : '🌙') + '</button><button class="btn sm outbtn" data-a="logout" aria-label="ออกจากระบบ">' + ic('out') + '<span>ออก</span></button>' : '') + '</div>';
   if (S.bd) t.innerHTML += '<div class="bdbar"><span>📅 กำลังลงย้อนหลัง · วันที่ <b>' + esc(thDate(S.bd.date, 1)) + '</b> — ทุกอย่างที่บันทึกจะลงเป็นวันนั้น</span><button class="btn sm" data-a="bdOff">กลับเป็นวันนี้</button></div>';
 }
 
@@ -2150,7 +2150,7 @@ var TILES = [
   { k: 'rcFind', t: 'ใบเสร็จย้อนหลัง', s: 'ค้นหา · ดู · พิมพ์ซ้ำ', ic: 'search', r: FRONT.concat(['account']) },
   { k: 'queue', t: 'คิววันนี้', s: 'รอกี่นาที · ถึงขั้นไหนแล้ว', ic: 'list', r: null },
   { k: 'leads', t: 'ลีดรอลงนัด', s: 'ลีดที่ยังไม่ได้นัด', ic: 'chat', r: FRONT, b: 'leads' },
-  { k: 'sched', t: 'ตารางนัด', s: 'ห้อง · เตียง · ทั้งวัน', ic: 'grid', r: FRONT.concat(CLINS).concat(['sales']) },
+  { k: 'sched', t: 'ตารางนัด', s: 'ห้อง · เตียง · ทั้งวัน', ic: 'grid', r: null },   // ทุกตำแหน่งเห็น
   { k: 'doctor', t: 'ห้องแพทย์', s: 'คนไข้รอตรวจ · บันทึก OPD', ic: 'steth', r: ['doctor'], hero: 1 },
   { k: 'or', t: 'ห้องทรีตเมนต์ / หัตถการ', s: 'รับงาน · ทายาชา · เบิกของ', ic: 'bed', r: CLINS, hero: 1 },
   { k: 'pendStock', t: 'ยังไม่ได้บันทึกของ', s: 'ทำเสร็จแล้วแต่ยังไม่ตัดของ · มาเคลียร์ตอนคนไข้น้อย', ic: 'box', r: ['nurse', 'assistant', 'therapist', 'doctor', 'manager'], b: 'stockPending', stock: 1 },
@@ -6094,14 +6094,29 @@ if (location.protocol === 'http:' && /github\.io$/.test(location.hostname)) loca
     else if (/iPhone|iPad|iPod/i.test(ua)) bar('iosbar', '<span style="flex:1">📱 <b>ติดตั้งเป็นแอปบน iPhone</b> (ได้แจ้งเตือนเด้งจอ)<br><span style="font-size:12px;opacity:.9">ใน <b>Safari</b> กดปุ่มแชร์ <b>⬆︎</b> → <b>เพิ่มไปยังหน้าจอโฮม</b> → เปิดจากไอคอน → กด 🔔 แจ้งเตือน</span></span>', 'ios_x2');
   } catch (e) {}
 })();
+</script><script>// แอปแชทบนมือถือ: ล็อกหน้าไม่ให้เลื่อน/เด้งทั้งหน้า · แถบบน (กลับ/ออก/รีเฟรช) อยู่กับที่ · กล่องแชทสูงพอดีจอเสมอ (iPhone มีขอบบน/ล่าง)
+(function () {
+  if (!matchMedia('(max-width:760px)').matches) return;
+  var st = document.createElement('style');
+  st.textContent = 'html,body{height:100%;overflow:hidden;overscroll-behavior:none}body{display:flex;flex-direction:column}#top{flex:none}#main{flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;width:100%}';
+  document.head.appendChild(st);
+  function fit() {
+    var w = document.getElementById('chw'); if (!w) return;
+    var top = w.getBoundingClientRect().top, vh = window.visualViewport ? visualViewport.height : innerHeight;
+    var bars = 0; ['andbar', 'iosbar'].forEach(function (id) { var b = document.getElementById(id); if (b) bars += b.offsetHeight + 8; });
+    var v = Math.max(0, Math.round(top + 14 + bars)) + 'px';
+    if (document.documentElement.style.getPropertyValue('--chtop') !== v) document.documentElement.style.setProperty('--chtop', v);
+  }
+  setInterval(fit, 400); addEventListener('resize', fit); if (window.visualViewport) visualViewport.addEventListener('resize', fit);
+})();
 </script><script>// ดึงลงเพื่อรีเฟรช (แอปแชท) — ทำงานเมื่อลากลงจากบนสุดของหน้า/รายชื่อแชท · ไม่ทำในกล่องข้อความแชท ป๊อปอัพ หรือช่องพิมพ์
 (function () {
   var y0 = null, dy = 0, el = null, TH = 80;
   function ind() { if (!el) { el = document.createElement('div'); el.style.cssText = 'position:fixed;left:50%;top:8px;transform:translate(-50%,-60px);z-index:9999;background:#1f5f5b;color:#fff;border-radius:20px;padding:6px 14px;font-size:13px;box-shadow:0 2px 8px rgba(0,0,0,.25);transition:opacity .2s;pointer-events:none'; document.body.appendChild(el); } return el; }
   function atTop(t) {
-    if (t.closest('.chmsgs, #dlg, input, textarea, select, .chips')) return false;
+    if (t.closest('#dlg, input, textarea, select, .chips')) return false;
     for (var n = t; n && n !== document.body; n = n.parentElement) { if (n.scrollHeight > n.clientHeight + 2 && /(auto|scroll)/.test(getComputedStyle(n).overflowY) && n.scrollTop > 0) return false; }
-    return (document.scrollingElement || document.documentElement).scrollTop <= 0;
+    return true;
   }
   document.addEventListener('touchstart', function (e) { y0 = e.touches.length === 1 && atTop(e.target) ? e.touches[0].clientY : null; dy = 0; }, { passive: true });
   document.addEventListener('touchmove', function (e) {
