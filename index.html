@@ -1681,7 +1681,7 @@ var SCHEMA = {
                ['photo','รูปบัตร (Drive)'],['branch','สาขาที่ลงทะเบียน'],['title','คำนำหน้า'],['nickname','ชื่อเล่น'],['nameEn','ชื่ออังกฤษ'],['email','อีเมล'],['occupation','อาชีพ'],['address','ที่อยู่'],
                ['chronic','โรคประจำตัว'],['supplements','อาหารเสริม'],['silicone','ซิลิโคน/คอลลาเจน'],['smoking','สูบบุหรี่'],['blood','หมู่เลือด'],['emName','ผู้ติดต่อฉุกเฉิน'],['emPhone','เบอร์ฉุกเฉิน'],
                ['bc','BC'],['wallet','วงเงินคงเหลือ','n'],['consent','ยินยอมใช้ข้อมูลรักษา'],['mktConsent','ยินยอมรับโฆษณา'],['sign','ลายเซ็น (Drive)'],['channel','รู้จักจาก'],['ad','จากแอด'],['reviewOk','อนุญาตใช้รูปรีวิว']],
-  Chats:      [['id','รหัสแชท'],['ch','ช่องทาง'],['page','เพจ ID'],['pageName','เพจ'],['brand','แบรนด์'],['branch','สาขา'],['uid','ผู้ใช้ ID'],['name','ชื่อลูกค้า'],['lastAt','ล่าสุด','t'],['lastIn','ลูกค้าทักล่าสุด','t'],['lastText','ข้อความล่าสุด'],['unread','ยังไม่อ่าน','n'],['hn','HN'],['leadId','ลีด'],['owner','แอดมินที่ตอบ'],['status','สถานะ'],['created','สร้าง','t']],
+  Chats:      [['id','รหัสแชท'],['ch','ช่องทาง'],['page','เพจ ID'],['pageName','เพจ'],['brand','แบรนด์'],['branch','สาขา'],['uid','ผู้ใช้ ID'],['name','ชื่อลูกค้า'],['lastAt','ล่าสุด','t'],['lastIn','ลูกค้าทักล่าสุด','t'],['lastText','ข้อความล่าสุด'],['unread','ยังไม่อ่าน','n'],['hn','HN'],['leadId','ลีด'],['owner','แอดมินที่ตอบ'],['status','สถานะ'],['created','สร้าง','t'],['stage','ผลแชท (paid=ปิดได้ / nq=ไม่เข้าเกณฑ์)'],['stageAt','ตั้งผลเมื่อ','t'],['stageBy','ตั้งผลโดย'],['metaSync','ทำใน Meta แล้ว','t']],
   DepSlips:   [['id','เลขที่'],['book','เล่มที่'],['branch','สาขา'],['date','วันที่ออกบิล'],['name','ชื่อ-สกุล'],['phone','เบอร์โทร'],['apptDate','วันที่เข้าใช้บริการ'],['apptTime','เวลาเข้าใช้บริการ'],['items','รายการ'],['total','ราคารวม','n'],['paid','ยอดชำระ','n'],['due','ยอดคงค้าง','n'],['slip','สลิป'],['rc','ใบเสร็จในระบบ'],['chat','แชท'],['lead','ลีด'],['by','ผู้ออกบิล'],['created','สร้างเมื่อ','t']],
   QuickReplies:[['id','รหัส'],['title','ชื่อ/คีย์ลัด'],['text','ข้อความ'],['brand','แบรนด์ (ว่าง=ทุกเพจ)'],['by','บันทึกโดย'],['created','บันทึกเมื่อ','t']],
   ChatPages:  [['page','เพจ ID'],['ch','ช่องทาง'],['fbPage','เพจ FB ที่ผูก (IG)'],['name','ชื่อเพจ'],['brand','แบรนด์'],['branch','สาขา (ว่าง=เลือกตอนลงนัด)'],['active','ใช้งาน','b']],
@@ -4080,7 +4080,7 @@ function makeCore(store) {
   }
   function chatOut(c, u) { var w = chatWin(c), st = c.hn ? find('Patients', 'hn', c.hn) : null, ld = c.leadId ? find('Leads', 'id', c.leadId) : null;
     return { id: c.id, ch: c.ch, chName: CH_NAME[c.ch] || c.ch, page: c.page, pageName: c.pageName, brand: c.brand, branch: c.branch || '', name: c.name, lastAt: c.lastAt, lastText: c.lastText, lastDir: c.lastDir || '',
-      unread: num(c.unread), hn: c.hn || '', ptName: st ? st.name : '', phone: st ? st.phone : '', leadId: c.leadId || '', leadStatus: ld ? ld.status : '', owner: c.owner || '', win: w }; }
+      unread: num(c.unread), hn: c.hn || '', ptName: st ? st.name : '', phone: st ? st.phone : '', leadId: c.leadId || '', leadStatus: ld ? ld.status : '', owner: c.owner || '', stage: c.stage || '', stageBy: c.stageBy || '', stageAt: c.stageAt || '', metaSync: c.metaSync || '', win: w }; }
   function chatFindOrAdd(ch, page, uid) {
     var c = rows('Chats').filter(function (r) { return r.ch === ch && String(r.page) === String(page) && String(r.uid) === String(uid); })[0];
     if (c) { if (/^ลูกค้า /.test(c.name || '') && store.socialProfile) { var cf0 = chatPage(ch, page), p0 = store.socialProfile(ch, cf0.fbPage || page, uid); if (p0 && p0.name) upd('Chats', c, { name: txt(p0.name, 80) }); } return c; }
@@ -4292,6 +4292,24 @@ function makeCore(store) {
   PERM.qrList = ALL; PERM.qrSave = ['adminpage', 'manager']; PERM.qrDel = ['adminpage', 'manager']; WRITES.qrSave = 1; WRITES.qrDel = 1;
   var ROLE_TH_C = { adminpage: 'แอดมินเพจ', manager: 'ผู้จัดการ', sales: 'เซล', front: 'หน้าร้าน', marketing: 'การตลาด', nurse: 'พยาบาล', assistant: 'ผู้ช่วย', treatment: 'ทรีตเม้นท์', account: 'บัญชี', doctor: 'แพทย์' };
   PERM.chatList = ALL; PERM.chatOpen = ALL; PERM.chatSend = ALL; PERM.chatLink = ALL;
+  // ผลแชท: แอดมินกด "ปิดได้" (= Mark as paid ใน Meta) / "ไม่เข้าเกณฑ์" · ทุก 2 ทุ่มมีคนไปทำตามใน Meta Business Suite แล้วกดว่าทำแล้ว
+  A.chatStage = function (p, u) {
+    var c = find('Chats', 'id', txt(p.id)); if (!c || !chatSee(u, c)) err('ไม่พบแชทนี้');
+    var st = txt(p.stage); if (['', 'paid', 'nq'].indexOf(st) < 0) err('สถานะไม่ถูกต้อง');
+    upd('Chats', c, { stage: st, stageAt: st ? stamp() : '', stageBy: st ? String(chatStaff(u).nick || u.name) : '', metaSync: '' });
+    log(u, 'chatStage', c.id + ' ' + (st || 'ยกเลิก')); return chatOut(c, u);
+  };
+  A.chatStageQueue = function (p, u) {   // รายการที่ต้องไปทำใน Meta (ยังไม่ได้ทำ)
+    var all = !!p.all, list = rows('Chats').filter(function (c) { return c.stage && (all || !c.metaSync); }).sort(function (a, b) { return String(a.stageAt).localeCompare(String(b.stageAt)); })
+      .map(function (c) { var pt = c.hn ? find('Patients', 'hn', c.hn) : null; return { id: c.id, ch: c.ch, page: c.page, pageName: c.pageName, brand: c.brand, name: c.name, uid: c.uid, stage: c.stage, stageAt: c.stageAt, stageBy: c.stageBy, metaSync: c.metaSync || '', hn: c.hn || '', lastText: String(c.lastText || '').slice(0, 60) }; });
+    return { list: list };
+  };
+  A.chatStageDone = function (p, u) {
+    var ids = [].concat(p.ids || []).map(String), n = 0;
+    ids.forEach(function (id) { var c = find('Chats', 'id', id); if (c && c.stage) { upd('Chats', c, { metaSync: stamp() }); n++; } });
+    log(u, 'chatStageDone', n + ' แชท'); return { ok: true, n: n };
+  };
+  PERM.chatStage = ALL; PERM.chatStageQueue = ['owner', 'admin']; PERM.chatStageDone = ['owner', 'admin']; WRITES.chatStage = 1; WRITES.chatStageDone = 1;
   PERM.chatPages = ['owner', 'admin']; PERM.chatPageSet = ['owner', 'admin']; PERM.chatAccess = ['owner', 'admin'];   // ตั้งค่าเพจ/สิทธิ์แชท: เจ้าของ/แอดมินเท่านั้น
   WRITES.chatSend = 1; WRITES.chatLink = 1; WRITES.chatPageSet = 1; WRITES.chatAccess = 1;
   A.leadClose = function (p, u) {
@@ -8981,7 +8999,7 @@ function chatListHtml(r) {
   if (!r.list.length) return '<div class="empty">' + (C.q || C.unread || C.brand ? 'ไม่พบแชทตามที่กรอง' : 'ยังไม่มีแชท · พอต่อเพจแล้ว ข้อความลูกค้าจะเข้ามาที่นี่') + '</div>';
   return r.list.map(function (c) {
     return '<button type="button" class="chli' + (c.id === C.id ? ' on' : '') + (c.unread ? ' un' : '') + '" data-a="chatPick" data-id="' + esc(c.id) + '">' + chBadge(c.ch) +
-      '<span class="main"><span class="t">' + esc(c.name) + (c.hn ? ' <span class="pill i xs">' + esc(c.hn) + '</span>' : c.leadId ? ' <span class="pill xs">ลีด</span>' : '') + '</span>' +
+      '<span class="main"><span class="t">' + esc(c.name) + (c.hn ? ' <span class="pill i xs">' + esc(c.hn) + '</span>' : c.leadId ? ' <span class="pill xs">ลีด</span>' : '') + (c.stage === 'paid' ? ' <span class="pill g xs">💰 ปิดได้</span>' : c.stage === 'nq' ? ' <span class="pill xs">✖ ไม่เข้าเกณฑ์</span>' : '') + '</span>' +
       '<span class="s">' + (c.lastDir === 'out' ? 'คุณ: ' : '') + esc(c.lastText || '') + '</span><span class="xs muted">' + esc(c.pageName) + '</span></span>' +
       '<span class="end"><span class="xs muted">' + chatAgo(c.lastAt) + '</span>' + (c.unread ? '<span class="chn">' + c.unread + '</span>' : '') + '</span></button>';
   }).join('');
@@ -9003,7 +9021,10 @@ function chatConvHtml(d) {
   var lead = c.leadId ? '<span class="pill">ลีด #' + esc(c.leadId) + (c.leadStatus ? ' · ' + esc({ NEW: 'รอนัด', BOOKED: 'นัดแล้ว', ARRIVED: 'มาแล้ว', BOUGHT: 'ซื้อแล้ว', NOSHOW: 'ไม่มา' }[c.leadStatus] || c.leadStatus) : '') + '</span>'
     : has(['adminpage', 'front', 'manager']) ? '<button class="btn p sm" data-a="chatLead">ลงลีด + นัด</button>' : '';
   return '<div class="chhead"><button class="btn q sm chback" data-a="chatBack" aria-label="กลับ">' + ic('back', 18) + '</button>' + chBadge(c.ch) + '<div class="sp"><b>' + esc(c.name) + '</b><div class="xs muted">' + esc(c.pageName) + ' · ' + esc(c.brand) + (c.branch ? ' · ' + esc(c.branch) : '') + '</div></div></div>' +
-    '<div class="row" style="gap:.4rem;flex-wrap:wrap;padding:.4rem 0">' + lead + link + (has(['adminpage', 'manager', 'front', 'sales']) ? ' <button class="btn sm" data-a="depOpen">🧾 ใบมัดจำ</button>' : '') + '</div>' +
+    '<div class="row" style="gap:.4rem;flex-wrap:wrap;padding:.4rem 0">' + lead + link + (has(['adminpage', 'manager', 'front', 'sales']) ? ' <button class="btn sm" data-a="depOpen">🧾 ใบมัดจำ</button>' : '') +
+      ' <button class="btn sm' + (c.stage === 'paid' ? ' p' : '') + '" data-a="chatStage" data-st="paid" title="ปิดการขาย/ลงนัดได้ = Mark as paid ใน Meta">💰 ปิดได้</button>' +
+      ' <button class="btn sm' + (c.stage === 'nq' ? ' d' : '') + '" data-a="chatStage" data-st="nq" title="ไม่เข้าเกณฑ์">✖ ไม่เข้าเกณฑ์</button>' +
+      (c.stage ? ' <span class="xs muted">' + (c.stage === 'paid' ? 'ปิดได้' : 'ไม่เข้าเกณฑ์') + ' · ' + esc(c.stageBy) + ' ' + esc(String(c.stageAt).slice(11, 16)) + (c.metaSync ? ' · ✅ ทำใน Meta แล้ว' : ' · รอทำใน Meta (2 ทุ่ม)') + '</span>' : '') + '</div>' +
     '<div class="chmsgs" id="chms">' + chatMsgsHtml(d.msgs) + '</div>' +
     (w.ok ? (w.note ? '<div class="note w xs">' + esc(w.note) + '</div>' : '') +
       '<div class="chqr" id="chqr" hidden></div><div class="chsend"><button class="btn q" data-a="chatQr" aria-label="ข้อความด่วน" title="ข้อความด่วน (หรือพิมพ์ / ในช่องพิมพ์)">⚡</button><button class="btn q" data-a="chatPic" aria-label="ส่งรูป" title="ส่งรูป (หรือวางรูปในช่องพิมพ์)">📷</button><input type="file" id="chfile" accept="image/*" hidden><textarea id="chtx" rows="2" placeholder="พิมพ์ข้อความ… (Enter ส่ง · / ข้อความด่วน · วางรูปได้)"></textarea><button class="btn p" data-a="chatSend">ส่ง</button></div>'
@@ -9068,6 +9089,10 @@ SCR.chat = function () {
   });
 };
 ACT.chatSched = function () { go('sched'); };
+ACT.chatStage = function (el) {
+  var C = S.v.chat, c = C.d && C.d.chat; if (!c) return; var st = el.dataset.st === c.stage ? '' : el.dataset.st;
+  call('chatStage', { id: c.id, stage: st }, { write: true }).then(function (r) { toast(st === 'paid' ? '💰 ปิดได้ — ระบบจะไป Mark as paid ใน Meta ตอน 2 ทุ่ม' : st === 'nq' ? '✖ ไม่เข้าเกณฑ์' : 'ยกเลิกแล้ว'); chatOpenConv(c.id, true); chatLoad(true); }).catch(fail);
+};
 ACT.chatApp = function () {   // ป๊อปอัพสอนลงแอปแชท + เปิดแจ้งเตือน
   var ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1), and = /Android/i.test(ua);
   var inst = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
