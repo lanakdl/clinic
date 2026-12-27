@@ -10506,5 +10506,14 @@ if (location.protocol === 'http:' && /github\.io$/.test(location.hostname)) loca
 
 </script>
 
-<script>/* กันกดปุ่มรัว: ปุ่มเดิมกดซ้ำภายใน 0.8 วินาทีไม่นับ */(function(){var last=null,t=0;document.addEventListener('click',function(e){var b=e.target&&e.target.closest&&e.target.closest('button,[data-a],a.btn,[role=button]');if(!b)return;if(b.matches('#pin button,.pin button,[data-k],[data-pin],input,select,textarea'))return;var n=Date.now();if(b===last&&n-t<800){e.stopImmediatePropagation();e.preventDefault();return;}last=b;t=n;},true);})();</script></body>
+<script>/* กันกดปุ่มรัว: ปุ่มเดิมกดซ้ำภายใน 0.8 วินาทีไม่นับ */(function(){var last=null,t=0;document.addEventListener('click',function(e){var b=e.target&&e.target.closest&&e.target.closest('button,[data-a],a.btn,[role=button]');if(!b)return;if(b.matches('#pin button,.pin button,[data-k],[data-pin],input,select,textarea'))return;var n=Date.now();if(b===last&&n-t<800){e.stopImmediatePropagation();e.preventDefault();return;}last=b;t=n;},true);})();</script><script>/* ปัดขวาเพื่อย้อนกลับ: ในแชทลูกค้า → กลับรายการแชท · หน้าอื่น → กลับหน้าก่อนหน้า */
+(function(){var x0=null,y0=0,t0=0;
+document.addEventListener('touchstart',function(e){x0=null;if(e.touches.length!==1)return;var t=e.target;if(t.closest&&t.closest('input,textarea,select,canvas,.chips,.chtabs,.nosw,#dlg:not([hidden])'))return;var d=document.getElementById('dlg');if(d&&!d.hidden)return;
+for(var n=t;n&&n!==document.body;n=n.parentElement){if(n.scrollWidth>n.clientWidth+4&&/(auto|scroll)/.test(getComputedStyle(n).overflowX))return;}
+x0=e.touches[0].clientX;y0=e.touches[0].clientY;t0=Date.now();},{passive:true});
+document.addEventListener('touchend',function(e){if(x0===null)return;var c=e.changedTouches[0],dx=c.clientX-x0,dy=c.clientY-y0;x0=null;if(dx<90||Math.abs(dy)>Math.max(60,dx*.5)||Date.now()-t0>800)return;
+var w=document.getElementById('chw');if(w&&w.classList.contains('conv')&&window.ACT&&ACT.chatBack){ACT.chatBack();return;}
+if(window.S&&S.user&&S.cur&&S.cur.name!=='home'&&!(window.CHAT_ONLY&&S.cur.name==='chat')&&typeof back==='function')back();},{passive:true});})();
+</script>
+</body>
 </html>
