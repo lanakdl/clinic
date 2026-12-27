@@ -5289,7 +5289,7 @@ var TILES = [
   { k: 'rcFind', t: 'ใบเสร็จย้อนหลัง', s: 'ค้นหา · ดู · พิมพ์ซ้ำ', ic: 'search', r: FRONT.concat(['account']) },
   { k: 'queue', t: 'คิววันนี้', s: 'รอกี่นาที · ถึงขั้นไหนแล้ว', ic: 'list', r: null },
   { k: 'leads', t: 'ลีดรอลงนัด', s: 'ลีดที่ยังไม่ได้นัด', ic: 'chat', r: FRONT, b: 'leads' },
-  { k: 'sched', t: 'ตารางนัด', s: 'ห้อง · เตียง · ทั้งวัน', ic: 'grid', r: FRONT.concat(CLINS).concat(['sales']) },
+  { k: 'sched', t: 'ตารางนัด', s: 'ห้อง · เตียง · ทั้งวัน', ic: 'grid', r: null },   // ทุกตำแหน่งเห็น
   { k: 'doctor', t: 'ห้องแพทย์', s: 'คนไข้รอตรวจ · บันทึก OPD', ic: 'steth', r: ['doctor'], hero: 1 },
   { k: 'or', t: 'ห้องทรีตเมนต์ / หัตถการ', s: 'รับงาน · ทายาชา · เบิกของ', ic: 'bed', r: CLINS, hero: 1 },
   { k: 'pendStock', t: 'ยังไม่ได้บันทึกของ', s: 'ทำเสร็จแล้วแต่ยังไม่ตัดของ · มาเคลียร์ตอนคนไข้น้อย', ic: 'box', r: ['nurse', 'assistant', 'therapist', 'doctor', 'manager'], b: 'stockPending', stock: 1 },
