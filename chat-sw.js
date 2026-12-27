@@ -1,5 +1,5 @@
 // แชทคลินิก: หน้าแอปโหลดเวอร์ชันล่าสุดก่อน (ไม่มีเน็ตใช้แคช) · แจ้งเตือนเด้งจอ (Web Push) · ไม่แคช API
-var C = 'chat-v10', FILES = ['chat.html', 'chat.webmanifest', 'chat-192.png', 'chat-512.png'];
+var C = 'chat-v11', FILES = ['chat.html', 'chat.webmanifest', 'chat-192.png', 'chat-512.png'];
 self.addEventListener('install', function (e) { e.waitUntil(caches.open(C).then(function (c) { return c.addAll(FILES); })); self.skipWaiting(); });
 self.addEventListener('activate', function (e) { e.waitUntil(caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return k !== C; }).map(function (k) { return caches.delete(k); })); })); self.clients.claim(); });
 self.addEventListener('fetch', function (e) {

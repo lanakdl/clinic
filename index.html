@@ -6481,7 +6481,7 @@ function renderTop() {
   var c = S.cur, t = $('#top');
   if (!S.user) { t.innerHTML = ''; t.hidden = true; return; }
   t.hidden = false;
-  var isHome = c.name === 'home';
+  var isHome = c.name === 'home' || (CHAT_ONLY && c.name === 'chat');   // แอปแชท: หน้าแชทคือหน้าแรก (มีปุ่มออก)
   t.innerHTML = '<div class="in">' + (isHome ? logo(S.user.brand) : '<button class="btn q sm" onclick="back()" aria-label="กลับ">' + ic('back') + '</button>') +
     '<div class="ttl">' + esc(isHome ? S.user.branchName : (TITLES[c.name] || '')) + '</div>' +
     (isHome ? '' : '<button class="btn q sm hide-sm" onclick="home()" aria-label="หน้าแรก">' + ic('home') + '</button>') +
