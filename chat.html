@@ -6040,7 +6040,7 @@ if (location.protocol === 'http:' && /github\.io$/.test(location.hostname)) loca
 
 </script>
 
-<script>/* กันกดปุ่มรัว: ปุ่มเดิมกดซ้ำภายใน 0.8 วินาทีไม่นับ */(function(){var last=null,t=0;document.addEventListener('click',function(e){var b=e.target&&e.target.closest&&e.target.closest('button,[data-a],a.btn,[role=button]');if(!b)return;if(b.matches('#pin button,.pin button,[data-k],[data-pin],input,select,textarea'))return;var n=Date.now();if(b===last&&n-t<800){e.stopImmediatePropagation();e.preventDefault();return;}last=b;t=n;},true);})();</script><script>if('serviceWorker' in navigator){addEventListener('load',function(){navigator.serviceWorker.register('chat-sw.js').catch(function(){});});}</script><script>(function () {
+<script>/* กันกดปุ่มรัว: ปุ่มเดิมกดซ้ำภายใน 0.8 วินาทีไม่นับ */(function(){var last=null,t=0;document.addEventListener('click',function(e){var b=e.target&&e.target.closest&&e.target.closest('button,[data-a],a.btn,[role=button]');if(!b)return;if(b.matches('#pin button,.pin button,[data-k],[data-pin],input,select,textarea'))return;var n=Date.now();if(b===last&&n-t<800){e.stopImmediatePropagation();e.preventDefault();return;}last=b;t=n;},true);})();</script><script>if('serviceWorker' in navigator){addEventListener('load',function(){var had=!!navigator.serviceWorker.controller,done=false;navigator.serviceWorker.addEventListener('controllerchange',function(){if(had&&!done){done=true;location.reload();}});navigator.serviceWorker.register('chat-sw.js',{updateViaCache:'none'}).then(function(r){r.update();}).catch(function(){});});}</script><script>(function () {
   function bar(id, html, flag) {
     try { if (localStorage.getItem(flag)) return; } catch (e) {}
     var d = document.createElement('div'); d.id = id;
