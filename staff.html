@@ -2824,7 +2824,8 @@ function makeCore(store) {
   // สิทธิ์ตอบแชท: ตั้งรายเพจต่อคน (เจ้าของ/แอดมินระบบเห็นทุกเพจ) · คีย์ = ช่องทาง:เพจID
   function chatKey(c) { return String(c.ch) + ':' + String(c.page); }
   function chatPagesOf(u) { if ((u.roles || []).some(function (r) { return r === 'owner' || r === 'admin'; })) return null; var s = String(chatStaff(u).chatPages || '').trim(); return s ? s.split(/\s*[,|]\s*/).filter(String) : []; }
-  function chatSee(u, c) { var ps = chatPagesOf(u); return ps === null || ps.indexOf(chatKey(c)) >= 0; }
+  function chatHas(ps, c) { if (ps.indexOf(chatKey(c)) >= 0) return true; if (c.ch !== 'ig') return false; var pc = rows('ChatPages').filter(function (x) { return x.ch === 'ig' && String(x.page) === String(c.page); })[0]; return !!(pc && pc.fbPage && ps.indexOf('fb:' + pc.fbPage) >= 0); }   // IG ตามเพจ FB ที่ผูกกันอัตโนมัติ
+  function chatSee(u, c) { var ps = chatPagesOf(u); return ps === null || chatHas(ps, c); }
   function chatWin(c) {
     var h = c.lastInMs ? (store.now().getTime() - num(c.lastInMs)) / 36e5 : 1e9;
     if (c.ch === 'tt') { if (h > 48) return { ok: false, why: 'เกิน 48 ชม. หลังลูกค้าทักล่าสุด — TikTok ไม่ให้ส่ง รอลูกค้าทักก่อน' };
@@ -2909,7 +2910,7 @@ function makeCore(store) {
     var list = all.filter(function (c) { return (!p.brand || chatKey(c) === p.brand) && (!p.unread || num(c.unread) > 0) && (!q || (String(c.name) + ' ' + c.hn + ' ' + c.lastText).toLowerCase().indexOf(q) >= 0); })
       .sort(function (a, b) { return String(b.lastAt).localeCompare(String(a.lastAt)) || (String(b.id) > String(a.id) ? 1 : -1); }).slice(0, num(p.limit) || 200).map(function (c) { return chatOut(c, u); });
     var ready = store.chatReady ? store.chatReady() : false;
-    return { brands: bs, names: names, unread: unread, total: all.filter(function (c) { return num(c.unread) > 0; }).length, list: list, ready: ready, manage: has(u, ['manager']), none: chatPagesOf(u) !== null && !chatPagesOf(u).length };
+    return { brands: bs, names: names, unread: unread, total: all.filter(function (c) { return num(c.unread) > 0; }).length, list: list, ready: ready, manage: has(u, ['owner', 'admin']), none: chatPagesOf(u) !== null && !chatPagesOf(u).length };
   };
   A.chatOpen = function (p, u) {
     var c = find('Chats', 'id', txt(p.id)); if (!c || !chatSee(u, c)) err('ไม่พบแชทนี้');
@@ -2964,7 +2965,7 @@ function makeCore(store) {
       if (!cfg) { var br = chatBrandGuess(x.brandHint || x.name); add('ChatPages', { page: String(x.page), ch: x.ch, fbPage: x.fbPage || '', name: txt(x.name, 80), brand: br, branch: chatBranchGuess(x.brandHint || x.name, br), active: true }); } else upd('ChatPages', cfg, { name: txt(x.name || cfg.name, 80), fbPage: x.fbPage || cfg.fbPage || '' }); });
     log(u, 'chatConnect', (r.pages || []).map(function (x) { return x.name + (x.ok ? '' : ' ✗'); }).join(', ')); return r;
   };
-  PERM.chatConnect = ['manager']; WRITES.chatConnect = 1;
+  PERM.chatConnect = ['owner', 'admin']; WRITES.chatConnect = 1;
   // ดึงชื่อลูกค้าใหม่ให้แชทที่ยังเป็น "ลูกค้า Facebook ####" (ทีละ 5 แชท — Worker เรียกภายนอกได้ไม่เกิน 6 ครั้งต่อคำสั่ง) — คืน error จาก Meta ถ้าดึงไม่ได้
   A.chatNameFix = function (p, u) {
     if (!store.socialProfile) err('โหมดนี้ดึงชื่อไม่ได้');
@@ -3048,7 +3049,7 @@ function makeCore(store) {
   PERM.qrList = ALL; PERM.qrSave = ['adminpage', 'manager']; PERM.qrDel = ['adminpage', 'manager']; WRITES.qrSave = 1; WRITES.qrDel = 1;
   var ROLE_TH_C = { adminpage: 'แอดมินเพจ', manager: 'ผู้จัดการ', sales: 'เซล', front: 'หน้าร้าน', marketing: 'การตลาด', nurse: 'พยาบาล', assistant: 'ผู้ช่วย', treatment: 'ทรีตเม้นท์', account: 'บัญชี', doctor: 'แพทย์' };
   PERM.chatList = ALL; PERM.chatOpen = ALL; PERM.chatSend = ALL; PERM.chatLink = ALL;
-  PERM.chatPages = ['manager']; PERM.chatPageSet = ['manager']; PERM.chatAccess = ['manager'];
+  PERM.chatPages = ['owner', 'admin']; PERM.chatPageSet = ['owner', 'admin']; PERM.chatAccess = ['owner', 'admin'];   // ตั้งค่าเพจ/สิทธิ์แชท: เจ้าของ/แอดมินเท่านั้น
   WRITES.chatSend = 1; WRITES.chatLink = 1; WRITES.chatPageSet = 1; WRITES.chatAccess = 1;
   A.leadClose = function (p, u) {
     var l = find('Leads', 'id', txt(p.id)); if (!l) err('ไม่พบลีด');
@@ -3483,7 +3484,7 @@ function makeCore(store) {
   // แชทค้าง: ทุกชั่วโมง (เวลาทำการ) LINE หาแอดมินเพจ/คนที่ดูแลเพจ ว่ามีแชทยังไม่ได้อ่านกี่แชท · Settings chatRemind=off ปิด · chatRemindHours=9-21
   // แจ้งเตือนเด้งจอ (Web Push) ข้อความลูกค้าเข้า → คนที่ดูแลเพจนั้น + เจ้าของ/แอดมิน (ส่งเฉพาะเครื่องที่กดเปิดแจ้งเตือนไว้)
   function chatPushIn(c, text) {
-    try { var k = chatKey(c), to = rows('Staff').filter(function (s) { if (!on(s.active)) return false; var rs = staffRoles(s.code); if (rs.some(function (r) { return r === 'owner' || r === 'admin'; })) return true; var ps = String(s.chatPages || '').split(/\s*[,|]\s*/); return ps.indexOf(k) >= 0; }).map(function (s) { return String(s.code); });
+    try { var k = chatKey(c), to = rows('Staff').filter(function (s) { if (!on(s.active)) return false; var rs = staffRoles(s.code); if (rs.some(function (r) { return r === 'owner' || r === 'admin'; })) return true; var ps = String(s.chatPages || '').split(/\s*[,|]\s*/); return chatHas(ps, c); }).map(function (s) { return String(s.code); });
       if (to.length) NOTIFY.push({ push: to, title: '💬 ' + String(c.name || 'ลูกค้า').slice(0, 40) + ' · ' + String(c.pageName || '').slice(0, 30), body: String(text || '').slice(0, 140), url: '/chat.html?open=' + encodeURIComponent(c.id), tag: 'ch-' + c.id }); } catch (e) {}
   }
   A.pushSub = function (p, u) {
@@ -3504,7 +3505,7 @@ function makeCore(store) {
       if (!on(s.active)) return; var rs = staffRoles(s.code);
       var ps = rs.some(function (r) { return r === 'owner' || r === 'admin'; }) ? (String(setting('chatRemindOwner', 'off')) === 'on' ? null : false) : (String(s.chatPages || '').trim() ? String(s.chatPages).split(/\s*[,|]\s*/).filter(String) : false);
       if (ps === false) return;
-      var mine = un.filter(function (c) { return ps === null || ps.indexOf(chatKey(c)) >= 0; }); if (!mine.length) return;
+      var mine = un.filter(function (c) { return ps === null || chatHas(ps, c); }); if (!mine.length) return;
       mine.sort(function (a, b) { return String(a.lastAt).localeCompare(String(b.lastAt)); });
       var lines = mine.slice(0, 5).map(function (c) { return '• ' + String(c.name || 'ลูกค้า').slice(0, 24) + ' (' + String(c.pageName || '').slice(0, 20) + ') ' + String(c.lastAt).slice(11, 16); });
       var body = lines.join('\n') + (mine.length > 5 ? '\n… อีก ' + (mine.length - 5) + ' แชท' : ''), lt = {}; lt[String(s.code)] = String(s.lineId);
