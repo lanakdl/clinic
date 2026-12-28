@@ -4706,7 +4706,8 @@ function makeCore(store) {
       var o = ords[i.oid] || {};
       return { oid: i.oid || '', who: i.who, whoName: staffName(i.who), kind: i.kind, hn: i.hn, name: i.name, item: i.item, base: i.base, pct: i.pct, amount: i.amount, estimated: !!i.estimated,
         qty: num(o.qty) || 1, doctor: String(o.doctor || ''), staffs: String(o.staffs || '').split(' ').filter(String), dfPct: num(o.dfPct), dfFixed: num(o.dfFixed),
-        fee: o.doctor && !blank(o.prepFee) ? num(o.prepFee) : num(o.staffFee), prep: !!(o.doctor && !blank(o.prepFee)), feeTotal: blank(o.feeTotal) ? '' : num(o.feeTotal) }; });
+        fee: o.doctor && !blank(o.prepFee) ? num(o.prepFee) : num(o.staffFee), prep: !!(o.doctor && !blank(o.prepFee)), feeTotal: blank(o.feeTotal) ? '' : num(o.feeTotal),
+        role: /Scrub$/.test(i.kind) ? 'scrub' : /Circulating$/.test(i.kind) ? 'circ' : '', scrub: String(o.scrub || '').split(' ').filter(String), circ: String(o.circ || '').split(' ').filter(String), scrubFee: num(o.scrubFee), circFee: num(o.circFee) }; });
     var staff = rows('Staff').filter(function (s) { return on(s.active) && canBranch(s, b); }).map(function (s) { return { code: String(s.code), name: String(s.nick || s.name), doctor: rolesOf(s).indexOf('doctor') >= 0 }; });
     var key = b + ' ' + d + ' ' + k, hist = rows('Log').filter(function (l) { return /^fee(Edit|Confirm|Reopen)$/.test(String(l.action)) && String(l.detail).indexOf(key) === 0; }).slice(-40).reverse()
       .map(function (l) { return { time: String(l.time), user: String(l.user).split(' ').slice(2).join(' ') || String(l.user), action: String(l.action), detail: String(l.detail).slice(key.length + 1) }; });
@@ -4792,7 +4793,7 @@ function makeCore(store) {
     return { ok: true, staff: Object.keys(by).length };
   }
   // แก้ข้อมูลครั้งเดียว (เจ้าของสั่ง) — ทำผ่าน cron แล้วจำไว้ไม่ทำซ้ำ
-  function dataFixes() { fixMjPen(); fixJbStaff(); fixAs07(); fixN172(); fixReview1224();
+  function dataFixes() { fixMjPen(); fixJbStaff(); fixAs07(); fixN172(); fixReview1224(); fixReview1228();
     var done = find('Settings', 'key', 'fix_tube1'); if (done) return { ok: true };
     var n = 0; ['PD07', 'PD10', 'PD09', 'PD08'].forEach(function (c) { var it = find('Items', 'code', c); if (it && /\((2|3) หลอด\)/.test(String(it.name))) { upd('Items', it, { name: String(it.name).replace(/\((2|3) หลอด\)/, '(1 หลอด)') }); n++; } });
     add('Settings', { key: 'fix_tube1', value: stamp() + ' เปลี่ยนชื่อยา AS/OO/AFE/ZE เป็น 1 หลอด (' + n + ')' });
@@ -4802,6 +4803,22 @@ function makeCore(store) {
   function fixJbStaff() { if (find('Settings', 'key', 'fix_jbstaff')) return; var n = 0;
     ['AS05', 'N01'].forEach(function (c) { var s = find('Staff', 'code', c); if (s) { upd('Staff', s, { branches: 'DTCM, JBCM' }); n++; } });
     add('Settings', { key: 'fix_jbstaff', value: stamp() + ' ย้ง/สติ้กเกอร์ สาขาที่เข้าได้ = DTCM, JBCM (' + n + ')' }); log({ code: 'SYSTEM', name: 'ระบบ' }, 'dataFix', 'JB staff ' + n); }
+  function fixReview1228() { if (find('Settings', 'key', 'fix_rev1228')) return; var n = 0, set = function (c, pt) { var it = find('Items', 'code', c); if (it) { upd('Items', it, pt); n++; } };
+    var ok = { N179: 0, N180: 0, N186: 0, N187: 0, N193: 0, N202: 0, N205: 0, N181: 'ทรีทเม้นท์', N188: 'Skin Booster', N190: 'Skin Booster', N198: 'Laser', N199: 'ทรีทเม้นท์', N200: 'Skin Booster' };
+    Object.keys(ok).forEach(function (c) { var pt = { reviewed: 'ใช่' }; if (ok[c]) pt.category = ok[c]; set(c, pt); });
+    set('N182', { reviewed: 'ใช่', category: 'IV / วิตามิน', staffFee: 30 });
+    set('N189', { reviewed: 'ใช่', staffFee: '', scrubFee: 150, circFee: 100 });
+    set('N191', { reviewed: 'ใช่', staffFee: '', scrubFee: 350, circFee: 100 });
+    set('N194', { reviewed: 'ใช่', category: 'อื่นๆ', type: 'ค่าบริการ', performer: '', staffFee: '', dfPct: '' });
+    set('N195', { reviewed: 'ใช่', category: 'อื่นๆ', type: 'ค่าบริการ', performer: '', staffFee: '', dfPct: '' });
+    set('N196', { reviewed: 'ใช่', category: 'กำจัดขน', staffFee: 35 });
+    var c2 = function (c, pt) { var it = find('Items', 'code', c); if (it) { pt.type = 'คอร์ส'; pt.sessions = 2; pt.validDays = num(it.validDays) || 365; pt.reviewed = 'ใช่'; upd('Items', it, pt); n++; } };
+    c2('N201', { name: 'Yvoire 1แถม1' }); c2('N207', {});
+    // ซ้ำ: ใช้ตัวเดิม ราคาเอาตัวแพง (เซลลดเอง)
+    set('IV01', { p_DTCM: 3999 }); set('N008', { p_DTCM: 6000 }); set('N103', { p_DTCM: 16000 }); set('MJ04', { p_TCPY: 14999, p_TCST: 14999 });
+    var off = { N184: 'IV01', N185: 'SB09', N197: 'N196', N203: 'N008', N204: 'N103', N206: 'N018', N192: 'MJ04' };
+    Object.keys(off).forEach(function (c) { set(c, { reviewed: 'ใช่', active: false, note: 'ซ้ำ/ใช้ ' + off[c] + ' แทน (ตรวจ 28/12)' }); });
+    add('Settings', { key: 'fix_rev1228', value: stamp() + ' ตรวจรายการใหม่ 28/12 (' + n + ') · N183 Thermage 300 รอราคา' }); log({ code: 'SYSTEM', name: 'ระบบ' }, 'dataFix', 'review1228 ' + n); }
   function fixReview1224() { if (find('Settings', 'key', 'fix_rev1224')) return; var n = 0, set = function (c, pt) { var it = find('Items', 'code', c); if (it) { upd('Items', it, pt); n++; } };
     var ok = { N154: 0, N156: 0, N158: 0, N159: 0, N172: 0, N174: 0, N177: 0, N157: 'ยา / สินค้า', N162: 'อื่นๆ', N163: 'กำจัดขน', N168: 'Laser', N165: 'Filler', N175: 'ทรีทเม้นท์' };
     Object.keys(ok).forEach(function (c) { var pt = { reviewed: 'ใช่' }; if (ok[c]) pt.category = ok[c]; set(c, pt); });
@@ -4882,6 +4899,10 @@ function makeCore(store) {
       if (doc !== String(o.doctor || '')) ch.doctor = doc;
       var fx = num(p.dfFixed), pc = num(p.dfPct); if (fx < 0 || pc < 0 || pc > 100) err('DF ไม่ถูกต้อง');
       if (fx > 0) { if (fx !== num(o.dfFixed)) ch.dfFixed = fx; } else { if (num(o.dfFixed)) ch.dfFixed = 0; if (pc !== num(o.dfPct)) ch.dfPct = pc; }
+    } else if (p.role === 'scrub' || p.role === 'circ') {   // ทีม OR: แก้เฉพาะคน/ยอดของบทบาทนั้น (Scrub / Circulating) ไม่ไปกระทบค่ามือคนอื่นในเคสเดียวกัน
+      var rs = (p.staffs || []).map(String).filter(String); rs.forEach(okCode);
+      if (rs.join(' ') !== String(o[p.role] || '')) ch[p.role] = rs.join(' ');
+      var rf = num(p.fee); if (rf < 0) err('ค่ามือไม่ถูกต้อง'); if (rf !== num(o[p.role + 'Fee'])) ch[p.role + 'Fee'] = rf;
     } else {
       var ss = (p.staffs || []).map(String).filter(String); ss.forEach(okCode);
       if (ss.join(' ') !== String(o.staffs || '')) ch.staffs = ss.join(' ');
@@ -10355,7 +10376,7 @@ SCR.feeDayV = function (arg) {
       return '<div class="card stack"><div class="sec"><h2>' + esc(p.name) + '</h2><b>' + bt(p.total) + '</b></div><div class="list">' + p.items.map(function (i) {
         var how = k === 'df' ? (i.base ? fm(i.base) + ' × ' + i.pct + '%' : 'DF คงที่') + (i.estimated ? ' · ประมาณ (ยังไม่จ่ายเงิน)' : '') : esc(i.kind) + (i.qty > 1 ? ' · ' + i.qty + ' หน่วย' : '');
         return '<div class="li"><div class="main"><div class="t">' + esc(i.item) + '</div><div class="s">' + esc(i.hn + ' ' + i.name) + ' · ' + how + '</div></div><b>' + bt(i.amount) + '</b>' +
-          (edit && i.oid ? '<button class="btn sm q" data-a="feeFix" data-id="' + esc(i.oid) + '" data-who="' + esc(i.who) + '">แก้</button>' : '') + '</div>';
+          (edit && i.oid ? '<button class="btn sm q" data-a="feeFix" data-id="' + esc(i.oid) + '" data-who="' + esc(i.who) + '" data-k="' + esc(i.kind) + '">แก้</button>' : '') + '</div>';
       }).join('') + '</div></div>';
     }).join('');
     var hist = r.history.length ? '<details class="card"><summary class="small">ประวัติการแก้ / ยืนยัน (' + r.history.length + ')</summary><div class="list small">' + r.history.map(function (h) {
@@ -10374,7 +10395,8 @@ ACT.feeReopen = function () {
     onOk: function (b) { return call('feeReopen', { kind: r.kind, date: r.date, branch: r.branch, reason: need(b.querySelector('#frw').value.trim(), 'ใส่เหตุผล') }, { write: true }).then(function () { toast('เปิดแก้แล้ว'); refresh(); }); } });
 };
 ACT.feeFix = function (el) {
-  var r = S.v.feeDay, i = r.items.filter(function (x) { return x.oid === el.dataset.id && x.who === el.dataset.who; })[0] || r.items.filter(function (x) { return x.oid === el.dataset.id; })[0];
+  var r = S.v.feeDay, i = r.items.filter(function (x) { return x.oid === el.dataset.id && x.who === el.dataset.who && (!el.dataset.k || x.kind === el.dataset.k); })[0] || r.items.filter(function (x) { return x.oid === el.dataset.id && x.who === el.dataset.who; })[0] || r.items.filter(function (x) { return x.oid === el.dataset.id; })[0];
+  if (i.role && r.kind !== 'df') return feeFixRole(r, i);
   var docs = r.staff.filter(function (s) { return s.doctor; }), sel = i.staffs.slice();
   var body = '<div class="card flat small"><b>' + esc(i.item) + '</b><br>' + esc(i.hn + ' ' + i.name) + '</div>' + (r.kind === 'df'
     ? '<label>แพทย์ผู้ทำ<select id="ffd">' + opts(docs.map(function (s) { return [s.code, s.name]; }), i.doctor, '— ไม่มี —') + '</select></label>' +
@@ -10402,6 +10424,19 @@ ACT.feeFix = function (el) {
       }).then(function (x) { toast(x && x.changed ? 'แก้แล้ว · บันทึกประวัติไว้' + (x.staff ? ' · ค่ามือผู้ช่วยไปขึ้นที่หน้าค่ามือพนักงาน (ต้องยืนยันวันนั้นด้วย)' : '') : 'ไม่มีอะไรเปลี่ยน'); refresh(); });
     } });
 };
+
+function feeFixRole(r, i) {   // แก้ค่ามือ Scrub / Circulating ของเคสผ่าตัด — แยกจากค่ามือคนอื่นในเคสเดียวกัน
+  var nm = i.role === 'scrub' ? 'Scrub' : 'Circulating', sel = (i[i.role] || []).slice(), cur = i[i.role + 'Fee'];
+  var body = '<div class="card flat small"><b>' + esc(i.item) + '</b><br>' + esc(i.hn + ' ' + i.name) + '</div>' +
+    '<label>คนที่เป็น ' + nm + ' (เลือกได้หลายคน · หารเท่ากัน)</label><div class="chips" id="ffs">' + r.staff.filter(function (s) { return !s.doctor; }).map(function (s) {
+      return '<button type="button" data-c="' + esc(s.code) + '" class="' + (sel.indexOf(s.code) >= 0 ? 'on' : '') + '">' + esc(s.name) + '</button>'; }).join('') + '</div>' +
+    '<label>ค่ามือ ' + nm + ' ทั้งเคส (บาท)<input id="ffm" type="number" inputmode="decimal" min="0" value="' + cur + '"></label>' +
+    '<p class="small muted">แก้ตรงนี้เปลี่ยนเฉพาะ ' + nm + ' · ค่ามือ ' + (i.role === 'scrub' ? 'Circulating' : 'Scrub') + ' และค่ามือคนอื่นในเคสนี้ไม่เปลี่ยน</p>';
+  dialog({ title: 'แก้ค่ามือ ' + nm, ok: 'บันทึก', body: body, noFocus: true,
+    mount: function (b) { b.querySelector('#ffs').onclick = function (e) { var x = e.target.closest('[data-c]'); if (!x) return; var j = sel.indexOf(x.dataset.c); if (j >= 0) sel.splice(j, 1); else sel.push(x.dataset.c); x.classList.toggle('on', j < 0); }; },
+    onOk: function (b) { var f = b.querySelector('#ffm').value; if (sel.length && !(Number(f) >= 0)) throw new Error('ใส่ค่ามือ');
+      return call('feeEdit', { kind: 'fee', oid: i.oid, role: i.role, staffs: sel, fee: f }, { write: true }).then(function (x) { toast(x && x.changed ? 'แก้แล้ว · บันทึกประวัติไว้' : 'ไม่มีอะไรเปลี่ยน'); refresh(); }); } });
+}
 
 /* ---------- Owner: จัดการรายการของ ---------- */
 ACT.arPend = function () {
