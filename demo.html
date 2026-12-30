@@ -183,6 +183,10 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .sched .ap.ARRIVED{background:var(--good-soft);border-left-color:var(--good)}
 .sched .ap.NOSHOW{background:var(--surface2);border-left-color:var(--ink3);opacity:.7;text-decoration:line-through}
 .sched .ap.ipd{background:var(--warn-soft);border-left-color:var(--warn)}
+.sched .cell.bk{cursor:pointer}.sched .cell.bk:hover{background:var(--accent-soft)}
+.sched .ap.st-WAIT_DR,.sched .ap.st-IN_DR,.sched .ap.st-CONSULT{background:var(--info-soft);border-left-color:var(--info)}
+.sched .ap.st-WAIT_TX,.sched .ap.st-NUMB,.sched .ap.st-IN_TX,.sched .ap.st-DR_DONE{background:var(--warn-soft);border-left-color:var(--warn)}
+.sched .ap.st-DONE{background:var(--good-soft);border-left-color:var(--good);opacity:.75}
 .sched .now{position:absolute;left:0;right:0;height:2px;background:var(--bad);z-index:2}
 .slots{display:grid;gap:.45rem;grid-template-columns:repeat(auto-fill,minmax(112px,1fr))}
 .slots button{border:1.5px solid var(--line);background:var(--surface);border-radius:12px;padding:.45rem;cursor:pointer;text-align:center;line-height:1.25}
@@ -6446,6 +6450,8 @@ function copyText(t) { return (navigator.clipboard ? navigator.clipboard.writeTe
 /* ---------- เปลี่ยนหน้า ---------- */
 var SCR = {}, POLL = {};
 function go(name, arg, replace) {
+  if (name === 'queue' || name === 'arrivals') { name = 'sched'; arg = undefined; S.v.sview = 'list'; }   // รวมเป็นหน้าตารางนัดหน้าเดียว
+  if (typeof HUB_OF !== 'undefined' && HUB_OF[name] && (arg === undefined || arg === null || arg === '')) { arg = name; name = HUB_OF[name].k; }   // เมนูที่รวมเป็นแท็บ
   if (S.cur && !replace) S.stack.push(S.cur);
   S.cur = { name: name, arg: arg };
   show();
@@ -6548,16 +6554,13 @@ var TILES = [
   { k: 'lead', t: 'ลงลีด + นัด', s: 'จากแชทที่แอดมินส่งมา · ลงนัดในตัว', ic: 'chat', r: FRONT.concat(['adminpage']), hero: 1 },
   { k: 'chat', t: 'แชทเพจ', s: 'ตั้งค่าเพจ + ให้สิทธิ์ตอบแชท · คนตอบใช้ลิงก์ ?chat', ic: 'chat', r: ['manager'] },
   { k: 'walkin', t: 'Walk-in', s: 'คนไข้เดินเข้ามา · ค้นหา/ลงทะเบียน', ic: 'walk', r: FRONT.concat(['sales']), hero: 1 },
-  { k: 'arrivals', t: 'คนไข้นัดไว้แล้ว', s: 'กดรับเข้าคิวเมื่อมาถึง', ic: 'cal', r: FRONT.concat(['sales']), b: 'booked' },
-  { k: 'bookNew', t: 'ลงนัด', s: 'ระบบจัดห้องให้ · เปลี่ยนห้องเองได้', ic: 'plus', r: FRONT.concat(['sales']) },
   { k: 'due', t: 'เก็บเงิน / ค้างจ่าย', s: 'บิลที่ยังไม่ได้ชำระ', ic: 'cash', r: FRONT.concat(['sales']), b: 'due' },
   { k: 'payLinks', t: 'ลิงก์จ่ายเงิน (LINE)', s: 'มัดจำ · ชำระงวด · ลูกค้าจ่ายเองในแชท', ic: 'cash', r: FRONT.concat(['sales']), beam: 1 },
   { k: 'saleFeed', t: 'ยอดขายวันนี้ (สด)', s: 'ทุกบิล · ใครขาย · ลดเท่าไหร่ · ⚠️ ผิดปกติ', ic: 'cash', r: ['manager', 'account'] },
   { k: 'salesBoard', t: 'ตารางยอดเซลรายวัน', s: 'ยอดแต่ละคน · เทียบเป้า · แคปส่งกลุ่มได้', ic: 'chart', r: FRONT.concat(['sales', 'account', 'adminpage']) },
   { k: 'rcFind', t: 'ใบเสร็จย้อนหลัง', s: 'ค้นหา · ดู · พิมพ์ซ้ำ', ic: 'search', r: FRONT.concat(['account']) },
-  { k: 'queue', t: 'คิววันนี้', s: 'รอกี่นาที · ถึงขั้นไหนแล้ว', ic: 'list', r: null },
   { k: 'leads', t: 'ลีดรอลงนัด', s: 'ลีดที่ยังไม่ได้นัด', ic: 'chat', r: FRONT, b: 'leads' },
-  { k: 'sched', t: 'ตารางนัด', s: 'ห้อง · เตียง · ทั้งวัน', ic: 'grid', r: FRONT.concat(CLINS).concat(['sales']) },
+  { k: 'sched', t: 'ตารางนัด · คิววันนี้', s: 'นัด · คิว · มาถึง · ลงนัด · ย้าย/ยกเลิก ในหน้าเดียว', ic: 'grid', r: null, b: 'booked', hero: 1 },   // ทุกตำแหน่งเห็น · รวมคิววันนี้/คนไข้นัดไว้แล้ว/ลงนัด
   { k: 'doctor', t: 'ห้องแพทย์', s: 'คนไข้รอตรวจ · บันทึก OPD', ic: 'steth', r: ['doctor'], hero: 1 },
   { k: 'or', t: 'ห้องทรีตเมนต์ / หัตถการ', s: 'รับงาน · ทายาชา · เบิกของ', ic: 'bed', r: CLINS, hero: 1 },
   { k: 'pendStock', t: 'ยังไม่ได้บันทึกของ', s: 'ทำเสร็จแล้วแต่ยังไม่ตัดของ · มาเคลียร์ตอนคนไข้น้อย', ic: 'box', r: ['nurse', 'assistant', 'therapist', 'doctor', 'manager'], b: 'stockPending', stock: 1 },
@@ -6581,10 +6584,42 @@ var TILES = [
   { k: 'offCal', t: 'ปฏิทินวันหยุดพนักงาน', s: 'ใครหยุดวันไหน · ลงวันหยุดใน LINE', ic: 'cal', r: null },
   { k: 'me', t: 'ของฉัน · ลงเวลา', s: 'เช็คอิน · DF/ค่ามือ/ค่าคอมของฉัน', ic: 'user', r: null }
 ];
+
+// ---------- รวมเมนูที่ซ้ำกันเป็นหน้าเดียวมีแท็บ (แท็บเห็นตามสิทธิ์เดิมของแต่ละเมนู) ----------
+var TD = {}; TILES.forEach(function (t) { TD[t.k] = t; });
+var HUBS = [
+  { k: 'hLead', t: 'ลีด', s: 'ลงลีด + นัด · ลีดรอลงนัด · ลีดของฉัน', ic: 'chat', tabs: ['lead', 'leads', 'myleads'], hero: 1, b: 'leads' },
+  { k: 'hFind', t: 'ค้นหาคนไข้ / Walk-in', s: 'ค้นหา · ลงทะเบียน · ประวัติ · คอร์ส · ขาย', ic: 'search', tabs: ['walkin', 'search'], hero: 1 },
+  { k: 'hMoney', t: 'ยอดขาย · การเงิน', s: 'ยอดวันนี้ (สด) · รายรับ · ภาพรวมธุรกิจ', ic: 'chart', tabs: ['saleFeed', 'income', 'owner'], hero: 1 },
+  { k: 'hStock', t: 'สต้อก', s: 'คงเหลือ · เบิก · ยังไม่ได้บันทึกของ · แก้ของที่ใช้/ลืมเบิก', ic: 'box', tabs: ['stock', 'pendStock', 'supFixes'], b: 'low' },
+  { k: 'hFee', t: 'ยืนยันค่ามือ', s: 'DF แพทย์ · ค่ามือพนักงาน · ตรวจแล้วกดยืนยัน', ic: 'coin', tabs: ['feeConfDf', 'feeConfFee'] },
+  { k: 'hStaff', t: 'พนักงาน · วันหยุด', s: 'เข้า-ออกงาน · อนุมัติ OT · ปฏิทินวันหยุด', ic: 'user', tabs: ['att', 'otApprove', 'offCal'] }
+];
+var HUB_OF = {};
+(function () {
+  var seen = {}, out = [];
+  HUBS.forEach(function (h) { h.tabs = h.tabs.filter(function (k) { return TD[k]; }); h.tabs.forEach(function (k) { HUB_OF[k] = h; }); });
+  TILES.forEach(function (t) { var h = HUB_OF[t.k]; if (!h) return out.push(t); if (!seen[h.k]) { seen[h.k] = 1; out.push(h); } });
+  TILES = out;
+  HUBS.forEach(function (h) {
+    TITLES[h.k] = h.t;
+    Object.defineProperty(POLL, h.k, { get: function () { return !!POLL[S.v['hub_' + h.k] || h.tabs[0]]; }, configurable: true });
+    SCR[h.k] = function (arg) {
+      var tabs = h.tabs.filter(function (k) { return TD[k] && tileOk(TD[k]); });
+      var cur = arg && tabs.indexOf(arg) >= 0 ? arg : S.v['hub_' + h.k] && tabs.indexOf(S.v['hub_' + h.k]) >= 0 ? S.v['hub_' + h.k] : tabs[0], sub = arg && tabs.indexOf(arg) < 0 ? arg : undefined;
+      if (!cur) return '<div class="card empty">ไม่มีสิทธิ์ดูหน้านี้</div>';
+      S.v['hub_' + h.k] = cur; h.cur = cur;
+      var chips = tabs.length > 1 ? '<div class="chips hubtabs">' + tabs.map(function (k) { return '<button type="button" data-a="hubTab" data-h="' + h.k + '" data-t="' + k + '" class="' + (k === cur ? 'on' : '') + '">' + esc(TD[k].t) + '</button>'; }).join('') + '</div>' : '';
+      return Promise.resolve(SCR[cur](sub)).then(function (html) { return typeof html === 'string' ? '<div class="stack">' + chips + html + '</div>' : html; });
+    };
+    SCR[h.k].after = function (arg) { var a = SCR[h.cur] && SCR[h.cur].after; if (a) a(arg && h.tabs.indexOf(arg) < 0 ? arg : undefined); };
+  });
+})();
+function tileOk(t) { return (!t.r || has(t.r)) && (!t.beam || S.boot.beam) && (!t.stock || S.user.stock) && (!t.noStock || !S.user.stock) && (t.k !== 'me' || S.boot.tabletMe); }
 TITLES.home = '';
 SCR.home = function () {
-  var ts = TILES.filter(function (t) { return (!t.r || has(t.r)) && (!t.beam || S.boot.beam) && (!t.stock || S.user.stock) && (!t.noStock || !S.user.stock) && (t.k !== 'me' || S.boot.tabletMe); });
-  if (has(['owner'])) ts.sort(function (a, b) { return (b.k === 'owner') - (a.k === 'owner'); });
+  var ts = TILES.filter(function (t) { return t.tabs ? t.tabs.some(function (k) { return TD[k] && tileOk(TD[k]); }) : tileOk(t); });
+  if (has(['owner'])) ts.sort(function (a, b) { return (b.k === 'hMoney') - (a.k === 'hMoney'); });
   var h = '<div class="stack"><div class="row"><div class="sp"><div class="muted small">' + thDate(today(), 1) + '</div><h1>สวัสดี ' + esc(S.user.name) + '</h1></div>' + (has(FRONT.concat(CLINS, ['sales', 'adminpage', 'account', 'owner'])) && !S.bd ? '<button class="btn sm" data-a="bdOn">📅 ลงย้อนหลัง</button>' : '') + '</div>' +
     (DEMO ? '<div class="note w small">โหมดทดลอง · ลองกดได้ทุกปุ่ม ข้อมูลรีเซ็ตทุกวัน</div>' : '') + '<div id="alerts"></div>' +
     '<div class="grid">' + ts.map(function (t) {
@@ -8069,12 +8104,13 @@ ACT.qCancelAll = function () {
   }).catch(fail);
 };
 TITLES.arrivals = 'คนไข้นัดไว้แล้ว (วันนี้)';
-SCR.arrivals = function () {
-  return call('dayBook', { date: today() }).then(function (d) {
+SCR.arrivals = function () { S.v.sview = 'list'; return SCR.sched(today()); };
+function arrList(d, walk) {
+  return (function () {
     var fin = function (x) { return x.status === 'NOSHOW' || (x.status !== 'BOOKED' && (!x.stage || x.stage === 'DONE' || x.stage === 'CANCEL')) ? 1 : 0; };   // จบคิวแล้ว (ปิดบิล/ไม่มา) → ไหลลงล่าง
     var a = d.appts.filter(function (x) { return x.status !== 'CANCEL'; }).sort(function (x, y) { return fin(x) - fin(y) || ((x.cStart || x.start) < (y.cStart || y.start) ? -1 : 1); });
     var nowM = (function () { var t = new Date(Date.now() + 7 * 3600e3).toISOString().slice(11, 16).split(':'); return +t[0] * 60 + +t[1]; })();
-    return '<div class="stack"><div class="row"><span class="sp muted">' + thDate(today(), 1) + ' · ' + a.length + ' นัด</span><button class="btn" data-go="sched">ดูตารางห้อง</button><button class="btn p" data-go="bookNew">+ ลงนัด</button></div><div class="card">' +
+    return '<div class="stack"><div class="card">' +
       (a.length ? '<div class="list">' + a.map(function (x) {
         var st = x.cStart || x.start, p = st.split(':'), late = x.status === 'BOOKED' && nowM - (+p[0] * 60 + +p[1]);
         return '<div class="li' + (x.stage === 'CONSULT' ? ' cs' : '') + '"><div class="qn" style="font-size:.85rem">' + esc(st) + '</div><div class="main"><div class="t">' + esc(x.name) + '</div><div class="s">' + esc(x.hn) + ' · ' + esc(x.itemName) + ' · ' + esc(x.room) + (x.cRoom ? ' · <span class="pill i">ปรึกษาแพทย์ก่อน</span>' : '') + (x.courseId ? ' · <span class="pill a">ใช้คอร์ส</span>' : '') +
@@ -8082,9 +8118,9 @@ SCR.arrivals = function () {
           (x.stage === 'CONSULT' ? '<div class="bx"><button class="btn" data-go="pos" data-arg="' + esc(x.hn) + '">ขายเพิ่ม</button><button class="btn w" data-a="surgDlg" data-hn="' + esc(x.hn) + '">ศัลยกรรม</button><button class="btn p" data-a="consult" data-vn="' + esc(x.vn) + '" data-n="' + esc(x.name) + '" data-r="' + esc(x.route) + '" data-s="' + (x.seen ? 1 : '') + '" data-c="' + esc(x.concern || '') + '" data-al="' + esc(x.allergy || '') + '" data-ch="' + esc(x.chronic || '') + '">คุยเสร็จ → ส่งต่อ</button></div>' : x.status === 'BOOKED' ? '<button class="btn p" data-a="arrive" data-id="' + esc(x.id) + '" data-n="' + esc(x.name) + '">มาถึงแล้ว</button><button class="btn q sm" data-a="apptMenu" data-id="' + esc(x.id) + '">⋯</button>' : (x.vn && x.stage && ['DONE', 'CANCEL'].indexOf(x.stage) < 0 && has(FRONT.concat(['sales']))
             ? '<div class="bx">' + stagePill(x.stage) + sellBtns(x.hn, x.vn, x.stage) + '</div>'   // คนไข้อยู่ห้องทรีตเมนต์/แพทย์แล้ว ก็ขายเพิ่ม/รับเงินจากหน้านี้ได้ ไม่ต้องเดินไปหลังร้าน
             : stagePill(x.stage || (x.status === 'NOSHOW' ? 'CANCEL' : 'DONE')).replace(x.status === 'NOSHOW' ? 'ยกเลิก' : '§', x.status === 'NOSHOW' ? 'ไม่มา' : '§'))) + '</div>';
-      }).join('') + '</div>' : '<div class="empty">วันนี้ยังไม่มีนัด</div>') + '</div></div>';
-  });
-};
+      }).join('') + '</div>' : walk ? '' : '<div class="empty">วันนี้ยังไม่มีนัด</div>') + (walk || '') + '</div></div>';
+  })();
+}
 POLL.arrivals = 1;
 function afterArrive(hn) { return call('patientPage', { hn: hn }).then(function (d) { if (d.patient.needConsent) { toast('คนไข้ใหม่จากลีด — กรอกประวัติและเซ็นยินยอม'); go('register', 'complete:' + hn); return true; } }).catch(function () {}); }
 ACT.arrive = function (el) {
@@ -8542,13 +8578,44 @@ ACT.sendBack = function () {
 
 /* ---------- ตารางนัด ---------- */
 TITLES.sched = 'ตารางนัด';
+// หัวหน้าตารางนัด (ใช้ทั้งมุมมองตารางห้องและรายการ): เลื่อนวัน · สลับมุมมอง · + ลงนัด · + Walk-in
+function schedHead(date, n) {
+  var v = S.v.sview, cb = has(FRONT.concat(['sales']));
+  return '<div class="row"><button class="btn sm" data-a="sday" data-d="-1">‹</button><input type="date" id="sd" value="' + date + '" style="width:auto"><button class="btn sm" data-a="sday" data-d="1">›</button>' +
+    (date !== today() ? '<button class="btn sm q" data-a="sday" data-d="0">วันนี้</button>' : '') +
+    '<b class="sp">' + thDate(date, 1) + ' · ' + n + ' นัด</b>' +
+    '<div class="chips"><button type="button" data-a="sview" data-v="list" class="' + (v === 'list' ? 'on' : '') + '">📋 รายการ/คิว</button><button type="button" data-a="sview" data-v="grid" class="' + (v === 'grid' ? 'on' : '') + '">📅 ตารางห้อง</button></div>' +
+    (cb && date === today() ? '<button class="btn" data-go="walkin">+ Walk-in</button>' : '') + (cb && date >= today() ? '<button class="btn p" data-a="schedNew" data-dt="' + date + '">+ ลงนัด</button>' : '') + '</div>';
+}
+// มุมมองรายการ: นัดของวันนั้นเรียงตามเวลา · วันนี้รวมคิว (walk-in ที่ไม่ได้นัด) + สรุปว่าอยู่ขั้นไหนกี่คน
+function schedList(date) {
+  var isT = date === today();
+  return Promise.all([call('dayBook', { date: date }), isT ? call('queue') : Promise.resolve([])]).then(function (r) {
+    var d = r[0], q = r[1] || []; S.v.sbook = d;
+    var vns = {}; d.appts.forEach(function (a) { if (a.vn) vns[a.vn] = 1; });
+    var walk = q.filter(function (v) { return !vns[v.vn]; }).sort(function (a, b) { return ORDER.indexOf(a.stage) - ORDER.indexOf(b.stage) || a.queue - b.queue; });
+    var cnt = {}; q.forEach(function (v) { cnt[v.stage] = (cnt[v.stage] || 0) + 1; });
+    var live = q.filter(function (v) { return v.stage !== 'DONE' && !v.paid; }).length;
+    var n = d.appts.filter(function (a) { return a.status !== 'CANCEL'; }).length;
+    var walkH = walk.length ? '<div class="small b" style="padding:.6rem .8rem .2rem">Walk-in / ไม่ได้นัด (' + walk.length + ')</div><div class="list">' + walk.map(function (v) { return qRow(v, has(FRONT.concat(['sales']))); }).join('') + '</div>' : '';
+    var stg = isT && q.length ? '<div class="row">' + ORDER.filter(function (s) { return cnt[s]; }).map(function (s) { return stagePill(s).replace('</span>', ' ' + cnt[s] + '</span>'); }).join('') + (live && has(['manager', 'owner', 'admin']) ? '<span class="sp"></span><button class="btn sm d" data-a="qCancelAll">ยกเลิกคิวค้างทั้งหมด (' + live + ')</button>' : '') + '</div>' : '';
+    var body;
+    if (isT) body = arrList(d, walkH);
+    else body = '<div class="stack"><div class="card">' + (n ? '<div class="list">' + d.appts.filter(function (a) { return a.status !== 'CANCEL'; }).sort(function (x, y) { return (x.cStart || x.start) < (y.cStart || y.start) ? -1 : 1; }).map(function (a) {
+      return '<div class="li tap" data-a="apptInfo" data-id="' + esc(a.id) + '"><div class="qn" style="font-size:.85rem">' + esc(a.cStart || a.start) + '</div><div class="main"><div class="t">' + esc(a.name) + '</div><div class="s">' + esc(a.hn) + ' · ' + esc(a.itemName) + ' · ' + esc(a.room) + (a.cRoom ? ' · <span class="pill i">ปรึกษาแพทย์ก่อน</span>' : '') + ' · ลงโดย ' + esc(a.by) + '</div></div><span class="pill ' + (a.status === 'NOSHOW' ? 'd' : '') + '">' + esc({ BOOKED: 'รอมา', ARRIVED: 'มาแล้ว', NOSHOW: 'ไม่มา' }[a.status] || '') + '</span></div>'; }).join('') + '</div>' : '<div class="empty">ยังไม่มีนัดวันนี้</div>') + '</div></div>';
+    return '<div class="stack">' + schedHead(date, n) + stg + body + '</div>';
+  });
+}
 SCR.sched = function (date) {
   date = date || S.v.sdate || today(); S.v.sdate = date;
+  if (!S.v.sview) S.v.sview = innerWidth < 760 || has(['front', 'sales']) ? 'list' : 'grid';
+  if (S.v.sview === 'list') return schedList(date);
   return call('dayBook', { date: date }).then(function (d) {
     function m(t) { var p = String(t).split(':'); return +p[0] * 60 + +p[1]; }
     var o = Math.floor(m(d.open) / 15) * 15, c = Math.ceil(m(d.close) / 15) * 15, H = 22; if (!isFinite(o) || !isFinite(c) || c <= o) { o = 600; c = 1200; }
     d.appts.forEach(function (a) { [a.start, a.cStart].forEach(function (t) { if (t && isFinite(m(t))) o = Math.min(o, Math.floor(m(t) / 15) * 15); }); [a.end, a.cEnd, a.ipdEnd].forEach(function (t) { if (t && /^\d{1,2}:\d{2}$/.test(t)) c = Math.max(c, Math.ceil(m(t) / 15) * 15); }); });
     var rows = Math.max(1, Math.round((c - o) / 15));
+    var canB = has(FRONT.concat(['sales'])) && date >= today();
     var cols = d.rooms.map(function (r) {
       var blocks = [];
       d.appts.forEach(function (a) {
@@ -8558,22 +8625,25 @@ SCR.sched = function (date) {
         if (a.ipdRoom === r.name) blocks.push([a, a.end, a.ipdEnd, 'ipd']);
       });
       return '<div style="position:relative;min-width:120px;flex:1"><div class="hdr">' + esc(r.name) + '<br><span class="xs muted" style="font-weight:400">' + esc(r.type) + '</span></div><div style="position:relative">' +
-        Array.apply(null, Array(rows)).map(function (_, i) { return '<div class="cell' + (i % 4 === 0 ? ' hr' : '') + '" style="height:' + H + 'px"></div>'; }).join('') +
+        Array.apply(null, Array(rows)).map(function (_, i) { var t = o + i * 15, tt = ('0' + Math.floor(t / 60)).slice(-2) + ':' + ('0' + t % 60).slice(-2); return '<div class="cell' + (i % 4 === 0 ? ' hr' : '') + (canB ? ' bk' : '') + '" style="height:' + H + 'px"' + (canB ? ' data-a="schedNew" data-dt="' + date + '" data-t="' + tt + '" data-r="' + esc(r.name) + '" title="ลงนัด ' + tt + ' · ' + esc(r.name) + '"' : '') + '></div>'; }).join('') +
         blocks.map(function (b) { var a = b[0], t = (m(b[1]) - o) / 15 * H, h = Math.max(H, (m(b[2]) - m(b[1])) / 15 * H - 2);
-          return '<div class="ap ' + b[3] + ' ' + a.status + '" style="top:' + t + 'px;height:' + h + 'px;left:3px;right:3px" data-a="apptInfo" data-id="' + esc(a.id) + '"><b>' + esc(b[1]) + '</b> ' + esc(a.name.split(' ')[0]) + '<br>' + esc(b[3] === 'c' ? 'ปรึกษาแพทย์' : b[3] === 'ipd' ? 'พักฟื้น' : a.itemName) + '</div>'; }).join('') + '</div></div>';
+          return '<div class="ap ' + b[3] + ' ' + a.status + (a.stage ? ' st-' + a.stage : '') + '" style="top:' + t + 'px;height:' + h + 'px;left:3px;right:3px" data-a="apptInfo" data-id="' + esc(a.id) + '"><b>' + esc(b[1]) + '</b> ' + esc(a.name.split(' ')[0]) + '<br>' + esc(b[3] === 'c' ? 'ปรึกษาแพทย์' : b[3] === 'ipd' ? 'พักฟื้น' : a.itemName) + '</div>'; }).join('') + '</div></div>';
     }).join('');
     var times = Array.apply(null, Array(rows)).map(function (_, i) { var t = o + i * 15; return '<div class="tm" style="height:' + H + 'px">' + (i % 2 === 0 ? (Math.floor(t / 60) + ':' + ('0' + t % 60).slice(-2)) : '') + '</div>'; }).join('');
     var nowM = m(new Date(Date.now() + 7 * 3600e3).toISOString().slice(11, 16)), nowLine = date === today() && nowM > o && nowM < c ? '<div class="now" style="top:' + (44 + (nowM - o) / 15 * H) + 'px"></div>' : '';
     S.v.sbook = d;
-    return '<div class="stack"><div class="row"><button class="btn sm" data-a="sday" data-d="-1">‹</button><input type="date" id="sd" value="' + date + '" style="width:auto"><button class="btn sm" data-a="sday" data-d="1">›</button>' +
-      '<b class="sp">' + thDate(date, 1) + ' · ' + d.appts.filter(function (a) { return a.status !== 'CANCEL'; }).length + ' นัด</b>' + (has(FRONT.concat(["sales"])) ? '<button class="btn p" data-go="bookNew">+ ลงนัด</button>' : '') + '</div>' +
-      '<div class="row xs"><span class="pill a">หัตถการ/ทรีตเมนต์</span><span class="pill i">ปรึกษาแพทย์ (คนไข้ใหม่)</span><span class="pill w">พักฟื้นหลังผ่าตัด</span><span class="pill g">มาถึงแล้ว</span><span class="muted">มาสายเกิน 15 นาที ระบบปล่อยเตียงให้นัดอื่นได้</span></div>' +
+    return '<div class="stack">' + schedHead(date, d.appts.filter(function (a) { return a.status !== 'CANCEL'; }).length) +
+      '<div class="row xs"><span class="pill a">หัตถการ/ทรีตเมนต์</span><span class="pill i">ปรึกษาแพทย์ (คนไข้ใหม่)</span><span class="pill w">พักฟื้นหลังผ่าตัด</span><span class="pill g">มาถึงแล้ว</span><span class="muted">มาสายเกิน 15 นาที ระบบปล่อยเตียงให้นัดอื่นได้' + (canB ? ' · แตะช่องว่าง = ลงนัดเวลา/ห้องนั้น' : '') + '</span></div>' +
       '<div class="sched"><div style="display:flex;position:relative;min-width:max-content"><div style="width:48px;flex:none"><div class="hdr" style="border-left:0">&nbsp;<br>&nbsp;</div>' + times + '</div>' + cols + nowLine + '</div></div></div>';
   });
 };
 SCR.sched.after = function () { var i = $('#sd'); if (i) i.onchange = function () { S.cur.arg = i.value; S.v.sdate = i.value; refresh(); }; };
 POLL.sched = 1;
-ACT.sday = function (el) { var d = addDays(S.v.sdate || today(), +el.dataset.d); S.cur.arg = d; S.v.sdate = d; refresh(); };
+ACT.sday = function (el) { var d = +el.dataset.d ? addDays(S.v.sdate || today(), +el.dataset.d) : today(); S.cur.arg = d; S.v.sdate = d; refresh(); };
+ACT.sview = function (el) { S.v.sview = el.dataset.v; refresh(); };
+ACT.hubTab = function (el) { S.v['hub_' + el.dataset.h] = el.dataset.t; S.cur.arg = el.dataset.t; show(); };
+// ลงนัดจากหน้าตารางนัด: แตะช่องว่าง → ระบบเลือกเวลา/ห้องนั้นให้ (ถ้าว่างพอสำหรับรายการ) · ปุ่ม + ลงนัด → วันที่ที่ดูอยู่
+ACT.schedNew = function (el) { go('bookNew', { date: el.dataset.dt || S.v.sdate || today(), time: el.dataset.t || '', room: el.dataset.r || '' }); };
 ACT.apptInfo = function (el) {
   var a = S.v.sbook.appts.filter(function (x) { return x.id === el.dataset.id; })[0]; if (!a) return;
   var canArrive = has(FRONT.concat(["sales"])) && a.status === 'BOOKED' && a.date === today();
@@ -8590,7 +8660,7 @@ TITLES.bookNew = 'ลงนัด';
 SCR.bookNew = function (arg) {
   var B = S.v.book = { hn: '', leadId: '', moveId: '', item: '', date: today(), slot: null, courseId: '' };
   if (typeof arg === 'string') { if (arg.charAt(0) === '{') arg = JSON.parse(arg); else B.hn = arg; }
-  if (arg && typeof arg === 'object') { B.hn = arg.hn || ''; B.leadId = arg.leadId || ''; B.moveId = arg.moveId || ''; }
+  if (arg && typeof arg === 'object') { B.hn = arg.hn || ''; B.leadId = arg.leadId || ''; B.moveId = arg.moveId || ''; if (arg.date && arg.date >= today()) B.date = arg.date; if (arg.time) B.want = { time: arg.time, room: arg.room || '' }; }
   var pre = B.moveId ? call('apptGet', { id: B.moveId }).then(function (a) { B.moveItem = a.item; B.hn = a.hn; B.date = a.date >= today() ? a.date : today(); B.noConsult = a.noConsult === 'ใช่' || a.noConsult === true; B.moveInfo = a; return null; }) : Promise.resolve(null);
   var ptP = B.hn ? call('patientPage', { hn: B.hn }) : Promise.resolve(null);
   return Promise.all([ptP, pre, freshBoot()]).then(function (r) {
@@ -8628,6 +8698,9 @@ function bookSlots() {
     var n = r.need; $('#bneed').innerHTML = needTxt(n); $('#bncw').hidden = !(n.consult || (n.skip && !n.auto)); + (n.ipd ? ' · พักฟื้น IPD ' + n.ipd + ' นาทีหลังผ่าตัด' : '');
     B.slots = r.slots; if (r.closed) { $('#bsl').innerHTML = '<div class="note w small">🎌 ' + esc(r.closed) + ' — คลินิกปิด ลงนัดไม่ได้</div>'; return; }
     $('#bsl').innerHTML = r.slots.length ? r.slots.map(function (s, i) { return '<button data-s="' + i + '"><b>' + esc(s.time) + '</b><br><span class="xs muted">' + esc(s.room) + '</span></button>'; }).join('') : '<div class="small muted">ไม่มีช่องว่างวันนี้ — ลองวันอื่น</div>';
+    // มาจากแตะช่องในตารางนัด → เลือกช่องเวลานั้น (หรือช่องถัดไปที่ใกล้สุด) และห้องที่แตะ ถ้าห้องนั้นว่าง
+    if (B.want && r.slots.length) { var w = B.want, ix = -1; r.slots.forEach(function (x, i) { if (ix < 0 && x.time >= w.time) ix = i; });
+      if (ix >= 0) { var bt0 = $('#bsl [data-s="' + ix + '"]'); if (bt0) { bt0.click(); var sl = r.slots[ix]; if (w.room && (sl.room === w.room || (sl.rooms || []).indexOf(w.room) >= 0)) { B.room = w.room; $('#brm').innerHTML = roomChips(sl, B.room); bookSum(); } if (sl.time !== w.time) toast('เวลา ' + w.time + ' ไม่ว่างพอสำหรับรายการนี้ — เลือกช่องถัดไป ' + sl.time + ' ให้', 1); } } }
   }).catch(function (e) { $('#bsl').innerHTML = '<div class="small dn">' + esc(e.message) + '</div>'; });
 }
 // เลือกห้องเองได้ — ระบบจัดให้ก่อน (ห้องตามประเภทรายการ) แตะเปลี่ยนเป็นห้องอื่นที่ว่างช่วงเวลานั้น
