@@ -6599,7 +6599,7 @@ var TILES = [
   { k: 'payLinks', t: 'ลิงก์จ่ายเงิน (LINE)', s: 'มัดจำ · ชำระงวด · ลูกค้าจ่ายเองในแชท', ic: 'cash', r: FRONT.concat(['sales']), beam: 1 },
   { k: 'saleFeed', t: 'ยอดขายวันนี้ (สด)', s: 'ทุกบิล · ใครขาย · ลดเท่าไหร่ · ⚠️ ผิดปกติ', ic: 'cash', r: ['manager', 'account'] },
   { k: 'salesBoard', t: 'ตารางยอดเซลรายวัน', s: 'ยอดแต่ละคน · เทียบเป้า · แคปส่งกลุ่มได้', ic: 'chart', r: FRONT.concat(['sales', 'account', 'adminpage']) },
-  { k: 'rcFind', t: 'ใบเสร็จย้อนหลัง', s: 'ค้นหา · ดู · พิมพ์ซ้ำ', ic: 'search', r: FRONT.concat(['account']) },
+  { k: 'rcFind', t: 'ใบเสร็จย้อนหลัง', s: 'ค้นหา · ดู · พิมพ์ซ้ำ', ic: 'search', r: ['account', 'manager', 'owner'] },
   { k: 'leads', t: 'ลีดรอลงนัด', s: 'ลีดที่ยังไม่ได้นัด', ic: 'chat', r: FRONT, b: 'leads' },
   { k: 'sched', t: 'ตารางนัด · คิววันนี้', s: 'นัด · คิว · มาถึง · ลงนัด · ย้าย/ยกเลิก ในหน้าเดียว', ic: 'grid', r: null, b: 'booked', hero: 1 },   // ทุกตำแหน่งเห็น · รวมคิววันนี้/คนไข้นัดไว้แล้ว/ลงนัด
   { k: 'doctor', t: 'ห้องแพทย์', s: 'คนไข้รอตรวจ · บันทึก OPD', ic: 'steth', r: ['doctor'], hero: 1 },
@@ -6620,7 +6620,6 @@ var TILES = [
   { k: 'feeConfFee', t: 'ยืนยันค่ามือพนักงาน', s: 'ค่ามือรายวัน · ตรวจแล้วกดยืนยัน ถึงขึ้นในมือถือผู้ช่วย', ic: 'coin', r: ['manager', 'account'] },
   { k: 'welfare', t: 'สวัสดิการพนักงาน', s: 'ราคาพนักงาน · ทำฟรี 1 อย่าง/ครึ่งปี · ผ่อนหักเงินเดือน', ic: 'user', r: ['owner', 'account'] },
   { k: 'fees', t: 'จ่ายพนักงาน', s: 'เงินเดือน · DF · ค่ามือ · ค่าคอม', ic: 'coin', r: ['account', 'manager'] },
-  { k: 'promos', t: 'จัดการโปร', s: 'โปรรายเดือน S/M/L · ราคาแต่ละสาขา', ic: 'mega', r: ['marketing', 'manager'] },
   { k: 'gallery', t: 'รูปรีวิว', s: 'เฉพาะคนไข้ที่อนุญาต', ic: 'img', r: ['marketing'] },
   { k: 'offCal', t: 'ปฏิทินวันหยุดพนักงาน', s: 'ใครหยุดวันไหน · ลงวันหยุดใน LINE', ic: 'cal', r: null },
   { k: 'me', t: 'ของฉัน · ลงเวลา', s: 'เช็คอิน · DF/ค่ามือ/ค่าคอมของฉัน', ic: 'user', r: null }
@@ -6631,8 +6630,8 @@ var TD = {}; TILES.forEach(function (t) { TD[t.k] = t; });
 var HUBS = [
   { k: 'hLead', t: 'ลีด', s: 'ลงลีด + นัด · ลีดรอลงนัด · ลีดของฉัน', ic: 'chat', tabs: ['lead', 'leads', 'myleads'], hero: 1, b: 'leads' },
   { k: 'hFind', t: 'ค้นหาคนไข้ / Walk-in', s: 'ค้นหา · ลงทะเบียน · ประวัติ · คอร์ส · ขาย', ic: 'search', tabs: ['walkin', 'search'], hero: 1 },
-  { k: 'hMoney', t: 'ยอดขาย · การเงิน', s: 'ยอดวันนี้ (สด) · รายรับ · ภาพรวมธุรกิจ', ic: 'chart', tabs: ['saleFeed', 'income', 'owner'], hero: 1 },
-  { k: 'hStock', t: 'สต้อก', s: 'คงเหลือ · เบิก · ยังไม่ได้บันทึกของ · แก้ของที่ใช้/ลืมเบิก', ic: 'box', tabs: ['stock', 'pendStock', 'supFixes'], b: 'low' },
+  { k: 'hMoney', t: 'ยอดขาย · การเงิน', s: 'ยอดวันนี้ (สด) · รายรับ · ภาพรวมธุรกิจ · ใบเสร็จย้อนหลัง', ic: 'chart', tabs: ['saleFeed', 'income', 'owner', 'rcFind'], hero: 1 },
+  { k: 'hStock', t: 'สต้อก', s: 'คงเหลือ · เบิก · ยังไม่ได้บันทึกของ · แก้ของที่ใช้/ลืมเบิก', ic: 'box', tabs: ['stock', 'pendStock', 'supFixes'], b: 'stk' },
   { k: 'hFee', t: 'ยืนยันค่ามือ', s: 'DF แพทย์ · ค่ามือพนักงาน · ตรวจแล้วกดยืนยัน', ic: 'coin', tabs: ['feeConfDf', 'feeConfFee'] },
   { k: 'hStaff', t: 'พนักงาน · วันหยุด', s: 'เข้า-ออกงาน · อนุมัติ OT · ปฏิทินวันหยุด', ic: 'user', tabs: ['att', 'otApprove', 'offCal'] }
 ];
@@ -6671,7 +6670,7 @@ SCR.home = function () {
 SCR.home.after = function () {
   call('homeStats').then(function (s) {
     var st = s.stages || {};
-    var map = { booked: s.booked, due: s.due, leads: s.leads, low: s.low, reqs: s.reqs, stockPending: s.stockPending };
+    var map = { booked: s.booked, due: s.due, leads: s.leads, low: s.low, reqs: s.reqs, stockPending: s.stockPending, stk: (S.user.stock ? +s.stockPending || 0 : 0) + (+s.low || 0) };
     $$('[data-b]').forEach(function (b) { var v = map[b.dataset.b]; if (v) { b.textContent = v; b.hidden = false; } });
     var al = [];
     if (stk && has(['manager']) && s.countDue) al.push('<div class="note w row"><span class="sp">ถึงรอบนับสต้อกประจำสัปดาห์แล้ว</span><button class="btn sm w" data-go="stock" data-arg="count">นับสต้อก</button></div>');
@@ -7114,7 +7113,7 @@ SCR.patient = function (hn) {
       '<div class="card stack"><div class="sec"><h2>คอร์สคงเหลือ</h2><span class="pill a">' + cs.length + ' คอร์ส</span></div>' +
       (cs.length ? '<div class="list">' + cs.map(courseRow).join('') + '</div>' : '<div class="empty">ยังไม่มีคอร์ส</div>') +
       (oldc.length ? '<details><summary class="small muted">คอร์สที่ใช้ครบ/หมดอายุ (' + oldc.length + ')</summary><div class="list">' + oldc.map(courseRow).join('') + '</div></details>' : '') + '</div>' +
-      (d.receipts && d.receipts.length ? '<div class="card stack"><div class="sec"><h2>ใบเสร็จ</h2><span class="pill">' + d.receipts.length + ' ล่าสุด</span></div><div class="list">' + d.receipts.map(function (x) { return '<div class="li"><div class="main"><div class="t">' + esc(x.receipt) + '</div><div class="s">' + esc(thDate(x.time, 1)) + ' · ' + esc(x.branch) + (x.emailed ? ' · <span class="pill g">✉ ส่งแล้ว</span>' : '') + (x.void === 'VOID' ? ' · <span class="pill d">ยกเลิก</span>' : x.void === 'REQUESTED' ? ' · <span class="pill w">รอยกเลิก</span>' : '') + '</div></div><div class="num">' + bt(x.net) + '</div><button class="btn sm" data-go="receipt" data-arg="' + esc(x.receipt) + '">ดู/ส่ง</button></div>'; }).join('') + '</div></div>' : '') +
+      (d.receipts && d.receipts.length ? '<div class="card stack"><div class="sec"><h2>ใบเสร็จ</h2><span class="pill">' + d.receipts.length + ' ล่าสุด</span><span class="sp"></span><button class="btn sm" data-a="rcAll" data-hn="' + esc(hn) + '">ดูทั้งหมด</button></div><div class="list">' + d.receipts.map(function (x) { return '<div class="li"><div class="main"><div class="t">' + esc(x.receipt) + '</div><div class="s">' + esc(thDate(x.time, 1)) + ' · ' + esc(x.branch) + (x.emailed ? ' · <span class="pill g">✉ ส่งแล้ว</span>' : '') + (x.void === 'VOID' ? ' · <span class="pill d">ยกเลิก</span>' : x.void === 'REQUESTED' ? ' · <span class="pill w">รอยกเลิก</span>' : '') + '</div></div><div class="num">' + bt(x.net) + '</div><button class="btn sm" data-go="receipt" data-arg="' + esc(x.receipt) + '">ดู/ส่ง</button></div>'; }).join('') + '</div></div>' : '') +
       (histCard(d.history, 'ประวัติการรักษา', 0) || '<div class="card stack"><h2>ประวัติการรักษา</h2><div class="empty">ยังไม่มีประวัติ</div></div>') + '</div>';
   });
 };
@@ -10359,6 +10358,7 @@ SCR.rcFind = function () {
   });
 };
 SCR.rcFind.after = function () { var q = $('#rcq'); if (q) q.onkeydown = function (e) { if (e.key === 'Enter') ACT.rcGo(); }; };
+ACT.rcAll = function (el) { S.v.rcf = { from: addDays(today(), -6), to: today(), q: el.dataset.hn || '' }; go('rcFind', 'all'); };   // ใบเสร็จทั้งหมดของคนไข้คนนี้ (ค้นทุกวัน)
 ACT.rcGo = function () { var F = S.v.rcf; F.q = $('#rcq').value.trim(); F.from = $('#rcf').value || F.from; F.to = $('#rct').value || F.to; refresh(); };
 ACT.rcPrint = function (el) { S.v.autoPrint = true; go('receipt', el.dataset.r); };
 
