@@ -1702,7 +1702,7 @@ var SCHEMA = {
   OPD:        [['vn','VN'],['hn','HN'],['doctor','แพทย์'],['cc','CC'],['pi','PI'],['pe','PE'],['dx','Dx'],['plan','แผนการรักษา'],['followDays','นัดติดตาม (วัน)','n'],['signed','ลงนามโดย'],['signedAt','ลงนามเมื่อ','t'],['time','บันทึกเมื่อ','t'],['proc','บันทึกหัตถการ (แพทย์)'],['sigImg','ไฟล์ลายเซ็นแพทย์']],
   Orders:     [['id','เลขรายการ'],['vn','VN'],['item','รหัส'],['name','รายการ'],['type','ประเภท'],['category','หมวด'],['qty','จำนวน','n'],['price','ราคา/หน่วย','n'],['disc','ส่วนลด','n'],['total','รวม','n'],
                ['paidNet','รับจริง (หลังลดท้ายบิล)','n'],['cashNet','รับเป็นเงินจริง (ไม่รวมวงเงิน)','n'],['upsell','อัพเซล','b'],['seller','ผู้ขาย'],['adminShare','ยอดของแอดมิน (ปิดจากเพจ)','n'],['voidOf','จากบิลที่ยกเลิก'],['adminBy','แอดมินที่ปิด'],['receipt','ใบเสร็จ'],['status','สถานะ'],['courseRef','ใช้คอร์ส'],['promo','โปร'],['choice','ตัวเลือก'],
-               ['perVal','มูลค่าต่อครั้ง','n'],['dfPct','DF %','n'],['staffFee','ค่ามือพนักงาน','n'],['feeTotal','ค่ามือรวมรายการนี้ (แทนคูณจำนวน)','n'],['prepFee','ค่ามือตอนเตรียม','n'],['scrub','Scrub'],['circ','Circulating'],['scrubFee','ค่ามือ Scrub','n'],['circFee','ค่ามือ Circulating','n'],['dfFixed','DF บาท/ครั้ง','n'],['doctor','แพทย์ผู้ทำ'],['staffs','พนักงานผู้ทำ'],
+               ['perVal','มูลค่าต่อครั้ง','n'],['dfPct','DF %','n'],['staffFee','ค่ามือพนักงาน','n'],['feeTotal','ค่ามือรวมรายการนี้ (แทนคูณจำนวน)','n'],['prepFee','ค่ามือตอนเตรียม','n'],['scrub','Scrub'],['circ','Circulating'],['scrubFee','ค่ามือ Scrub','n'],['circFee','ค่ามือ Circulating','n'],['scrubSplit','ค่ามือ Scrub แยกรายคน'],['circSplit','ค่ามือ Circulating แยกรายคน'],['dfFixed','DF บาท/ครั้ง','n'],['doctor','แพทย์ผู้ทำ'],['staffs','พนักงานผู้ทำ'],
                ['opNote','Operative note'],['params','ค่าเครื่อง/เลเซอร์'],['round','ครั้งที่'],['free','แถม (ให้ฟรี)','b'],['lot','Lot'],['stockPending','รอบันทึกของที่ใช้','b'],['issueLater','ห้อง OR เบิกทีหลัง','b'],['kept','ไม่ทำวันนี้ เก็บไว้ครั้งหน้า','b'],['consent','ใบยินยอม'],['doneAt','เวลาทำ','t'],['time','เวลาสั่ง','t'],['by','ผู้บันทึก']],
   Courses:    [['id','เลขคอร์ส'],['hn','HN'],['name','ชื่อ'],['src','รหัสที่ซื้อ'],['srcName','ซื้อจาก'],['item','รหัสบริการ'],['itemName','บริการ'],['total','ทั้งหมด','n'],['used','ใช้แล้ว','n'],['prior','ทำไปแล้วก่อนยกมา (กระดาษ)','n'],
                ['perVal','ราคาจริงต่อครั้ง','n'],['dfPct','DF %','n'],['dfFixed','DF บาท/ครั้ง','n'],['expire','หมดอายุ'],['status','สถานะ'],['receipt','ใบเสร็จ'],['branch','สาขาที่ซื้อ'],
@@ -4492,8 +4492,9 @@ function makeCore(store) {
         if (!blank(o.feeTotal)) fee = num(o.feeTotal);   // ผู้จัดการแก้เป็นยอดรวมรายการนี้ (เช่น ขาย 12 ครั้งในรายการเดียว ทำวันนี้ 1 ครั้ง)
         if (o.doctor) { var pd = P(o.doctor); pd.df = r2(pd.df + df); pd.cases++; items.push({ who: o.doctor, kind: 'DF', date: d, branch: v.branch, hn: v.hn, name: shortName(v.name), item: o.name, base: per, pct: num(o.dfPct), amount: df, oid: o.id, estimated: !o.receipt && !o.courseRef }); }
         var gm = mainOf[o.id], gIn = inGrp[o.id] && grp[inGrp[o.id]].main && !gm;   // อยู่ในเคสเดียวกับรายการหลัก = รวมในค่ามือรายการหลักแล้ว
-        [['scrub', 'scrubFee', 'Scrub'], ['circ', 'circFee', 'Circulating']].forEach(function (k) { var ls = String(o[k[0]] || '').split(' ').filter(String), tot = gIn ? 0 : gm ? (gm.total > num(gm.it.tierAt) && num(gm.it[k[0] + 'Hi']) > 0 ? num(gm.it[k[0] + 'Hi']) : num(o[k[1]])) : r2(num(o[k[1]]) * num(o.qty)); if (!ls.length || !(tot > 0)) return;
-          ls.forEach(function (s) { var ps = P(s), share = r2(tot / ls.length); ps.fee = r2(ps.fee + share); ps.cases++; items.push({ who: s, kind: 'ค่ามือ ' + k[2], date: d, branch: v.branch, hn: v.hn, name: shortName(v.name), item: o.name, base: 0, pct: 0, amount: share, oid: o.id }); }); });
+        [['scrub', 'scrubFee', 'Scrub'], ['circ', 'circFee', 'Circulating']].forEach(function (k) { var ls = String(o[k[0]] || '').split(' ').filter(String), spl = {}, hasSpl = false; String(o[k[0] + 'Split'] || '').split(' ').forEach(function (z) { var q = z.split(':'); if (q[0] && q.length === 2) { spl[q[0]] = num(q[1]); hasSpl = true; } });
+          var tot = hasSpl ? ls.reduce(function (a, s) { return a + (spl[s] || 0); }, 0) : gIn ? 0 : gm ? (gm.total > num(gm.it.tierAt) && num(gm.it[k[0] + 'Hi']) > 0 ? num(gm.it[k[0] + 'Hi']) : num(o[k[1]])) : r2(num(o[k[1]]) * num(o.qty)); if (!ls.length || !(tot > 0)) return;   // ผู้จัดการแก้รายคนแล้ว = ใช้ยอดที่แก้ (ไม่ผูกกับขั้นราคา/หารเท่า)
+          ls.forEach(function (s) { var ps = P(s), share = hasSpl ? r2(spl[s] || 0) : r2(tot / ls.length); if (!(share > 0)) return; ps.fee = r2(ps.fee + share); ps.cases++; items.push({ who: s, kind: 'ค่ามือ ' + k[2], date: d, branch: v.branch, hn: v.hn, name: shortName(v.name), item: o.name, base: 0, pct: 0, amount: share, oid: o.id }); }); });
         staffs.forEach(function (s) { var ps = P(s), share = r2(fee / staffs.length); ps.fee = r2(ps.fee + share); ps.cases++; items.push({ who: s, kind: prep ? 'ค่ามือ (เตรียมให้หมอ)' : 'ค่ามือ', date: d, branch: v.branch, hn: v.hn, name: shortName(v.name), item: o.name, base: 0, pct: 0, amount: share, oid: o.id }); });
       }
     });
@@ -4711,7 +4712,7 @@ function makeCore(store) {
       return { oid: i.oid || '', who: i.who, whoName: staffName(i.who), kind: i.kind, hn: i.hn, name: i.name, item: i.item, base: i.base, pct: i.pct, amount: i.amount, estimated: !!i.estimated,
         qty: num(o.qty) || 1, doctor: String(o.doctor || ''), staffs: String(o.staffs || '').split(' ').filter(String), dfPct: num(o.dfPct), dfFixed: num(o.dfFixed),
         fee: o.doctor && !blank(o.prepFee) ? num(o.prepFee) : num(o.staffFee), prep: !!(o.doctor && !blank(o.prepFee)), feeTotal: blank(o.feeTotal) ? '' : num(o.feeTotal),
-        role: /Scrub$/.test(i.kind) ? 'scrub' : /Circulating$/.test(i.kind) ? 'circ' : '', scrub: String(o.scrub || '').split(' ').filter(String), circ: String(o.circ || '').split(' ').filter(String), scrubFee: num(o.scrubFee), circFee: num(o.circFee) }; });
+        role: /Scrub$/.test(i.kind) ? 'scrub' : /Circulating$/.test(i.kind) ? 'circ' : '', scrub: String(o.scrub || '').split(' ').filter(String), circ: String(o.circ || '').split(' ').filter(String), scrubFee: num(o.scrubFee), circFee: num(o.circFee), scrubSplit: String(o.scrubSplit || ''), circSplit: String(o.circSplit || ''), share: i.amount }; });
     var staff = rows('Staff').filter(function (s) { return on(s.active) && canBranch(s, b); }).map(function (s) { return { code: String(s.code), name: String(s.nick || s.name), doctor: rolesOf(s).indexOf('doctor') >= 0 }; });
     var key = b + ' ' + d + ' ' + k, hist = rows('Log').filter(function (l) { return /^fee(Edit|Confirm|Reopen)$/.test(String(l.action)) && String(l.detail).indexOf(key) === 0; }).slice(-40).reverse()
       .map(function (l) { return { time: String(l.time), user: String(l.user).split(' ').slice(2).join(' ') || String(l.user), action: String(l.action), detail: String(l.detail).slice(key.length + 1) }; });
@@ -4907,6 +4908,10 @@ function makeCore(store) {
       var rs = (p.staffs || []).map(String).filter(String); rs.forEach(okCode);
       if (rs.join(' ') !== String(o[p.role] || '')) ch[p.role] = rs.join(' ');
       var rf = num(p.fee); if (rf < 0) err('ค่ามือไม่ถูกต้อง'); if (rf !== num(o[p.role + 'Fee'])) ch[p.role + 'Fee'] = rf;
+      if (p.split && typeof p.split === 'object') {   // ค่ามือรายคน (มือ 1 / มือ 2 ได้ไม่เท่ากัน) — แก้คนหนึ่งไม่ไปเปลี่ยนอีกคน
+        var sp = rs.map(function (c) { var a = num(p.split[c]); if (a < 0) err('ค่ามือไม่ถูกต้อง'); return c + ':' + r2(a); }).join(' ');
+        if (sp !== String(o[p.role + 'Split'] || '')) ch[p.role + 'Split'] = sp;
+      }
     } else {
       var ss = (p.staffs || []).map(String).filter(String); ss.forEach(okCode);
       if (ss.join(' ') !== String(o.staffs || '')) ch.staffs = ss.join(' ');
@@ -10498,17 +10503,23 @@ ACT.feeFix = function (el) {
     } });
 };
 
-function feeFixRole(r, i) {   // แก้ค่ามือ Scrub / Circulating ของเคสผ่าตัด — แยกจากค่ามือคนอื่นในเคสเดียวกัน
-  var nm = i.role === 'scrub' ? 'Scrub' : 'Circulating', sel = (i[i.role] || []).slice(), cur = i[i.role + 'Fee'];
+function feeFixRole(r, i) {   // แก้ค่ามือ Scrub / Circulating ของเคสผ่าตัด — ใส่ยอดรายคนได้ (มือ 1 / มือ 2 ไม่ต้องเท่ากัน) · ไม่กระทบอีกบทบาทหรือค่ามือคนอื่น
+  var nm = i.role === 'scrub' ? 'Scrub' : 'Circulating', sel = (i[i.role] || []).slice(), amt = {};
+  String(i[i.role + 'Split'] || '').split(' ').forEach(function (z) { var q = z.split(':'); if (q[0] && q.length === 2) amt[q[0]] = Number(q[1]) || 0; });
+  r.items.filter(function (x) { return x.oid === i.oid && x.role === i.role; }).forEach(function (x) { if (amt[x.who] === undefined) amt[x.who] = x.amount; });
+  var nmOf = function (c) { var s = r.staff.filter(function (x) { return x.code === c; })[0]; return s ? s.name : c; };
+  var rowsH = function () { return sel.length ? sel.map(function (c, j) { return '<div class="row" style="gap:.5rem;align-items:center;flex-wrap:nowrap"><span class="sp">' + (sel.length > 1 ? 'มือ ' + (j + 1) + ' · ' : '') + esc(nmOf(c)) + '</span><input data-amt="' + esc(c) + '" type="number" inputmode="decimal" min="0" style="width:8rem" value="' + (amt[c] === undefined ? '' : amt[c]) + '"><span>บาท</span></div>'; }).join('') + '<div class="small b" id="ffsum"></div>' : '<div class="small muted">ยังไม่ได้เลือกคน</div>'; };
   var body = '<div class="card flat small"><b>' + esc(i.item) + '</b><br>' + esc(i.hn + ' ' + i.name) + '</div>' +
-    '<label>คนที่เป็น ' + nm + ' (เลือกได้หลายคน · หารเท่ากัน)</label><div class="chips" id="ffs">' + r.staff.filter(function (s) { return !s.doctor; }).map(function (s) {
+    '<label>คนที่เป็น ' + nm + ' (จิ้มเลือก · ลำดับที่จิ้ม = มือ 1, มือ 2)</label><div class="chips" id="ffs">' + r.staff.filter(function (s) { return !s.doctor; }).map(function (s) {
       return '<button type="button" data-c="' + esc(s.code) + '" class="' + (sel.indexOf(s.code) >= 0 ? 'on' : '') + '">' + esc(s.name) + '</button>'; }).join('') + '</div>' +
-    '<label>ค่ามือ ' + nm + ' ทั้งเคส (บาท)<input id="ffm" type="number" inputmode="decimal" min="0" value="' + cur + '"></label>' +
-    '<p class="small muted">แก้ตรงนี้เปลี่ยนเฉพาะ ' + nm + ' · ค่ามือ ' + (i.role === 'scrub' ? 'Circulating' : 'Scrub') + ' และค่ามือคนอื่นในเคสนี้ไม่เปลี่ยน</p>';
+    '<div class="stack" id="ffr" style="gap:.4rem;margin-top:.5rem">' + rowsH() + '</div>' +
+    '<p class="small muted">ใส่ค่ามือของแต่ละคนได้เอง ไม่ต้องเท่ากัน · แก้คนหนึ่ง อีกคนไม่เปลี่ยน · ค่ามือ ' + (i.role === 'scrub' ? 'Circulating' : 'Scrub') + ' และค่ามือคนอื่นในเคสนี้ไม่เปลี่ยน</p>';
+  var sum = function (b) { var t = 0; b.querySelectorAll('[data-amt]').forEach(function (x) { amt[x.dataset.amt] = x.value === '' ? undefined : Number(x.value); t += Number(x.value) || 0; }); var el = b.querySelector('#ffsum'); if (el) el.textContent = 'รวม ' + nm + ' ทั้งเคส ' + t.toLocaleString() + ' บาท'; return t; };
   dialog({ title: 'แก้ค่ามือ ' + nm, ok: 'บันทึก', body: body, noFocus: true,
-    mount: function (b) { b.querySelector('#ffs').onclick = function (e) { var x = e.target.closest('[data-c]'); if (!x) return; var j = sel.indexOf(x.dataset.c); if (j >= 0) sel.splice(j, 1); else sel.push(x.dataset.c); x.classList.toggle('on', j < 0); }; },
-    onOk: function (b) { var f = b.querySelector('#ffm').value; if (sel.length && !(Number(f) >= 0)) throw new Error('ใส่ค่ามือ');
-      return call('feeEdit', { kind: 'fee', oid: i.oid, role: i.role, staffs: sel, fee: f }, { write: true }).then(function (x) { toast(x && x.changed ? 'แก้แล้ว · บันทึกประวัติไว้' : 'ไม่มีอะไรเปลี่ยน'); refresh(); }); } });
+    mount: function (b) { sum(b); b.addEventListener('input', function () { sum(b); });
+      b.querySelector('#ffs').onclick = function (e) { var x = e.target.closest('[data-c]'); if (!x) return; sum(b); var j = sel.indexOf(x.dataset.c); if (j >= 0) sel.splice(j, 1); else sel.push(x.dataset.c); x.classList.toggle('on', j < 0); b.querySelector('#ffr').innerHTML = rowsH(); sum(b); }; },
+    onOk: function (b) { var t = sum(b), sp = {}; sel.forEach(function (c) { var a = Number(amt[c]); if (!(a >= 0)) throw new Error('ใส่ค่ามือของ ' + nmOf(c)); sp[c] = a; });
+      return call('feeEdit', { kind: 'fee', oid: i.oid, role: i.role, staffs: sel, fee: t, split: sp }, { write: true }).then(function (x) { toast(x && x.changed ? 'แก้แล้ว · บันทึกประวัติไว้' : 'ไม่มีอะไรเปลี่ยน'); refresh(); }); } });
 }
 
 /* ---------- Owner: จัดการรายการของ ---------- */
