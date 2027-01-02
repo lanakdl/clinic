@@ -364,6 +364,7 @@ input[type=date],input[type=time]{min-width:0;max-width:100%;-webkit-appearance:
 .ptab{font-size:.78rem}.ptab th,.ptab td{padding:.3rem .4rem}.ptab input{font-size:.85rem}
 
 .spl{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:40;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.18);max-height:min(320px,50vh);overflow:auto;padding:.25rem}.spl button{display:block;width:100%;text-align:left;background:none;border:0;padding:.6rem .7rem;border-radius:8px;font:inherit;color:var(--ink);cursor:pointer}.spl button:hover,.spl button.on{background:var(--surface2)}.splh{font-size:.8rem;color:var(--ink3);padding:.45rem .7rem .2rem;font-weight:600}
+#dlgMin{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));z-index:9998;max-width:92vw;padding:.7rem 1.1rem;border-radius:999px;border:0;background:var(--accent,#0f5c55);color:#fff;font:inherit;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,.25);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 </style>
 </head>
 <body>
@@ -1970,20 +1971,25 @@ function toast(m, isErr) { var d = document.createElement('div'); if (isErr) d.c
 /* ---------- กล่องโต้ตอบในหน้า (artifact ไม่มี confirm/prompt) ---------- */
 function dialog(o) {
   return new Promise(function (resolve) {
-    var root = $('#dlg'); S.dlg++;
+    var root = $('#dlg'); if (root._minDrop) root._minDrop(); S.dlg++;
     root.innerHTML = '<div class="box' + (o.wide ? ' wide' : '') + '" role="dialog" aria-modal="true"><div class="row"><h2 class="sp">' + esc(o.title || '') + '</h2>' +
-      '<button class="btn q sm" data-x="close" aria-label="ปิด">✕</button></div><div class="body stack">' + (o.body || '') + '</div><div class="err allergy" hidden></div>' +
+      (o.min === false ? '' : '<button class="btn q sm" data-x="min" aria-label="ย่อ" title="ย่อไว้ก่อน (ไปดู/ก๊อปข้อความ แล้วกดแถบด้านล่างเพื่อกลับมา)">➖</button>') + '<button class="btn q sm" data-x="close" aria-label="ปิด">✕</button></div><div class="body stack">' + (o.body || '') + '</div><div class="err allergy" hidden></div>' +
       '<div class="acts">' + (o.cancel === false ? '' : '<button class="btn" data-x="close">' + esc(o.cancel || 'ยกเลิก') + '</button>') +
       (o.ok === false ? '' : '<button class="btn ' + (o.danger ? 'd' : 'p') + ' lg" data-x="ok">' + esc(o.ok || 'ตกลง') + '</button>') + '</div></div>';
     root.hidden = false;
     var box = root.firstChild;
-    function close(v) { root.hidden = true; root.innerHTML = ''; S.dlg--; resolve(v); }
+    function unmin() { var c = document.getElementById('dlgMin'); if (c) c.remove(); root._minDrop = null; }
+    function close(v) { unmin(); root.hidden = true; root.innerHTML = ''; S.dlg--; resolve(v); }
+    // ย่อหน้าต่างไว้: ข้อมูลที่พิมพ์ยังอยู่ · ไปดู/ก๊อปข้อความในแชทได้ · แตะแถบล่างเพื่อกลับมา
+    function minimize() { root.hidden = true; unmin(); var c = document.createElement('button'); c.id = 'dlgMin'; c.type = 'button'; c.textContent = '⬆ ' + (o.title || 'หน้าต่าง') + ' · แตะเพื่อกลับไปกรอกต่อ';
+      c.onclick = function () { unmin(); root.hidden = false; }; document.body.appendChild(c); root._minDrop = function () { close(null); }; }
     box.close = close;
     root.onclick = function (e) {
       var x = e.target.closest('[data-x]');
       if (e.target === root) return; // กันแตะข้างนอกแล้วหาย
       if (!x) return;
       if (x.dataset.x === 'close') return close(null);
+      if (x.dataset.x === 'min') return minimize();
       if (x.dataset.x === 'ok') {
         if (S.busy) return;
         var er = box.querySelector('.err'); er.hidden = true;
@@ -4503,7 +4509,11 @@ SCR.lead.after = function () {
   var pre = S.v.leadPre; if (pre && pre.chatId) {   // มาจากหน้าแชท: กรอกให้ก่อน
     var sv = function (n, v) { var x = f.querySelector('[name=' + n + ']'); if (x && v) x.value = v; };
     sv('fbName', pre.fbName); sv('channel', pre.channel); if (pre.branch) { sv('branch', pre.branch); f.querySelector('[name=page]').value = leadPage(pre.branch); } sv('page', pre.page);
-    f.insertAdjacentHTML('afterbegin', '<div class="note i small">ลงลีดจากแชท <b>' + esc(pre.fbName) + '</b> — บันทึกแล้วแชทกับลีด/HN จะผูกกันให้เอง' + (pre.branch ? '' : ' · <b>เลือกสาขาที่ลูกค้าจะมา</b>') + '</div>');
+    f.insertAdjacentHTML('afterbegin', '<div class="note i small">ลงลีดจากแชท <b>' + esc(pre.fbName) + '</b> — บันทึกแล้วแชทกับลีด/HN จะผูกกันให้เอง' + (pre.branch ? '' : ' · <b>เลือกสาขาที่ลูกค้าจะมา</b>') + ' <button type="button" class="btn sm" data-a="leadPeek">💬 กลับไปดูแชท (ที่กรอกไม่หาย)</button></div>');
+    // ร่างที่กรอกค้างไว้ของแชทนี้ (ไปก๊อปชื่อ/เบอร์จากแชทแล้วกลับมาได้ ข้อมูลไม่หาย)
+    var dr = S.v.leadDraft; if (dr && dr.chatId === pre.chatId) Object.keys(dr.v).forEach(function (k) { var x = f.querySelector('[name="' + k + '"]'); if (x && x.type !== 'file') { if (x.type === 'checkbox') x.checked = !!dr.v[k]; else x.value = dr.v[k]; } });
+    var saveDr = function () { var v = {}; f.querySelectorAll('[name]').forEach(function (x) { if (x.type === 'file') return; v[x.name] = x.type === 'checkbox' ? x.checked : x.value; }); S.v.leadDraft = { chatId: pre.chatId, v: v }; };
+    f.addEventListener('input', saveDr); f.addEventListener('change', saveDr);
   }
   function load() { var d = $('#lad').value, b = f.querySelector('[name=branch]').value; L.time = ''; L.room = ''; if ($('#larm')) $('#larm').innerHTML = ''; var sb = $('[data-a=leadSave]'); if (sb) sb.textContent = 'บันทึกลีด';
     if (!L.item) { $('#las').innerHTML = ''; $('#laneed').innerHTML = ''; $('#lancw').hidden = true; return; }
@@ -4545,7 +4555,7 @@ ACT.leadSave = function () {
   if (!d.admin) return toast('ใส่ชื่อคนที่ตอบแชท/ปิดการขาย (ยอดที่ปิดในแชทคิดจากช่องนี้)', 1);
   var pre = S.v.leadPre; if (pre && pre.chatId) d.chatId = pre.chatId;
   call('leadCreate', d, { write: true }).then(function (r) {
-    if (pre && pre.chatId) { S.v.leadPre = null; S.v.leadBack = 1; }
+    if (pre && pre.chatId) { S.v.leadPre = null; S.v.leadBack = 1; S.v.leadDraft = null; }
     F.reset(); if ($('#lapw')) $('#lapw').hidden = false; if ($('#laiw')) $('#laiw').hidden = true; if ($('#las')) $('#las').innerHTML = ''; L.time = ''; L.room = ''; if ($('#larm')) $('#larm').innerHTML = ''; L.noConsult = false; if ($('#lanc')) $('#lanc').checked = false; if ($('#laneed')) $('#laneed').innerHTML = ''; L.item = ''; L.slots = undefined; L.lastText = ''; if ($('#lai')) $('#lai').textContent = 'เลือกรายการด้านบนก่อน แล้วเลือกวันและเวลา'; var sb = $('[data-a=leadSave]'); if (sb) sb.textContent = 'บันทึกลีด';
     dialog({ title: r.appt ? 'ลงลีด + นัดแล้ว' : 'บันทึกลีดแล้ว', ok: S.v.leadBack ? 'กลับไปแชท' : 'ลงลีดคนถัดไป', cancel: false, onOk: function () { if (S.v.leadBack) { S.v.leadBack = 0; setTimeout(back, 0); } return true; },
       body: '<div class="stack" style="gap:.4rem"><div><b>' + esc(r.lead.fbName) + '</b> · ' + esc(r.lead.phone) + ' · ลีด #' + esc(r.lead.id) + '</div>' +
@@ -4906,6 +4916,7 @@ ACT.chatLead = function () {
   go('lead');
 };
 ACT.chatPt = function (el) { go('patient', el.dataset.hn); };
+ACT.leadPeek = function () { back(); toast('ข้อมูลที่กรอกไว้ยังอยู่ · กด "ลงลีด + นัด" อีกครั้งเพื่อกรอกต่อ'); };
 ACT.chatLinkPt = function () {
   var c = S.v.chat.d.chat;
   dialog({ title: 'ผูกแชทกับคนไข้', ok: 'ผูก', body: '<label>HN หรือเบอร์โทรคนไข้<input id="lhn" placeholder="เช่น DT10002 หรือ 0812345678"></label><div id="lhr" class="small muted">พิมพ์แล้วกดผูก — ถ้าเป็นเบอร์ ระบบหาคนไข้ให้</div>',
