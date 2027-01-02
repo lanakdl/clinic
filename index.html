@@ -1721,7 +1721,7 @@ var SCHEMA = {
   OTs:        [['id','เลข'],['staff','รหัสพนักงาน'],['name','ชื่อ'],['branch','สาขา'],['date','วันที่'],['start','เริ่ม OT'],['end','ถึง'],['hours','ชั่วโมง','n'],['reason','ทำอะไร'],['photo','รูปแนบ (Drive)'],['status','สถานะ'],['rate','เรท/ชม.','n'],['amount','เงิน OT','n'],['created','ขอเมื่อ','t'],['by','อนุมัติโดย'],['at','อนุมัติเมื่อ','t'],['note','หมายเหตุ']],
   Targets:    [['month','เดือน (เช่น 2026-11)'],['branch','สาขา'],['who','ใคร (ชื่อเล่น/รหัส · ทั้งสาขา · Page)'],['target','เป้า (บาท)','n'],['note','หมายเหตุ']],
   Holidays:   [['date','วันที่ (ค.ศ. เช่น 2026-12-05)'],['name','ชื่อวันหยุด'],['mode','แบบ: ปิดคลินิก / ปิด หักวันหยุด / เลือกลงเอง'],['branches','สาขา (ว่าง = ทุกสาขา · หลายสาขาคั่นด้วย ,)'],['note','หมายเหตุ']],
-  PeerRounds: [['id','รอบ'],['name','ชื่อรอบ'],['due','ส่งภายใน'],['status','สถานะ'],['createdBy','เปิดโดย'],['created','เปิดเมื่อ','t'],['closedAt','ปิดเมื่อ','t'],['branches','สาขาที่ประเมิน'],['extra','แพทย์ที่ให้ประเมินเพิ่ม (รหัส@สาขา)'],['groups','กลุ่ม (กลุ่ม: รหัส,รหัส,*รหัส=ถูกประเมินอย่างเดียว)']],
+  PeerRounds: [['id','รอบ'],['name','ชื่อรอบ'],['due','ส่งภายใน'],['status','สถานะ'],['createdBy','เปิดโดย'],['created','เปิดเมื่อ','t'],['closedAt','ปิดเมื่อ','t'],['branches','สาขาที่ประเมิน'],['extra','แพทย์ที่ให้ประเมินเพิ่ม (รหัส@สาขา)'],['groups','กลุ่ม (กลุ่ม: รหัส,รหัส,*รหัส=ถูกประเมินอย่างเดียว)'],['sent','ส่งผลเข้า LINE แล้ว (รหัส@เวลา)']],
   PeerReviews: [['id','เลข'],['round','รอบ'],['branch','สาขา'],['from','รหัสคนประเมิน'],['fromName','คนประเมิน'],['to','รหัสคนถูกประเมิน'],['toName','คนถูกประเมิน'],['good','ข้อดี'],['improve','ข้อควรปรับปรุง'],['at','ส่งเมื่อ','t']],
   Vacation:   [['code','รหัสพนักงาน'],['name','ชื่อ'],['year','ปี (ค.ศ.)'],['days','สิทธิ์พักร้อน (วัน) — เติมเอง','n'],['used','ใช้/ขอไปแล้ว (ระบบคำนวณ)','n'],['left','คงเหลือ (ระบบคำนวณ)','n'],['note','หมายเหตุ']],
   DayOffs:    [['id','เลข'],['staff','รหัสพนักงาน'],['name','ชื่อ'],['branch','สาขา'],['date','วันหยุด'],['kind','แบบ'],['status','สถานะ'],['reason','เหตุผล'],['created','ลงเมื่อ','t'],['mgrBy','ผจก.อนุมัติ'],['mgrAt','ผจก.อนุมัติเมื่อ','t'],['admBy','ผู้ดูแลระบบอนุมัติ'],['admAt','ผู้ดูแลระบบอนุมัติเมื่อ','t'],['note','หมายเหตุ'],['tFrom','ลาตั้งแต่ (เวลา)'],['tTo','ลาถึง (เวลา)'],['hours','ชั่วโมงที่ลา','n'],['photo','ใบรับรองแพทย์ (Drive)'],['cert','ผลตรวจใบรับรองแพทย์']],
@@ -2174,6 +2174,38 @@ function makeCore(store) {
     peerExtra(r).forEach(function (x) { if (x.branch === String(me.branch)) { var d = find('Staff', 'code', x.code); if (d && on(d.active) && String(d.code) !== String(code)) a.push(d); } }); return a; }
   function peerLines(t) { var seen = {}; return String(t || '').split(/\r?\n|•/).map(function (x) { return x.replace(/^[\s\-–*\d.)]+/, '').trim(); }).filter(function (x) { var k = x.replace(/\s+/g, ''); if (k.length < 8 || !/[ก-๙a-z]/i.test(k) || seen[k]) return false; seen[k] = 1; return true; }); }
   function peerShuffle(a, seed) { var h = 0; String(seed).split('').forEach(function (c) { h = (h * 31 + c.charCodeAt(0)) >>> 0; }); return a.map(function (x, i) { h = (h * 1103515245 + 12345) >>> 0; return { x: x, k: h }; }).sort(function (p, q) { return p.k - q.k; }).map(function (o) { return o.x; }); }
+  // ข้อความผลประเมินของคนหนึ่ง (ส่งเข้า LINE ส่วนตัว) · ไม่มีชื่อ/เวลาผู้ประเมิน · สลับลำดับ
+  function peerMsgs(r, s) {
+    var c = String(s.code), ls = peerShuffle(rows('PeerReviews').filter(function (v) { return v.round === r.id && String(v.to) === c; }).map(function (v) { return { good: String(v.good || '').trim(), improve: String(v.improve || '').trim() }; }), r.id + c);
+    var bl = function (t) { return t.split(/\n+/).map(function (x) { return x.trim(); }).filter(String).map(function (x) { return '• ' + x; }).join('\n'); };
+    var cur = '📬 ผล' + r.name + '\nของคุณ ' + String(s.nick || s.name) + ' · ' + ls.length + ' ความเห็น (ไม่ระบุชื่อผู้ประเมิน)\n', msgs = [];
+    ls.forEach(function (v, i) { var t = '\n' + (i + 1) + ')' + (v.good ? '\n👍 ข้อดี\n' + bl(v.good) : '') + (v.improve ? '\n🔧 ควรปรับปรุง\n' + bl(v.improve) : '') + '\n'; if ((cur + t).length > 4500) { msgs.push(cur); cur = ''; } cur += t; });
+    msgs.push(cur); return { n: ls.length, msgs: msgs };
+  }
+  function peerSentMap(r) { var m = {}; String(r.sent || '').split(/\s+/).filter(String).forEach(function (x) { var q = x.split('@'); m[q[0]] = q[1] || ''; }); return m; }
+  // ตารางส่งผลทีละคน (เจ้าของ/ผู้ดูแลระบบ) · ไม่รวมแพทย์
+  A.peerSendList = function (p, u) {
+    var r = peerRound(p.id); if (!r) return { round: null, people: [] };
+    var sent = peerSentMap(r), by = {}; rows('PeerReviews').forEach(function (v) { if (v.round === r.id) by[v.to] = (by[v.to] || 0) + 1; });
+    var people = Object.keys(by).map(function (c) { return find('Staff', 'code', c); }).filter(function (s) { return s && rolesOf(s).indexOf('doctor') < 0; }).map(function (s) { var c = String(s.code);
+      return { code: c, name: String(s.nick || s.name), branch: String(s.branch), n: by[c], line: !!s.lineId, sent: sent[c] || '', ok: by[c] >= PEER_MIN && !!s.lineId }; });
+    return { round: { id: r.id, name: r.name, status: r.status }, min: PEER_MIN, people: people };
+  };
+  A.peerSendPreview = function (p, u) {
+    var r = peerRound(p.id), s = find('Staff', 'code', txt(p.code)); if (!r || !s) err('ไม่พบ');
+    if (rolesOf(s).indexOf('doctor') >= 0) err('ไม่ส่งผลให้แพทย์');
+    var m = peerMsgs(r, s); if (m.n < PEER_MIN) err('ความเห็นยังไม่ถึง ' + PEER_MIN + ' อัน — ส่งไม่ได้ (กันเดาว่าใครเขียน)'); return { text: m.msgs.join('\n\n— ต่อข้อความถัดไป —\n\n'), parts: m.msgs.length };
+  };
+  A.peerSendOne = function (p, u) {
+    var r = peerRound(p.id), s = find('Staff', 'code', txt(p.code)); if (!r || !s) err('ไม่พบ');
+    if (rolesOf(s).indexOf('doctor') >= 0) err('ไม่ส่งผลให้แพทย์'); if (!s.lineId) err(String(s.nick || s.name) + ' ยังไม่ได้ผูก LINE');
+    var sent = peerSentMap(r), c = String(s.code); if (sent[c] && !p.again) err('ส่งให้ ' + String(s.nick || s.name) + ' ไปแล้ว');
+    var m = peerMsgs(r, s); if (m.n < PEER_MIN) err('ความเห็นยังไม่ถึง ' + PEER_MIN + ' อัน — ส่งไม่ได้');
+    m.msgs.forEach(function (t) { NOTIFY.push({ to: String(s.lineId), text: t }); });
+    sent[c] = stamp().replace(' ', 'T'); upd('PeerRounds', r, { sent: Object.keys(sent).map(function (k) { return k + '@' + sent[k]; }).join(' ') });
+    log(u, 'peerSend', r.id + ' → ' + c + ' (' + m.n + ' ความเห็น)'); return A.peerSendList({ id: r.id }, u);
+  };
+  PERM.peerSendList = ['owner', 'admin']; PERM.peerSendPreview = ['owner', 'admin']; PERM.peerSendOne = ['owner', 'admin']; WRITES.peerSendOne = 1;
   A.peerMine = function (p, u) {
     var r = peerRound(); if (!r) return { round: null };
     var me = find('Staff', 'code', u.code), out = { round: { id: r.id, name: r.name, due: r.due, status: r.status } };
@@ -2234,7 +2266,7 @@ function makeCore(store) {
     var r = peerRound(p.id); if (!r || r.status !== 'OPEN') err('ไม่มีรอบที่เปิดอยู่');
     upd('PeerRounds', r, { status: 'CLOSED', closedAt: stamp() });
     var rv = rows('PeerReviews').filter(function (v) { return v.round === r.id; }), byTo = {}; rv.forEach(function (v) { byTo[v.to] = (byTo[v.to] || 0) + 1; });
-    Object.keys(byTo).forEach(function (c) { if (byTo[c] < PEER_MIN) return; var s = find('Staff', 'code', c); if (s && s.lineId) NOTIFY.push({ to: String(s.lineId), text: '📬 ผล' + r.name + ' ของคุณพร้อมอ่านแล้ว (' + byTo[c] + ' ความเห็น ไม่ระบุชื่อ)\n👉 ' + liffLink('?p=work') }); });
+    // ปิดรอบแล้วไม่ส่งอะไรอัตโนมัติ — เจ้าของกดส่งผลเข้า LINE ทีละคนเอง (peerSendOne)
     log(u, 'peerClose', r.id); return A.peerAdmin({ id: r.id }, u);
   };
   PERM.peerMine = ALL; PERM.peerSubmit = ALL; WRITES.peerSubmit = 1; PERM.peerAdmin = ['owner', 'admin']; PERM.peerOpen = ['owner', 'admin']; PERM.peerClose = ['owner', 'admin']; WRITES.peerOpen = 1; WRITES.peerClose = 1;
@@ -4798,7 +4830,7 @@ function makeCore(store) {
     return { ok: true, staff: Object.keys(by).length };
   }
   // แก้ข้อมูลครั้งเดียว (เจ้าของสั่ง) — ทำผ่าน cron แล้วจำไว้ไม่ทำซ้ำ
-  function dataFixes() { fixMjPen(); fixJbStaff(); fixAs07(); fixN172(); fixReview1224(); fixReview1228();
+  function dataFixes() { fixMjPen(); fixJbStaff(); fixAs07(); fixS06(); fixN172(); fixReview1224(); fixReview1228();
     var done = find('Settings', 'key', 'fix_tube1'); if (done) return { ok: true };
     var n = 0; ['PD07', 'PD10', 'PD09', 'PD08'].forEach(function (c) { var it = find('Items', 'code', c); if (it && /\((2|3) หลอด\)/.test(String(it.name))) { upd('Items', it, { name: String(it.name).replace(/\((2|3) หลอด\)/, '(1 หลอด)') }); n++; } });
     add('Settings', { key: 'fix_tube1', value: stamp() + ' เปลี่ยนชื่อยา AS/OO/AFE/ZE เป็น 1 หลอด (' + n + ')' });
@@ -4836,6 +4868,8 @@ function makeCore(store) {
   function fixN172() { if (find('Settings', 'key', 'fix_n172')) return; var it = find('Items', 'code', 'N172');
     if (it) upd('Items', it, { type: 'คอร์ส', sessions: 2, validDays: num(it.validDays) || 365 });
     add('Settings', { key: 'fix_n172', value: stamp() + ' N172 Neuramis ทอง 1แถม1 → คอร์ส 2 ครั้ง' }); log({ code: 'SYSTEM', name: 'ระบบ' }, 'dataFix', 'N172 คอร์ส 2 ครั้ง'); }
+  function fixS06() { if (find('Settings', 'key', 'fix_s06off')) return; var s = find('Staff', 'code', 'S06'); if (s && on(s.active)) upd('Staff', s, { active: false });
+    add('Settings', { key: 'fix_s06off', value: stamp() + ' S06 บีเอ็ม ลาออก → ปิดใช้งาน' }); log({ code: 'SYSTEM', name: 'ระบบ' }, 'dataFix', 'S06 บีเอ็ม ปิดใช้งาน (ลาออก)'); }
   function fixAs07() { if (find('Settings', 'key', 'fix_as07off')) return; var s = find('Staff', 'code', 'AS07'); if (s && on(s.active)) upd('Staff', s, { active: false });
     add('Settings', { key: 'fix_as07off', value: stamp() + ' AS07 ลาออก → ปิดใช้งาน' }); log({ code: 'SYSTEM', name: 'ระบบ' }, 'dataFix', 'AS07 ปิดใช้งาน'); }
   function fixMjPen() {
@@ -10231,13 +10265,35 @@ ACT.peerAdmin = function () {
     dialog({ title: '📝 ' + r.name, ok: 'ปิด', cancel: false, wide: true,
       body: '<div class="small">ส่งภายใน <b>' + esc(thDate(r.due, 1)) + '</b> · สาขา ' + esc(r.branches) + ' · ความเห็นรวม ' + d.reviews.length + '</div>' +
         '<div class="tbl"><table><thead><tr><th>สาขา</th><th>ชื่อ</th><th>ประเมินเพื่อนแล้ว</th><th>ได้รับความเห็น</th></tr></thead><tbody>' + ppl.map(function (p) { return '<tr><td>' + esc(p.branch) + '</td><td>' + esc(p.name) + '</td><td>' + (p.should ? (p.gave >= p.should ? '✅ ' : '') + p.gave + '/' + p.should : '—') + '</td><td>' + p.got + (p.got < d.min ? ' <span class="xs muted">(ต้อง ≥' + d.min + ' ถึงเปิดให้อ่าน)</span>' : '') + '</td></tr>'; }).join('') + '</tbody></table></div>' +
-        '<div class="row"><button type="button" class="btn" id="pvall">👁 ดูความเห็นทั้งหมด (เห็นชื่อคนเขียน)</button><span class="sp"></span><button type="button" class="btn d" id="pvclose">ปิดรอบ + ส่งผลให้แต่ละคน</button></div>',
+        '<div class="row"><button type="button" class="btn" id="pvall">👁 ดูความเห็นทั้งหมด (เห็นชื่อคนเขียน)</button><span class="sp"></span><button type="button" class="btn" id="pvsend">📤 ส่งผลเข้า LINE ทีละคน</button><button type="button" class="btn d" id="pvclose">ปิดรอบ (ยังไม่ส่งอะไร)</button></div>',
       mount: function (b) {
         b.querySelector('#pvall').onclick = function () { b.closest('.box').close(); peerAll(d); };
-        var c = b.querySelector('#pvclose'), sure = 0; c.onclick = function () { if (!sure) { sure = 1; c.textContent = 'แตะอีกครั้งเพื่อปิดรอบ'; return; } call('peerClose', { id: r.id }, { write: true }).then(function () { b.closest('.box').close(); toast('ปิดรอบแล้ว · ส่ง LINE ให้คนที่ได้ความเห็นครบ ' + d.min + ' คน'); }).catch(fail); };
+        b.querySelector('#pvsend').onclick = function () { b.closest('.box').close(); peerSend(r.id); };
+        var c = b.querySelector('#pvclose'), sure = 0; c.onclick = function () { if (!sure) { sure = 1; c.textContent = 'แตะอีกครั้งเพื่อปิดรอบ'; return; } call('peerClose', { id: r.id }, { write: true }).then(function () { b.closest('.box').close(); toast('ปิดรอบแล้ว · ยังไม่ได้ส่ง LINE ให้ใคร — กด 📤 ส่งผลทีละคน'); peerSend(r.id); }).catch(fail); };
       } });
   }).catch(fail);
 };
+// ตารางส่งผลประเมินเข้า LINE ทีละคน: ดูข้อความก่อน → กดส่งเอง · ไม่มีชื่อผู้ประเมิน · ไม่รวมแพทย์
+function peerSend(id) {
+  call('peerSendList', { id: id }).then(function (d) {
+    if (!d.round) return toast('ยังไม่มีรอบประเมิน', 1);
+    var ppl = d.people.slice().sort(function (a, b) { return a.branch.localeCompare(b.branch) || a.name.localeCompare(b.name); }), nSent = ppl.filter(function (p) { return p.sent; }).length;
+    var rowH = function (p) { return '<tr><td>' + esc(p.branch) + '</td><td><b>' + esc(p.name) + '</b></td><td>' + p.n + (p.n < d.min ? ' <span class="xs muted">(ไม่ถึง ' + d.min + ')</span>' : '') + '</td><td>' + (p.line ? '✅' : '<span class="xs muted">ยังไม่ผูก</span>') + '</td><td>' + (p.sent ? '✅ ' + esc(String(p.sent).replace('T', ' ').slice(5, 16)) : '—') + '</td><td style="white-space:nowrap">' +
+      (p.n >= d.min ? '<button type="button" class="btn sm" data-pv="' + esc(p.code) + '">👁 ดู</button> ' : '') + (p.ok ? '<button type="button" class="btn sm ' + (p.sent ? '' : 'p') + '" data-ps="' + esc(p.code) + '">📤 ' + (p.sent ? 'ส่งซ้ำ' : 'ส่ง') + '</button>' : '') + '</td></tr>'; };
+    dialog({ title: '📤 ส่งผลประเมินเข้า LINE · ' + d.round.name, ok: 'ปิด', cancel: false, wide: true,
+      body: '<div class="small">' + (d.round.status === 'OPEN' ? '<span class="pill w">รอบยังเปิดอยู่</span> ส่งตอนนี้ = ได้เฉพาะความเห็นที่ส่งมาแล้ว · ' : '') + 'ส่งแล้ว ' + nSent + '/' + ppl.length + ' คน · ข้อความไม่มีชื่อผู้ประเมิน · แพทย์ไม่อยู่ในรายการ · ได้ความเห็นไม่ถึง ' + d.min + ' อันส่งไม่ได้ (กันเดาว่าใครเขียน)</div>' +
+        '<div class="tbl"><table><thead><tr><th>สาขา</th><th>ชื่อ</th><th>ความเห็น</th><th>LINE</th><th>ส่งแล้ว</th><th></th></tr></thead><tbody>' + (ppl.map(rowH).join('') || '<tr><td colspan="6" class="muted">ยังไม่มีความเห็น</td></tr>') + '</tbody></table></div>',
+      mount: function (b) {
+        b.addEventListener('click', function (e) {
+          var v = e.target.closest('[data-pv]'), s = e.target.closest('[data-ps]');
+          if (v) call('peerSendPreview', { id: d.round.id, code: v.dataset.pv }).then(function (x) { dialog({ title: '👁 ข้อความที่จะส่ง' + (x.parts > 1 ? ' (' + x.parts + ' ข้อความ)' : ''), ok: 'ปิด', cancel: false, body: '<pre style="white-space:pre-wrap;font:inherit;margin:0">' + esc(x.text) + '</pre>' }); }).catch(fail);
+          if (s) { var p = ppl.filter(function (q) { return q.code === s.dataset.ps; })[0];
+            if (!s.dataset.sure) { s.dataset.sure = 1; s.textContent = p.sent ? 'แตะอีกครั้ง = ส่งซ้ำให้ ' + p.name : 'แตะอีกครั้ง = ส่งให้ ' + p.name; return; }
+            s.disabled = true; call('peerSendOne', { id: d.round.id, code: p.code, again: !!p.sent }, { write: true }).then(function () { toast('ส่งผลให้ ' + p.name + ' ทาง LINE แล้ว'); b.closest('.box').close(); peerSend(d.round.id); }).catch(function (er) { s.disabled = false; fail(er); }); }
+        });
+      } });
+  }).catch(fail);
+}
 function peerXlsx(d) {
   var go = function () {
     var by = {}; d.reviews.forEach(function (v) { (by[v.to] = by[v.to] || []).push(v); });
@@ -10266,7 +10322,7 @@ function peerSetup(prev) {
   call('peerPreview', {}).then(function (base) {
     var defB = base.branches.map(function (b) { return b.code; }).filter(function (c) { return c !== 'TCPY'; });
     dialog({ title: 'เปิดรอบประเมินเพื่อนร่วมงาน', ok: 'เปิดรอบ + ส่ง LINE', wide: true,
-      body: (prev.round ? '<div class="xs muted">รอบล่าสุด: ' + esc(prev.round.name) + ' (ปิดแล้ว) · <a href="#" id="pvold">ดูความเห็นรอบนั้น</a></div>' : '') +
+      body: (prev.round ? '<div class="xs muted">รอบล่าสุด: ' + esc(prev.round.name) + ' (ปิดแล้ว) · <a href="#" id="pvold">ดูความเห็นรอบนั้น</a> · <a href="#" id="pvsend2">📤 ส่งผลเข้า LINE ทีละคน</a></div>' : '') +
         '<div class="g2"><label>ชื่อรอบ<input id="pvn" value="ประเมินเพื่อนร่วมงานสิ้นปี ' + y + '"></label><label>ส่งภายใน<input id="pvd" type="date" min="' + today() + '" value="' + addDays(today(), 7) + '"></label></div>' +
         '<b>สาขาที่ประเมิน</b><div class="chips">' + base.branches.map(function (b) { return '<label class="ck"><input type="checkbox" data-pb="' + esc(b.code) + '"' + (defB.indexOf(b.code) >= 0 ? ' checked' : '') + '> ' + esc(b.name) + '</label>'; }).join(' ') + '</div>' +
         '<b>แพทย์ที่ให้พนักงานประเมินด้วย</b> <span class="xs muted">(แพทย์ไม่ต้องประเมินคนอื่น)</span><div class="stack" style="gap:.2rem">' + base.doctors.map(function (x) { return '<div class="row small"><label class="ck"><input type="checkbox" data-pd="' + esc(x.code) + '"> ' + esc(x.name) + '</label> ให้สาขา <select style="width:auto" data-pdb="' + esc(x.code) + '">' + base.branches.map(function (b) { return '<option value="' + esc(b.code) + '"' + (b.code === (x.branch || 'DTCM') ? ' selected' : '') + '>' + esc(b.code) + '</option>'; }).join('') + '</select> ประเมิน</div>'; }).join('') + '</div>' +
@@ -10280,6 +10336,7 @@ function peerSetup(prev) {
             (g.extra.length ? '<div>➕ ประเมินเพิ่ม: <b>' + g.extra.map(function (x) { return esc(x.name); }).join(', ') + '</b></div>' : '') + (n && n < 4 ? '<div class="xs" style="color:var(--bad,#c62828)">คนน้อย — แต่ละคนจะได้ความเห็นไม่ถึง 3 เลยจะยังไม่เปิดให้อ่าน</div>' : '') + '</div>'; }).join('') || '<div class="empty">เลือกสาขาก่อน</div>'; }).catch(fail); }
         b.addEventListener('change', draw0); var tmr; b.querySelector('#pvg').addEventListener('input', function () { clearTimeout(tmr); tmr = setTimeout(draw0, 500); }); draw0();
         var po = b.querySelector('#pvold'); if (po) po.onclick = function (e) { e.preventDefault(); peerAll(prev); };
+        var ps2 = b.querySelector('#pvsend2'); if (ps2) ps2.onclick = function (e) { e.preventDefault(); b.closest('.box').close(); peerSend(prev.round.id); };
       },
       onOk: function (b) { var p = { groups: b.querySelector('#pvg').value, name: b.querySelector('#pvn').value.trim(), due: b.querySelector('#pvd').value, branches: Array.prototype.map.call(b.querySelectorAll('[data-pb]:checked'), function (x) { return x.dataset.pb; }), extra: Array.prototype.map.call(b.querySelectorAll('[data-pd]:checked'), function (x) { return x.dataset.pd + '@' + b.querySelector('[data-pdb="' + x.dataset.pd + '"]').value; }) };
         if (!b._sure) { b._sure = 1; b.querySelector('[data-x=ok]').textContent = 'ยืนยัน: ส่ง LINE ให้ทุกคนเลย'; return false; }

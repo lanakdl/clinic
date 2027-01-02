@@ -1721,7 +1721,7 @@ var SCHEMA = {
   OTs:        [['id','เลข'],['staff','รหัสพนักงาน'],['name','ชื่อ'],['branch','สาขา'],['date','วันที่'],['start','เริ่ม OT'],['end','ถึง'],['hours','ชั่วโมง','n'],['reason','ทำอะไร'],['photo','รูปแนบ (Drive)'],['status','สถานะ'],['rate','เรท/ชม.','n'],['amount','เงิน OT','n'],['created','ขอเมื่อ','t'],['by','อนุมัติโดย'],['at','อนุมัติเมื่อ','t'],['note','หมายเหตุ']],
   Targets:    [['month','เดือน (เช่น 2026-11)'],['branch','สาขา'],['who','ใคร (ชื่อเล่น/รหัส · ทั้งสาขา · Page)'],['target','เป้า (บาท)','n'],['note','หมายเหตุ']],
   Holidays:   [['date','วันที่ (ค.ศ. เช่น 2026-12-05)'],['name','ชื่อวันหยุด'],['mode','แบบ: ปิดคลินิก / ปิด หักวันหยุด / เลือกลงเอง'],['branches','สาขา (ว่าง = ทุกสาขา · หลายสาขาคั่นด้วย ,)'],['note','หมายเหตุ']],
-  PeerRounds: [['id','รอบ'],['name','ชื่อรอบ'],['due','ส่งภายใน'],['status','สถานะ'],['createdBy','เปิดโดย'],['created','เปิดเมื่อ','t'],['closedAt','ปิดเมื่อ','t'],['branches','สาขาที่ประเมิน'],['extra','แพทย์ที่ให้ประเมินเพิ่ม (รหัส@สาขา)'],['groups','กลุ่ม (กลุ่ม: รหัส,รหัส,*รหัส=ถูกประเมินอย่างเดียว)']],
+  PeerRounds: [['id','รอบ'],['name','ชื่อรอบ'],['due','ส่งภายใน'],['status','สถานะ'],['createdBy','เปิดโดย'],['created','เปิดเมื่อ','t'],['closedAt','ปิดเมื่อ','t'],['branches','สาขาที่ประเมิน'],['extra','แพทย์ที่ให้ประเมินเพิ่ม (รหัส@สาขา)'],['groups','กลุ่ม (กลุ่ม: รหัส,รหัส,*รหัส=ถูกประเมินอย่างเดียว)'],['sent','ส่งผลเข้า LINE แล้ว (รหัส@เวลา)']],
   PeerReviews: [['id','เลข'],['round','รอบ'],['branch','สาขา'],['from','รหัสคนประเมิน'],['fromName','คนประเมิน'],['to','รหัสคนถูกประเมิน'],['toName','คนถูกประเมิน'],['good','ข้อดี'],['improve','ข้อควรปรับปรุง'],['at','ส่งเมื่อ','t']],
   Vacation:   [['code','รหัสพนักงาน'],['name','ชื่อ'],['year','ปี (ค.ศ.)'],['days','สิทธิ์พักร้อน (วัน) — เติมเอง','n'],['used','ใช้/ขอไปแล้ว (ระบบคำนวณ)','n'],['left','คงเหลือ (ระบบคำนวณ)','n'],['note','หมายเหตุ']],
   DayOffs:    [['id','เลข'],['staff','รหัสพนักงาน'],['name','ชื่อ'],['branch','สาขา'],['date','วันหยุด'],['kind','แบบ'],['status','สถานะ'],['reason','เหตุผล'],['created','ลงเมื่อ','t'],['mgrBy','ผจก.อนุมัติ'],['mgrAt','ผจก.อนุมัติเมื่อ','t'],['admBy','ผู้ดูแลระบบอนุมัติ'],['admAt','ผู้ดูแลระบบอนุมัติเมื่อ','t'],['note','หมายเหตุ'],['tFrom','ลาตั้งแต่ (เวลา)'],['tTo','ลาถึง (เวลา)'],['hours','ชั่วโมงที่ลา','n'],['photo','ใบรับรองแพทย์ (Drive)'],['cert','ผลตรวจใบรับรองแพทย์']],
@@ -2174,6 +2174,38 @@ function makeCore(store) {
     peerExtra(r).forEach(function (x) { if (x.branch === String(me.branch)) { var d = find('Staff', 'code', x.code); if (d && on(d.active) && String(d.code) !== String(code)) a.push(d); } }); return a; }
   function peerLines(t) { var seen = {}; return String(t || '').split(/\r?\n|•/).map(function (x) { return x.replace(/^[\s\-–*\d.)]+/, '').trim(); }).filter(function (x) { var k = x.replace(/\s+/g, ''); if (k.length < 8 || !/[ก-๙a-z]/i.test(k) || seen[k]) return false; seen[k] = 1; return true; }); }
   function peerShuffle(a, seed) { var h = 0; String(seed).split('').forEach(function (c) { h = (h * 31 + c.charCodeAt(0)) >>> 0; }); return a.map(function (x, i) { h = (h * 1103515245 + 12345) >>> 0; return { x: x, k: h }; }).sort(function (p, q) { return p.k - q.k; }).map(function (o) { return o.x; }); }
+  // ข้อความผลประเมินของคนหนึ่ง (ส่งเข้า LINE ส่วนตัว) · ไม่มีชื่อ/เวลาผู้ประเมิน · สลับลำดับ
+  function peerMsgs(r, s) {
+    var c = String(s.code), ls = peerShuffle(rows('PeerReviews').filter(function (v) { return v.round === r.id && String(v.to) === c; }).map(function (v) { return { good: String(v.good || '').trim(), improve: String(v.improve || '').trim() }; }), r.id + c);
+    var bl = function (t) { return t.split(/\n+/).map(function (x) { return x.trim(); }).filter(String).map(function (x) { return '• ' + x; }).join('\n'); };
+    var cur = '📬 ผล' + r.name + '\nของคุณ ' + String(s.nick || s.name) + ' · ' + ls.length + ' ความเห็น (ไม่ระบุชื่อผู้ประเมิน)\n', msgs = [];
+    ls.forEach(function (v, i) { var t = '\n' + (i + 1) + ')' + (v.good ? '\n👍 ข้อดี\n' + bl(v.good) : '') + (v.improve ? '\n🔧 ควรปรับปรุง\n' + bl(v.improve) : '') + '\n'; if ((cur + t).length > 4500) { msgs.push(cur); cur = ''; } cur += t; });
+    msgs.push(cur); return { n: ls.length, msgs: msgs };
+  }
+  function peerSentMap(r) { var m = {}; String(r.sent || '').split(/\s+/).filter(String).forEach(function (x) { var q = x.split('@'); m[q[0]] = q[1] || ''; }); return m; }
+  // ตารางส่งผลทีละคน (เจ้าของ/ผู้ดูแลระบบ) · ไม่รวมแพทย์
+  A.peerSendList = function (p, u) {
+    var r = peerRound(p.id); if (!r) return { round: null, people: [] };
+    var sent = peerSentMap(r), by = {}; rows('PeerReviews').forEach(function (v) { if (v.round === r.id) by[v.to] = (by[v.to] || 0) + 1; });
+    var people = Object.keys(by).map(function (c) { return find('Staff', 'code', c); }).filter(function (s) { return s && rolesOf(s).indexOf('doctor') < 0; }).map(function (s) { var c = String(s.code);
+      return { code: c, name: String(s.nick || s.name), branch: String(s.branch), n: by[c], line: !!s.lineId, sent: sent[c] || '', ok: by[c] >= PEER_MIN && !!s.lineId }; });
+    return { round: { id: r.id, name: r.name, status: r.status }, min: PEER_MIN, people: people };
+  };
+  A.peerSendPreview = function (p, u) {
+    var r = peerRound(p.id), s = find('Staff', 'code', txt(p.code)); if (!r || !s) err('ไม่พบ');
+    if (rolesOf(s).indexOf('doctor') >= 0) err('ไม่ส่งผลให้แพทย์');
+    var m = peerMsgs(r, s); if (m.n < PEER_MIN) err('ความเห็นยังไม่ถึง ' + PEER_MIN + ' อัน — ส่งไม่ได้ (กันเดาว่าใครเขียน)'); return { text: m.msgs.join('\n\n— ต่อข้อความถัดไป —\n\n'), parts: m.msgs.length };
+  };
+  A.peerSendOne = function (p, u) {
+    var r = peerRound(p.id), s = find('Staff', 'code', txt(p.code)); if (!r || !s) err('ไม่พบ');
+    if (rolesOf(s).indexOf('doctor') >= 0) err('ไม่ส่งผลให้แพทย์'); if (!s.lineId) err(String(s.nick || s.name) + ' ยังไม่ได้ผูก LINE');
+    var sent = peerSentMap(r), c = String(s.code); if (sent[c] && !p.again) err('ส่งให้ ' + String(s.nick || s.name) + ' ไปแล้ว');
+    var m = peerMsgs(r, s); if (m.n < PEER_MIN) err('ความเห็นยังไม่ถึง ' + PEER_MIN + ' อัน — ส่งไม่ได้');
+    m.msgs.forEach(function (t) { NOTIFY.push({ to: String(s.lineId), text: t }); });
+    sent[c] = stamp().replace(' ', 'T'); upd('PeerRounds', r, { sent: Object.keys(sent).map(function (k) { return k + '@' + sent[k]; }).join(' ') });
+    log(u, 'peerSend', r.id + ' → ' + c + ' (' + m.n + ' ความเห็น)'); return A.peerSendList({ id: r.id }, u);
+  };
+  PERM.peerSendList = ['owner', 'admin']; PERM.peerSendPreview = ['owner', 'admin']; PERM.peerSendOne = ['owner', 'admin']; WRITES.peerSendOne = 1;
   A.peerMine = function (p, u) {
     var r = peerRound(); if (!r) return { round: null };
     var me = find('Staff', 'code', u.code), out = { round: { id: r.id, name: r.name, due: r.due, status: r.status } };
@@ -2234,7 +2266,7 @@ function makeCore(store) {
     var r = peerRound(p.id); if (!r || r.status !== 'OPEN') err('ไม่มีรอบที่เปิดอยู่');
     upd('PeerRounds', r, { status: 'CLOSED', closedAt: stamp() });
     var rv = rows('PeerReviews').filter(function (v) { return v.round === r.id; }), byTo = {}; rv.forEach(function (v) { byTo[v.to] = (byTo[v.to] || 0) + 1; });
-    Object.keys(byTo).forEach(function (c) { if (byTo[c] < PEER_MIN) return; var s = find('Staff', 'code', c); if (s && s.lineId) NOTIFY.push({ to: String(s.lineId), text: '📬 ผล' + r.name + ' ของคุณพร้อมอ่านแล้ว (' + byTo[c] + ' ความเห็น ไม่ระบุชื่อ)\n👉 ' + liffLink('?p=work') }); });
+    // ปิดรอบแล้วไม่ส่งอะไรอัตโนมัติ — เจ้าของกดส่งผลเข้า LINE ทีละคนเอง (peerSendOne)
     log(u, 'peerClose', r.id); return A.peerAdmin({ id: r.id }, u);
   };
   PERM.peerMine = ALL; PERM.peerSubmit = ALL; WRITES.peerSubmit = 1; PERM.peerAdmin = ['owner', 'admin']; PERM.peerOpen = ['owner', 'admin']; PERM.peerClose = ['owner', 'admin']; WRITES.peerOpen = 1; WRITES.peerClose = 1;
@@ -4779,7 +4811,7 @@ function makeCore(store) {
     return { ok: true, staff: Object.keys(by).length };
   }
   // แก้ข้อมูลครั้งเดียว (เจ้าของสั่ง) — ทำผ่าน cron แล้วจำไว้ไม่ทำซ้ำ
-  function dataFixes() { fixMjPen(); fixJbStaff(); fixAs07(); fixN172(); fixReview1224();
+  function dataFixes() { fixMjPen(); fixJbStaff(); fixAs07(); fixS06(); fixN172(); fixReview1224();
     var done = find('Settings', 'key', 'fix_tube1'); if (done) return { ok: true };
     var n = 0; ['PD07', 'PD10', 'PD09', 'PD08'].forEach(function (c) { var it = find('Items', 'code', c); if (it && /\((2|3) หลอด\)/.test(String(it.name))) { upd('Items', it, { name: String(it.name).replace(/\((2|3) หลอด\)/, '(1 หลอด)') }); n++; } });
     add('Settings', { key: 'fix_tube1', value: stamp() + ' เปลี่ยนชื่อยา AS/OO/AFE/ZE เป็น 1 หลอด (' + n + ')' });
@@ -4801,6 +4833,8 @@ function makeCore(store) {
   function fixN172() { if (find('Settings', 'key', 'fix_n172')) return; var it = find('Items', 'code', 'N172');
     if (it) upd('Items', it, { type: 'คอร์ส', sessions: 2, validDays: num(it.validDays) || 365 });
     add('Settings', { key: 'fix_n172', value: stamp() + ' N172 Neuramis ทอง 1แถม1 → คอร์ส 2 ครั้ง' }); log({ code: 'SYSTEM', name: 'ระบบ' }, 'dataFix', 'N172 คอร์ส 2 ครั้ง'); }
+  function fixS06() { if (find('Settings', 'key', 'fix_s06off')) return; var s = find('Staff', 'code', 'S06'); if (s && on(s.active)) upd('Staff', s, { active: false });
+    add('Settings', { key: 'fix_s06off', value: stamp() + ' S06 บีเอ็ม ลาออก → ปิดใช้งาน' }); log({ code: 'SYSTEM', name: 'ระบบ' }, 'dataFix', 'S06 บีเอ็ม ปิดใช้งาน (ลาออก)'); }
   function fixAs07() { if (find('Settings', 'key', 'fix_as07off')) return; var s = find('Staff', 'code', 'AS07'); if (s && on(s.active)) upd('Staff', s, { active: false });
     add('Settings', { key: 'fix_as07off', value: stamp() + ' AS07 ลาออก → ปิดใช้งาน' }); log({ code: 'SYSTEM', name: 'ระบบ' }, 'dataFix', 'AS07 ปิดใช้งาน'); }
   function fixMjPen() {
